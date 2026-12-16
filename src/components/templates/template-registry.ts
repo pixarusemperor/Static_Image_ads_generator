@@ -159,6 +159,18 @@ export const TEMPLATES_REGISTRY: TemplateMetadata[] = [
     tags: ['iOS Alert', 'SMS Bubble', 'Social Proof', 'Candid Photo'],
     elementCount: 6,
   },
+  {
+    id: 'ladbible-237',
+    name: 'LADbible 237: Tabloid News Card (4:5)',
+    category: 'publisher',
+    categoryLabel: 'LADbible 237',
+    description: 'Full-bleed 4:5 tabloid news card with top-right white 237 badge, top-left white-bordered circle inset, dark bottom scrim, condensed white/red all-caps headline, red underline bar, and italic location tag.',
+    thumbnailUrl: '/templates/thumbnails/ladbible-237.png',
+    badge: '4:5 Tabloid',
+    dimensions: { width: 1080, height: 1350 },
+    tags: ['4:5', 'LADbible 237', 'Tabloid', 'News Card', 'Condensed'],
+    elementCount: 7,
+  },
 ];
 
 export const customTemplatesRegistry: TemplateMetadata[] = [];

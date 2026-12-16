@@ -34,3 +34,26 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+## LADbible 237 (4:5) template & Sandha preset pack
+
+`ladbible-237` renders a 1080×1350 tabloid news card (top-right white 237 badge, top-left white-bordered mystery-oil inset, dark bottom scrim, condensed Anton headline with `[highlight]` accents, red underline bar, italic location footer). All existing templates remain available in the UI, registry, contracts, `/api/assemble`, CLI and MCP.
+
+The preset pack lives at `src/data/presets/sandha-ladbible-237.json` (24 ready-to-edit 4:5 ads, all news-framing badges and angles).
+
+Drive JPEG plates are **not** committed to Git. Point `SANDHA_PLATE_DIR` at the local export folder to load the raw plates; if the env var is unset or a plate is missing, the preset loader falls back to the lightweight public sample fixture.
+
+```bash
+# List available presets
+npm run cli -- presets
+
+# Render a preset through the Next.js API (server running with SANDHA_PLATE_DIR set)
+SANDHA_PLATE_DIR=/path/to/drive-export/tool_generated npm run dev
+npm run cli -- render --preset sandha-237-01 --output ./out/sandha-237-01.png
+
+# Or render offline via the headless runner
+SANDHA_PLATE_DIR=/path/to/drive-export/tool_generated \
+  npx tsx scripts/headless-runner.ts --action render --preset sandha-237-01 --output ./out/sandha-237-01.png
+```
+
+The presets API is available at `GET /api/presets` (and `GET /api/presets?id=sandha-237-01`). `/api/assemble` also accepts `presetId` alongside or instead of `templateId`.

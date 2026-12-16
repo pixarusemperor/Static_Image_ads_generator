@@ -1,0 +1,1005 @@
+{
+  "id": "sandha-ladbible-237",
+  "name": "Sandha Oil 4X · LADbible 237 · Pack de lancement 24 annonces",
+  "version": 1,
+  "templateId": "ladbible-237",
+  "dimensions": {
+    "width": 1080,
+    "height": 1350
+  },
+  "aspectRatio": "4:5",
+  "plateToken": "{{SANDHA_PLATE_DIR}}",
+  "plateEnv": "SANDHA_PLATE_DIR",
+  "fallbackPlate": "/templates/assets/subject_couple.png",
+  "newsFraming": {
+    "badges": [
+      {
+        "badge": "ACTU 237",
+        "framing": "Actualite chaude, fait du jour, urgence locale"
+      },
+      {
+        "badge": "INFO 237",
+        "framing": "Information utile, mise au point, conseil pratique"
+      },
+      {
+        "badge": "CHOC 237",
+        "framing": "Revelation brutale, emotion forte, verite qui derange"
+      },
+      {
+        "badge": "VÉRITÉ 237",
+        "framing": "Verite cachee, ce que personne ne dit, contre-enquete"
+      },
+      {
+        "badge": "ENQUÊTE 237",
+        "framing": "Enquete terrain, temoignage, preuve observee"
+      },
+      {
+        "badge": "ALERTE 237",
+        "framing": "Alerte sante ou danger, mise en garde immediate"
+      },
+      {
+        "badge": "FAITS DIVERS 237",
+        "framing": "Chronique locale, menage, quartier, tribunal"
+      },
+      {
+        "badge": "INSOLITE 237",
+        "framing": "Scene etrange ou metaphorique, pattern interrupt"
+      },
+      {
+        "badge": "BIZARRE 237",
+        "framing": "Anomalie visuelle, objet brise, clin d'oeil tabloid"
+      },
+      {
+        "badge": "SECRET 237",
+        "framing": "Secret ancestral, methode oubliee, coulisses"
+      },
+      {
+        "badge": "CONFIDENCE 237",
+        "framing": "Confidence intime, discret, coulisses du foyer"
+      },
+      {
+        "badge": "CONFIANCE 237",
+        "framing": "Confiance et secret de couple, discretion, confidence locale"
+      },
+      {
+        "badge": "SCANDALE 237",
+        "framing": "Scandale de quartier ou de villa, revelation publique"
+      },
+      {
+        "badge": "JUSTICE 237",
+        "framing": "Tribunal, juge, gavel, incompatibilite au lit"
+      },
+      {
+        "badge": "BUZZ 237",
+        "framing": "Buzz viral, vocal WhatsApp, rumeur qui monte"
+      },
+      {
+        "badge": "HISTOIRE 237",
+        "framing": "Recit d'un ancien tombeur, avant et apres"
+      },
+      {
+        "badge": "CHRONIQUE 237",
+        "framing": "Chronique du quotidien camerounais, ton presse people"
+      },
+      {
+        "badge": "DOSSIER 237",
+        "framing": "Dossier tabloid complet, aveu brut, enquete en plusieurs volets"
+      },
+      {
+        "badge": "SANTÉ 237",
+        "framing": "Sante masculine, tension, diabete, pilules dangereuses"
+      }
+    ],
+    "angles": [
+      {
+        "id": "01_heritage_indian_secret",
+        "label": "Heritage / secret indien, aines et notables",
+        "badges": [
+          "SECRET 237",
+          "CHRONIQUE 237",
+          "HISTOIRE 237"
+        ]
+      },
+      {
+        "id": "02_blue_pill_health",
+        "label": "Pilule bleue, tension, diabete",
+        "badges": [
+          "SANTÉ 237",
+          "ALERTE 237"
+        ]
+      },
+      {
+        "id": "03_eponge_mecanisme",
+        "label": "Eponge seche de Douala, ecorces, mecanisme",
+        "badges": [
+          "ALERTE 237",
+          "INFO 237",
+          "INSOLITE 237"
+        ]
+      },
+      {
+        "id": "04_foyer_silence_infidelite",
+        "label": "Foyer silencieux, madame, infidelite",
+        "badges": [
+          "ACTU 237",
+          "CHOC 237",
+          "CONFIDENCE 237",
+          "SCANDALE 237"
+        ]
+      },
+      {
+        "id": "05_voix_client_whatsapp",
+        "label": "Voix client (VoC) et preuve WhatsApp",
+        "badges": [
+          "BUZZ 237",
+          "DOSSIER 237"
+        ]
+      },
+      {
+        "id": "06_weird_pattern_interrupt",
+        "label": "Pattern-interrupts etranges",
+        "badges": [
+          "INSOLITE 237",
+          "BIZARRE 237",
+          "CHRONIQUE 237"
+        ]
+      },
+      {
+        "id": "07_argent_statut_tombeur",
+        "label": "Argent, statut, ancien tombeur",
+        "badges": [
+          "VÉRITÉ 237",
+          "HISTOIRE 237"
+        ]
+      },
+      {
+        "id": "08_scandale_gouvernement",
+        "label": "Scandale / gouvernement",
+        "badges": [
+          "SCANDALE 237",
+          "ENQUÊTE 237"
+        ]
+      },
+      {
+        "id": "09_faits_divers_quartiers",
+        "label": "Faits divers camerounais multi-revenus",
+        "badges": [
+          "FAITS DIVERS 237",
+          "JUSTICE 237",
+          "ENQUÊTE 237"
+        ]
+      },
+      {
+        "id": "10_raw_broll_plates",
+        "label": "Scenes brutes sans texte (plaques editables)",
+        "badges": [
+          "ACTU 237",
+          "CONFIDENCE 237",
+          "BIZARRE 237"
+        ]
+      },
+      {
+        "id": "11_unfaithful_wife_action",
+        "label": "Infidelite et madame s'eloigne (plaques brutes uniforme/regate)",
+        "badges": [
+          "SCANDALE 237",
+          "CHOC 237",
+          "VÉRITÉ 237"
+        ]
+      },
+      {
+        "id": "12_aggressive_drive_claims",
+        "label": "Revendications fortes du pack Drive, conformite assuree par le fondateur",
+        "badges": [
+          "ALERTE 237",
+          "INFO 237",
+          "SANTÉ 237"
+        ]
+      }
+    ],
+    "headlineSyntax": "ALL-CAPS Anton condensed. Wrap red-accent words in [brackets].",
+    "footerSyntax": "CITY · QUARTIER / CONTEXT in italic uppercase.",
+    "styleAnchor": {
+      "source": "Meta_Ads/campaign_huile_sandha (6 last ads)",
+      "visual": [
+        "Full-bleed 4:5 raw candid plate with object-cover crop",
+        "Heavy dark bottom gradient scrim",
+        "Top-right white rectangular news badge with black condensed text",
+        "Top-left white-bordered circular mystery-oil inset",
+        "Bold condensed all-caps white headline with bright red [highlight] and red underline bar",
+        "Italic location/context footer tag"
+      ],
+      "copyCadence": [
+        "Hook brutal en majuscules puis histoire locale a la premiere personne",
+        "Repetition du probleme vecu (bangala mou, caler en 2 minutes, faible au lit)",
+        "Bascule mecanisme UMP/UMS (calcification, estomac, decalcification transdermique)",
+        "Preuve chiffree forte (95%, 50 personnes testees, 5 millions depenses) et appel WhatsApp Envoyer un message",
+        "Zero em-dash dans la copie francaise, mots-cles ED explicites dans chaque titre et texte"
+      ]
+    }
+  },
+  "delivery": {
+    "cta": "Envoyer un message",
+    "metaCta": "WHATSAPP_MESSAGE",
+    "destination": "whatsapp_ctwa",
+    "buttonUrl": "https://api.whatsapp.com/send",
+    "platform": "meta_ads",
+    "complianceNotes": [
+      "Aucune mention d'une autre marque ou entite (cloisonnement strict).",
+      "Aucune garantie ou remboursement dans la copie Meta: ces elements restent reserves au tunnel WhatsApp.",
+      "Colis neutre, paiement a la livraison a Douala et Yaounde.",
+      "Le fondateur assure la revue conformite finale avant lancement.",
+      "Les JPEG Drive ne sont pas committes dans Git: les plaques sont chargees depuis SANDHA_PLATE_DIR ou les fixtures legeres."
+    ]
+  },
+  "ads": [
+    {
+      "id": "sandha-237-01",
+      "label": "Foyer silencieux, telephone cache",
+      "templateId": "ladbible-237",
+      "angle": "04_foyer_silence_infidelite",
+      "status": "ready-to-edit",
+      "inspiredBy": "watermarked_img_10998146621578125112.jpg",
+      "plateKind": "raw-plate-bedroom",
+      "insetKey": "amber",
+      "variables": {
+        "width": 1080,
+        "height": 1350,
+        "backgroundImage": "{{SANDHA_PLATE_DIR}}/watermarked_img_2247493299664490518.jpg",
+        "badgeText": "ACTU 237",
+        "insetImage": "/templates/assets/ladbible-237/inset-amber-cork.jpg",
+        "showInset": true,
+        "headline": "ELLE CACHE SON TÉLÉPHONE ? [NE SOIS PLUS FAIBLE AU LIT] CE SOIR",
+        "underlineColor": "#E50914",
+        "accentColor": "#E50914",
+        "footerTag": "DOUALA · BONAMOUSSADI",
+        "headlineCopy": "ELLE CACHE SON TÉLÉPHONE ? NE SOIS PLUS FAIBLE AU LIT CE SOIR"
+      },
+      "copy": {
+        "primaryText": "ON VOUS A MENTI.\n\nTu es assis au salon, elle sourit à son téléphone et tu fais semblant de ne pas voir. Après 40 ans, le stress, le cortisol et l'alimentation moderne calcifient les membranes des petits vaisseaux. Le sang circule mal et le bangala devient mou au pire moment.\n\nLes écorces, tisanes et bitter cola passent par l'estomac qui détruit 95% des principes actifs avant le bassin. Sandha Oil 4X est une huile ancestrale indienne qui se masse directement sur le bangala, de la base vers la pointe, en cure progressive de 20 à 30 jours. Décalcification transdermique, sans avaler de mixtures amères.\n\nNe laisse pas le silence s'installer. 3 flacons pour 30 jours, colis neutre sans mention, paiement à la livraison à Douala et Yaoundé (50.000F au lieu de la spirale des faux remèdes).\n\nClique sur Envoyer un message et demande le protocole.",
+        "metaHeadline": "Le bangala a du mal à se lever ?",
+        "metaDescription": "Huile ancestrale indienne Sandha Oil 4X. Colis neutre, paiement à la livraison à Douala et Yaoundé.",
+        "cta": "Envoyer un message",
+        "metaCta": "WHATSAPP_MESSAGE",
+        "destination": "whatsapp_ctwa",
+        "buttonUrl": "https://api.whatsapp.com/send"
+      }
+    },
+    {
+      "id": "sandha-237-02",
+      "label": "Foyer, excuses du matin",
+      "templateId": "ladbible-237",
+      "angle": "04_foyer_silence_infidelite",
+      "status": "ready-to-edit",
+      "inspiredBy": "watermarked_img_10816281785012724168.jpg",
+      "plateKind": "raw-plate-bedroom",
+      "insetKey": "twine",
+      "variables": {
+        "width": 1080,
+        "height": 1350,
+        "backgroundImage": "{{SANDHA_PLATE_DIR}}/watermarked_img_2247493299664490518.jpg",
+        "badgeText": "CHOC 237",
+        "insetImage": "/templates/assets/ladbible-237/inset-twine-vial.jpg",
+        "showInset": true,
+        "headline": "TU INVENTES DES EXCUSES POUR PARTIR TÔT ? [TON BANGALA EST MOU]",
+        "underlineColor": "#E50914",
+        "accentColor": "#E50914",
+        "footerTag": "YAOUNDÉ · BIYEM-ASSI",
+        "headlineCopy": "TU INVENTES DES EXCUSES POUR PARTIR TÔT ? TON BANGALA EST MOU"
+      },
+      "copy": {
+        "primaryText": "Tu connais ce moment. Elle attend encore, tu regardes l'heure, tu dis que tu es fatigué, que tu as le travail, que le matin tu dois partir tôt. La vérité fait mal : ton bangala est faible au lit.\n\nÀ partir de 45 ans, les tissus durcissent et la circulation locale ralentit. Ce n'est pas de la paresse. Les racines et écorces avalées ne règlent rien : l'estomac en détruit l'essentiel. Il faut une action locale, progressive et régulière.\n\nSandha Oil 4X, huile ancestrale indienne, appliquée en massage de la base vers la pointe matin et soir pendant 20 à 30 jours, accompagne la décalcification transdermique des membranes. Tu vises le retour de la puissance, du réveil matinal et la capacité de satisfaire madame.\n\nPrix de référence 50.000F pour les 3 flacons du mois, livraison discrète en colis neutre sans marque à Yaoundé et Douala, paiement à la livraison.\n\nClique sur Envoyer un message pour comprendre le protocole.",
+        "metaHeadline": "Tu inventes des excuses pour partir tôt ?",
+        "metaDescription": "Sandha Oil 4X, massage local 20 à 30 jours. Livraison discrète, paiement à la livraison.",
+        "cta": "Envoyer un message",
+        "metaCta": "WHATSAPP_MESSAGE",
+        "destination": "whatsapp_ctwa",
+        "buttonUrl": "https://api.whatsapp.com/send"
+      }
+    },
+    {
+      "id": "sandha-237-03",
+      "label": "Statut et argent sans puissance",
+      "templateId": "ladbible-237",
+      "angle": "07_argent_statut_tombeur",
+      "status": "ready-to-edit",
+      "inspiredBy": "watermarked_img_11725751630557870106.jpg",
+      "plateKind": "raw-plate-bedroom",
+      "insetKey": "gold",
+      "variables": {
+        "width": 1080,
+        "height": 1350,
+        "backgroundImage": "{{SANDHA_PLATE_DIR}}/watermarked_img_2247493299664490518.jpg",
+        "badgeText": "VÉRITÉ 237",
+        "insetImage": "/templates/assets/ladbible-237/inset-gold-vial.jpg",
+        "showInset": true,
+        "headline": "À 60 ANS L'ARGENT SANS LE BANGALA ? [RÉVEILLE TA PUISSANCE]",
+        "underlineColor": "#E50914",
+        "accentColor": "#E50914",
+        "footerTag": "DOUALA · BONAPRISO",
+        "headlineCopy": "À 60 ANS L'ARGENT SANS LE BANGALA ? RÉVEILLE TA PUISSANCE"
+      },
+      "copy": {
+        "primaryText": "Tu as bâti ton nom, ta maison, ton compte. Mais le soir, quand la porte de la chambre se ferme, il n'y a plus personne. À 60 ans, l'argent n'achète pas un bangala fort ni le regard d'une femme qui te désire encore.\n\nLa science populaire dit que c'est la fin. Faux. Avec l'âge, les membranes des vaisseaux se rigidifient, le sang circule moins bien et la fermeté diminue. Les comprimés chimiques forcent la circulation avec des palpitations et des maux de tête.\n\nL'huile ancestrale indienne Sandha Oil 4X contourne l'estomac par une décalcification transdermique : massage local de la base vers la pointe, 8 à 10 gouttes matin et soir, cure progressive de 20 à 30 jours. Objectif : réveil matinal, puissance retrouvée et madame satisfaite.\n\n3 flacons pour la cure de 30 jours, 50.000F, colis neutre au bureau ou à domicile, paiement à la livraison à Douala et Yaoundé.\n\nClique sur Envoyer un message, on te parle en privé.",
+        "metaHeadline": "L'argent ne remplace pas le bangala",
+        "metaDescription": "Sandha Oil 4X, huile ancestrale indienne. Colis neutre et discret, paiement à la livraison.",
+        "cta": "Envoyer un message",
+        "metaCta": "WHATSAPP_MESSAGE",
+        "destination": "whatsapp_ctwa",
+        "buttonUrl": "https://api.whatsapp.com/send"
+      }
+    },
+    {
+      "id": "sandha-237-04",
+      "label": "Notable 67 ans, secret ancestral",
+      "templateId": "ladbible-237",
+      "angle": "01_heritage_indian_secret",
+      "status": "ready-to-edit",
+      "inspiredBy": "watermarked_img_4005936150619945939.jpg",
+      "plateKind": "raw-plate-bedroom",
+      "insetKey": "clay",
+      "variables": {
+        "width": 1080,
+        "height": 1350,
+        "backgroundImage": "{{SANDHA_PLATE_DIR}}/watermarked_img_2247493299664490518.jpg",
+        "badgeText": "SECRET 237",
+        "insetImage": "/templates/assets/ladbible-237/inset-clay-jar.jpg",
+        "showInset": true,
+        "headline": "À 67 ANS CE NOTABLE RÉVÈLE [L'HUILE DU BANGALA] DES ANCIENS",
+        "underlineColor": "#E50914",
+        "accentColor": "#E50914",
+        "footerTag": "YAOUNDÉ · BASTOS",
+        "headlineCopy": "À 67 ANS CE NOTABLE RÉVÈLE L'HUILE DU BANGALA DES ANCIENS"
+      },
+      "copy": {
+        "primaryText": "Nos aînés ne parlaient pas de leurs problèmes d'hommes autour d'un verre. Pourtant, à 67 ans, certains gardent une fierté tranquille, un foyer soudé et une femme qui ne détourne pas le regard.\n\nLeur secret vient d'Inde : une huile végétale rare appliquée directement sur le bangala, de la base vers la pointe, matin et soir. Pas de pilule, pas de mixture amère. Un massage local qui agit là où le sang doit circuler.\n\nAprès 50 ans, la calcification des petites artères et le stress fatiguent la fermeté. Les écorces passent par l'estomac et perdent leur force. Sandha Oil 4X propose une décalcification transdermique lente, sur 20 à 30 jours, pour accompagner le retour de la puissance et du réveil matinal.\n\nCure complète 3 flacons, 50.000F. Livraison discrète en colis neutre, paiement à la livraison à Yaoundé et Douala.\n\nClique sur Envoyer un message pour recevoir le protocole des anciens.",
+        "metaHeadline": "Le secret des anciens pour le bangala",
+        "metaDescription": "Sandha Oil 4X, huile ancestrale indienne en massage local. Colis neutre, paiement à la livraison.",
+        "cta": "Envoyer un message",
+        "metaCta": "WHATSAPP_MESSAGE",
+        "destination": "whatsapp_ctwa",
+        "buttonUrl": "https://api.whatsapp.com/send"
+      }
+    },
+    {
+      "id": "sandha-237-05",
+      "label": "Pilules dangereuses, mecanisme",
+      "templateId": "ladbible-237",
+      "angle": "02_blue_pill_health",
+      "status": "ready-to-edit",
+      "inspiredBy": "watermarked_img_10337947809607958114.jpg",
+      "plateKind": "raw-plate-roots-pills",
+      "insetKey": "cork",
+      "variables": {
+        "width": 1080,
+        "height": 1350,
+        "backgroundImage": "{{SANDHA_PLATE_DIR}}/watermarked_img_4262758135307612952.jpg",
+        "badgeText": "ALERTE 237",
+        "insetImage": "/templates/assets/ladbible-237/inset-cork-flask.jpg",
+        "showInset": true,
+        "headline": "ARRÊTE LES PILULES DANGEREUSES : [POURQUOI TU ES FAIBLE AU LIT]",
+        "underlineColor": "#E50914",
+        "accentColor": "#E50914",
+        "footerTag": "DOUALA · AKWA",
+        "headlineCopy": "ARRÊTE LES PILULES DANGEREUSES : POURQUOI TU ES FAIBLE AU LIT"
+      },
+      "copy": {
+        "primaryText": "ARRÊTEZ DE JOUER AVEC VOTRE CŒUR.\n\nLes comprimés bleus promettent une erection de force, mais quand la machine est encrassée, forcer la pression provoque palpitations, maux de tête et tension qui monte. Les racines de rue, le ginger et les mixtures amères ne valent pas mieux : 95% des actifs sont détruits par l'estomac avant d'arriver au bassin.\n\nLe vrai problème après 40 ans, c'est la calcification des membranes qui rigidifie les petits vaisseaux. Le sang circule moins bien, le bangala devient mou et tu cales en 2 minutes.\n\nSandha Oil 4X est une huile ancestrale indienne. Elle se masse localement, de la base vers la pointe, 8 à 10 gouttes matin et soir, pendant une cure de 20 à 30 jours. Décalcification transdermique, sans passer par l'estomac.\n\nCure 3 flacons 50.000F, colis neutre, paiement à la livraison à Douala et Yaoundé.\n\nClique sur Envoyer un message pour comprendre le mécanisme.",
+        "metaHeadline": "Arrête les pilules dangereuses",
+        "metaDescription": "Sandha Oil 4X, huile ancestrale indienne. Massage local 20 à 30 jours, livraison discrète.",
+        "cta": "Envoyer un message",
+        "metaCta": "WHATSAPP_MESSAGE",
+        "destination": "whatsapp_ctwa",
+        "buttonUrl": "https://api.whatsapp.com/send"
+      }
+    },
+    {
+      "id": "sandha-237-06",
+      "label": "Ecorces et echec, mecanisme eponge",
+      "templateId": "ladbible-237",
+      "angle": "03_eponge_mecanisme",
+      "status": "ready-to-edit",
+      "inspiredBy": "watermarked_img_9866142655013219670.jpg",
+      "plateKind": "raw-plate-roots-pills",
+      "insetKey": "amber",
+      "variables": {
+        "width": 1080,
+        "height": 1350,
+        "backgroundImage": "{{SANDHA_PLATE_DIR}}/watermarked_img_4262758135307612952.jpg",
+        "badgeText": "INFO 237",
+        "insetImage": "/templates/assets/ladbible-237/inset-amber-cork.jpg",
+        "showInset": true,
+        "headline": "8 HOMMES SUR 10 QUI BOIVENT LES ÉCORCES [FINISSENT PAR CALER EN 2 MINUTES]",
+        "underlineColor": "#E50914",
+        "accentColor": "#E50914",
+        "footerTag": "DOUALA · NEW DEIDO",
+        "headlineCopy": "8 HOMMES SUR 10 QUI BOIVENT LES ÉCORCES FINISSENT PAR CALER EN 2 MINUTES"
+      },
+      "copy": {
+        "primaryText": "Prends une éponge neuve, mouille-la : elle boit l'eau et gonfle. Laisse-la sécher au soleil de Douala : l'eau glisse et repart. C'est exactement l'image de tes vaisseaux quand les membranes se calcifient.\n\nTu as bu les écorces, le bitter cola, les tisanes amères. L'estomac a détruit 95% des principes actifs avant le bassin. Pendant ce temps, le bangala reste mou et tu cales en 2 minutes devant madame.\n\nL'huile ancestrale indienne Sandha Oil 4X emprunte une autre route : la décalcification transdermique. Massage local de la base vers la pointe, matin et soir, sur une cure progressive de 20 à 30 jours, pour aider les tissus à retrouver leur souplesse et le sang à circuler.\n\nObjectif : retrouver la puissance, satisfaire madame et ne plus rentrer la tête baissée au quartier. Cure 3 flacons 50.000F, colis neutre, paiement à la livraison à Douala et Yaoundé.\n\nClique sur Envoyer un message pour recevoir le protocole.",
+        "metaHeadline": "Pourquoi les écorces ne règlent rien",
+        "metaDescription": "Sandha Oil 4X, huile ancestrale indienne. Livraison en colis neutre, paiement à la livraison.",
+        "cta": "Envoyer un message",
+        "metaCta": "WHATSAPP_MESSAGE",
+        "destination": "whatsapp_ctwa",
+        "buttonUrl": "https://api.whatsapp.com/send"
+      }
+    },
+    {
+      "id": "sandha-237-07",
+      "label": "Weird flatlay, 3 erreurs",
+      "templateId": "ladbible-237",
+      "angle": "06_weird_pattern_interrupt",
+      "status": "ready-to-edit",
+      "inspiredBy": "watermarked_img_4073914426510745435.jpg",
+      "plateKind": "raw-plate-roots-pills",
+      "insetKey": "lantern",
+      "variables": {
+        "width": 1080,
+        "height": 1350,
+        "backgroundImage": "{{SANDHA_PLATE_DIR}}/watermarked_img_4262758135307612952.jpg",
+        "badgeText": "INSOLITE 237",
+        "insetImage": "/templates/assets/ladbible-237/inset-brass-lantern.jpg",
+        "showInset": true,
+        "headline": "TU AS TOUT ESSAYÉ ? LES 3 ERREURS QUI [ÉTEIGNENT TON BANGALA]",
+        "underlineColor": "#E50914",
+        "accentColor": "#E50914",
+        "footerTag": "YAOUNDÉ · MBOUDOU",
+        "headlineCopy": "TU AS TOUT ESSAYÉ ? LES 3 ERREURS QUI ÉTEIGNENT TON BANGALA"
+      },
+      "copy": {
+        "primaryText": "Erreur 1 : avaler des écorces et des gélules achetées au carrefour. L'estomac détruit l'essentiel et le rein trinque.\n\nErreur 2 : croire qu'un comprimé bleu règle tout. Le sang est poussé de force dans des vaisseaux durcis, d'où palpitations et maux de tête.\n\nErreur 3 : mettre tout sur le compte de la fatigue alors que les membranes se calcifient depuis des années. Résultat : un bangala mou, des rapports qui calent en 2 minutes et une femme qui commence à regarder ailleurs.\n\nLa sortie s'appelle Sandha Oil 4X, une huile ancestrale indienne qui se masse directement sur le bangala, de la base vers la pointe. Cure progressive de 20 à 30 jours, 8 à 10 gouttes matin et soir, pour une décalcification transdermique.\n\nCure 3 flacons 50.000F, colis neutre sans inscription, paiement à la livraison à Yaoundé et Douala.\n\nClique sur Envoyer un message et arrête de gaspiller ton argent.",
+        "metaHeadline": "3 erreurs qui éteignent ton bangala",
+        "metaDescription": "Sandha Oil 4X, huile ancestrale indienne. Colis neutre, paiement à la livraison à Douala et Yaoundé.",
+        "cta": "Envoyer un message",
+        "metaCta": "WHATSAPP_MESSAGE",
+        "destination": "whatsapp_ctwa",
+        "buttonUrl": "https://api.whatsapp.com/send"
+      }
+    },
+    {
+      "id": "sandha-237-08",
+      "label": "Hypertendu/diabetique, alertes",
+      "templateId": "ladbible-237",
+      "angle": "02_blue_pill_health",
+      "status": "ready-to-edit",
+      "inspiredBy": "watermarked_img_6379812455938155227.jpg",
+      "plateKind": "raw-plate-roots-pills",
+      "insetKey": "clay",
+      "variables": {
+        "width": 1080,
+        "height": 1350,
+        "backgroundImage": "{{SANDHA_PLATE_DIR}}/watermarked_img_4262758135307612952.jpg",
+        "badgeText": "SANTÉ 237",
+        "insetImage": "/templates/assets/ladbible-237/inset-clay-jar.jpg",
+        "showInset": true,
+        "headline": "HYPERTENDU OU DIABÉTIQUE : [RÉVEILLE TON BANGALA SANS COMPRIMÉS]",
+        "underlineColor": "#E50914",
+        "accentColor": "#E50914",
+        "footerTag": "DOUALA · BEPANDA",
+        "headlineCopy": "HYPERTENDU OU DIABÉTIQUE : RÉVEILLE TON BANGALA SANS COMPRIMÉS"
+      },
+      "copy": {
+        "primaryText": "Tu as la tension ou le diabète. Le médecin t'a averti : les comprimés achetés au carrefour ou au maquis peuvent faire grimper la tension et fatiguer le cœur. Mais tu as toujours envie d'être un homme et de satisfaire madame.\n\nAlors tu hésites, tu caches des boîtes sous le matelas, tu as peur du malaise pendant le rapport. Pendant ce temps, le bangala reste faible au lit et l'inquiétude monte.\n\nSandha Oil 4X est une huile ancestrale indienne utilisée en massage local, de la base vers la pointe. Elle ne remplace pas ton traitement médical ni le suivi de ton médecin. Mais elle propose une routine externe, sans avaler de comprimés, sur une cure progressive de 20 à 30 jours.\n\n8 à 10 gouttes matin et soir, 3 flacons pour 30 jours, 50.000F. Colis neutre, paiement à la livraison à Douala et Yaoundé.\n\nParle-en à ton médecin et clique sur Envoyer un message pour recevoir le protocole.",
+        "metaHeadline": "Hypertendu ou diabétique ? Attention aux comprimés",
+        "metaDescription": "Sandha Oil 4X en massage local. Demande l'avis de ton médecin. Colis neutre à la livraison.",
+        "cta": "Envoyer un message",
+        "metaCta": "WHATSAPP_MESSAGE",
+        "destination": "whatsapp_ctwa",
+        "buttonUrl": "https://api.whatsapp.com/send"
+      }
+    },
+    {
+      "id": "sandha-237-09",
+      "label": "CCTV gatehouse 23h47",
+      "templateId": "ladbible-237",
+      "angle": "09_faits_divers_quartiers",
+      "status": "ready-to-edit",
+      "inspiredBy": "watermarked_img_15635563978219537811.jpg",
+      "plateKind": "raw-plate-cctv-gate",
+      "insetKey": "twine",
+      "variables": {
+        "width": 1080,
+        "height": 1350,
+        "backgroundImage": "{{SANDHA_PLATE_DIR}}/watermarked_img_15635563978219537811.jpg",
+        "badgeText": "ENQUÊTE 237",
+        "insetImage": "/templates/assets/ladbible-237/inset-twine-vial.jpg",
+        "showInset": true,
+        "headline": "CCTV CAM 02 23H47 : [CE QU'ELLE FAIT QUAND TU ES FAIBLE AU LIT]",
+        "underlineColor": "#E50914",
+        "accentColor": "#E50914",
+        "footerTag": "YAOUNDÉ · ODZA",
+        "headlineCopy": "CCTV CAM 02 23H47 : CE QU'ELLE FAIT QUAND TU ES FAIBLE AU LIT"
+      },
+      "copy": {
+        "primaryText": "23h47. La caméra du portail enregistre tout. Pendant que monsieur dort ou fait semblant de dormir, madame trouve encore la force de sortir, de répondre aux messages, de sourire à quelqu'un d'autre.\n\nTu te demandes pourquoi. La réponse est en bas : le bangala est mou, les rapports calent en 2 minutes, et l'homme qui devait protéger la maison n'assume plus sa part.\n\nCe n'est pas une malédiction. Après 40 ans, le stress et l'âge calcifient les membranes des petites artères. Le sang circule moins bien. Les écorces avalées n'y changent rien, l'estomac détruit 95% des actifs.\n\nSandha Oil 4X est l'huile ancestrale indienne qui se masse localement, de la base vers la pointe, matin et soir, pendant 20 à 30 jours. Décalcification transdermique pour retrouver la puissance et satisfaire madame.\n\n3 flacons 50.000F, colis neutre, paiement à la livraison à Yaoundé et Douala.\n\nClique sur Envoyer un message avant que la caméra n'enregistre ton silence.",
+        "metaHeadline": "Ce que révèle la caméra à 23h47",
+        "metaDescription": "Sandha Oil 4X, huile ancestrale indienne. Colis neutre, paiement à la livraison.",
+        "cta": "Envoyer un message",
+        "metaCta": "WHATSAPP_MESSAGE",
+        "destination": "whatsapp_ctwa",
+        "buttonUrl": "https://api.whatsapp.com/send"
+      }
+    },
+    {
+      "id": "sandha-237-10",
+      "label": "Scene de menage Douala",
+      "templateId": "ladbible-237",
+      "angle": "09_faits_divers_quartiers",
+      "status": "ready-to-edit",
+      "inspiredBy": "watermarked_img_15030446155038463752.jpg",
+      "plateKind": "raw-plate-cctv-gate",
+      "insetKey": "lantern",
+      "variables": {
+        "width": 1080,
+        "height": 1350,
+        "backgroundImage": "{{SANDHA_PLATE_DIR}}/watermarked_img_15635563978219537811.jpg",
+        "badgeText": "FAITS DIVERS 237",
+        "insetImage": "/templates/assets/ladbible-237/inset-brass-lantern.jpg",
+        "showInset": true,
+        "headline": "SCÈNE DE MÉNAGE À DOUALA : [QUAND TON BANGALA DORT, MADAME SORT DEHORS]",
+        "underlineColor": "#E50914",
+        "accentColor": "#E50914",
+        "footerTag": "DOUALA · MBOPPI",
+        "headlineCopy": "SCÈNE DE MÉNAGE À DOUALA : QUAND TON BANGALA DORT, MADAME SORT DEHORS"
+      },
+      "copy": {
+        "primaryText": "Le quartier en parle déjà. Madame a pris son sac, elle est sortie sans dire où elle allait. Monsieur est resté dans la chambre, assis au bord du lit, le regard vide.\n\nCe n'est pas seulement une dispute d'argent. Le vrai sujet, c'est le froid qui s'est installé après le lit. Le bangala ne se lève plus comme avant. Quand tu es faible au lit, tu inventes des excuses et elle finit par chercher ailleurs ce que tu ne donnes plus.\n\nLes tisanes et écorces vendues au marché n'ont pas réparé le mécanisme. L'estomac détruit la majorité des actifs. L'huile ancestrale indienne Sandha Oil 4X agit par décalcification transdermique : massage local de la base vers la pointe, 8 à 10 gouttes matin et soir, cure de 20 à 30 jours.\n\nRetrouve la puissance et satisfais madame sans courir derrière elle. 3 flacons 50.000F, colis neutre, paiement à la livraison à Douala et Yaoundé.\n\nClique sur Envoyer un message et reprends le contrôle.",
+        "metaHeadline": "Quand le lit est froid, madame sort dehors",
+        "metaDescription": "Sandha Oil 4X, huile ancestrale indienne en massage local. Colis neutre à Douala et Yaoundé.",
+        "cta": "Envoyer un message",
+        "metaCta": "WHATSAPP_MESSAGE",
+        "destination": "whatsapp_ctwa",
+        "buttonUrl": "https://api.whatsapp.com/send"
+      }
+    },
+    {
+      "id": "sandha-237-11",
+      "label": "Tribunal, incompatibilite",
+      "templateId": "ladbible-237",
+      "angle": "09_faits_divers_quartiers",
+      "status": "ready-to-edit",
+      "inspiredBy": "watermarked_img_6060539267619743978.jpg",
+      "plateKind": "raw-plate-cctv-gate",
+      "insetKey": "amber",
+      "variables": {
+        "width": 1080,
+        "height": 1350,
+        "backgroundImage": "{{SANDHA_PLATE_DIR}}/watermarked_img_15635563978219537811.jpg",
+        "badgeText": "JUSTICE 237",
+        "insetImage": "/templates/assets/ladbible-237/inset-amber-cork.jpg",
+        "showInset": true,
+        "headline": "DEVANT LE JUGE, ELLE PARLE D'INCOMPATIBILITÉ... [TON BANGALA EST LA VRAIE RAISON]",
+        "underlineColor": "#E50914",
+        "accentColor": "#E50914",
+        "footerTag": "DOUALA · COUR D'APPEL",
+        "headlineCopy": "DEVANT LE JUGE, ELLE PARLE D'INCOMPATIBILITÉ... TON BANGALA EST LA VRAIE RAISON"
+      },
+      "copy": {
+        "primaryText": "Devant le juge, elle a parlé d'incompatibilité de caractère. Mais tout le monde dans la salle savait que la vraie raison était ailleurs : au lit, le bangala ne suit plus.\n\nAprès 40 ans, les membranes des vaisseaux se calcifient. Le sang circule mal, la fermeté baisse, les rapports calent en 2 minutes. Les écorces et les mixtures amères n'ont rien résolu car l'estomac en détruit l'essentiel.\n\nSandha Oil 4X est une huile ancestrale indienne qui contourne l'estomac. Appliquée en massage local, de la base vers la pointe, 8 à 10 gouttes matin et soir pendant une cure de 20 à 30 jours, elle accompagne la décalcification transdermique des tissus.\n\nLe but : retrouver la puissance, réveiller le bangala et satisfaire madame avant que le dossier ne soit classé.\n\nCure 3 flacons 50.000F, livraison discrète en colis neutre, paiement à la livraison à Douala et Yaoundé.\n\nClique sur Envoyer un message pour recevoir le protocole en privé.",
+        "metaHeadline": "La vraie raison du divorce est en bas",
+        "metaDescription": "Sandha Oil 4X, huile ancestrale indienne. Sandha Oil 4X en colis neutre, paiement à la livraison.",
+        "cta": "Envoyer un message",
+        "metaCta": "WHATSAPP_MESSAGE",
+        "destination": "whatsapp_ctwa",
+        "buttonUrl": "https://api.whatsapp.com/send"
+      }
+    },
+    {
+      "id": "sandha-237-12",
+      "label": "Villa Bonapriso, madame quitte",
+      "templateId": "ladbible-237",
+      "angle": "11_unfaithful_wife_action",
+      "status": "ready-to-edit",
+      "inspiredBy": "watermarked_img_13151995679680440422.jpg",
+      "plateKind": "raw-plate-villa-guard",
+      "insetKey": "gold",
+      "variables": {
+        "width": 1080,
+        "height": 1350,
+        "backgroundImage": "{{SANDHA_PLATE_DIR}}/watermarked_img_10855104871080359194.jpg",
+        "badgeText": "SCANDALE 237",
+        "insetImage": "/templates/assets/ladbible-237/inset-gold-vial.jpg",
+        "showInset": true,
+        "headline": "ELLE QUITTE LA VILLA DE BONAPRISO : [L'ARGENT NE REMPLACE PAS LE BANGALA]",
+        "underlineColor": "#E50914",
+        "accentColor": "#E50914",
+        "footerTag": "DOUALA · BONAPRISO",
+        "headlineCopy": "ELLE QUITTE LA VILLA DE BONAPRISO : L'ARGENT NE REMPLACE PAS LE BANGALA"
+      },
+      "copy": {
+        "primaryText": "La villa de Bonapriso, le 4x4, les voyages. Tout le quartier respectait ce couple. Et pourtant, ce soir, madame a posé sa valise près du portail.\n\nElle n'a pas dit qu'elle manquait d'argent. Elle a dit : « L'argent ne remplace pas le bangala ». Depuis des mois, tu étais faible au lit, tu calais en 2 minutes, tu faisais semblant de dormir.\n\nLe stress, l'âge et l'alimentation ont calcifié les membranes de tes vaisseaux. Les pilules achetées sous le manteau font peur au cœur, les écorces sont détruites par l'estomac. Sandha Oil 4X est l'huile ancestrale indienne qui se masse directement sur le bangala, de la base vers la pointe, en cure progressive de 20 à 30 jours.\n\nDécalcification transdermique pour retrouver la puissance et satisfaire madame.\n\n3 flacons 50.000F, colis neutre et discret, paiement à la livraison à Douala et Yaoundé.\n\nClique sur Envoyer un message avant qu'elle ne referme la portière.",
+        "metaHeadline": "L'argent ne remplace pas le bangala",
+        "metaDescription": "Sandha Oil 4X, huile ancestrale indienne. Colis neutre, paiement à la livraison à Douala et Yaoundé.",
+        "cta": "Envoyer un message",
+        "metaCta": "WHATSAPP_MESSAGE",
+        "destination": "whatsapp_ctwa",
+        "buttonUrl": "https://api.whatsapp.com/send"
+      }
+    },
+    {
+      "id": "sandha-237-13",
+      "label": "Gardien villa, nuit",
+      "templateId": "ladbible-237",
+      "angle": "11_unfaithful_wife_action",
+      "status": "ready-to-edit",
+      "inspiredBy": "watermarked_img_10855104871080359194.jpg",
+      "plateKind": "raw-plate-villa-guard",
+      "insetKey": "lantern",
+      "variables": {
+        "width": 1080,
+        "height": 1350,
+        "backgroundImage": "{{SANDHA_PLATE_DIR}}/watermarked_img_10855104871080359194.jpg",
+        "badgeText": "BIZARRE 237",
+        "insetImage": "/templates/assets/ladbible-237/inset-brass-lantern.jpg",
+        "showInset": true,
+        "headline": "LE GARDIEN DE LA VILLA SAIT TOUT : [CE QUE MADAME CACHE QUAND TON BANGALA EST MOU]",
+        "underlineColor": "#E50914",
+        "accentColor": "#E50914",
+        "footerTag": "DOUALA · BONAMOUSSADI",
+        "headlineCopy": "LE GARDIEN DE LA VILLA SAIT TOUT : CE QUE MADAME CACHE QUAND TON BANGALA EST MOU"
+      },
+      "copy": {
+        "primaryText": "Le gardien voit tout ce qui entre et sort de la villa. Les taxis tardifs, les sacs qu'on emporte sans bruit, les sourires échangés au portail quand monsieur est à l'intérieur.\n\nTu peux fermer les yeux, mais ton corps parle déjà pour toi : bangala mou, rapports qui calent en 2 minutes, excuses répétées. Madame n'est pas fâchée sans raison. Quand un homme cesse de satisfaire madame, le silence devient une porte ouverte.\n\nLes mixtures de rue n'ont rien arrêté. L'estomac détruit 95% des actifs des écorces et des tisanes. L'huile ancestrale indienne Sandha Oil 4X agit autrement : massage local de la base vers la pointe, 8 à 10 gouttes matin et soir, cure de 20 à 30 jours pour accompagner la décalcification transdermique.\n\nRéveille ton bangala et retrouve la puissance avant que le gardien n'ait une autre histoire à raconter.\n\n3 flacons 50.000F, colis neutre, paiement à la livraison à Douala et Yaoundé.\n\nClique sur Envoyer un message.",
+        "metaHeadline": "Ce que le gardien voit quand tu es mou",
+        "metaDescription": "Sandha Oil 4X, huile ancestrale indienne. Livraison en colis neutre, paiement à la livraison.",
+        "cta": "Envoyer un message",
+        "metaCta": "WHATSAPP_MESSAGE",
+        "destination": "whatsapp_ctwa",
+        "buttonUrl": "https://api.whatsapp.com/send"
+      }
+    },
+    {
+      "id": "sandha-237-14",
+      "label": "Tourner la page a 42 ans",
+      "templateId": "ladbible-237",
+      "angle": "11_unfaithful_wife_action",
+      "status": "ready-to-edit",
+      "inspiredBy": "watermarked_img_10855104871080359194.jpg",
+      "plateKind": "raw-plate-villa-guard",
+      "insetKey": "cork",
+      "variables": {
+        "width": 1080,
+        "height": 1350,
+        "backgroundImage": "{{SANDHA_PLATE_DIR}}/watermarked_img_10855104871080359194.jpg",
+        "badgeText": "CHOC 237",
+        "insetImage": "/templates/assets/ladbible-237/inset-cork-flask.jpg",
+        "showInset": true,
+        "headline": "À 42 ANS, ELLE AVAIT DÉJÀ TOURNÉ LA PAGE... [RÉVEILLE TON BANGALA]",
+        "underlineColor": "#E50914",
+        "accentColor": "#E50914",
+        "footerTag": "YAOUNDÉ · SANTA BARBARA",
+        "headlineCopy": "À 42 ANS, ELLE AVAIT DÉJÀ TOURNÉ LA PAGE... RÉVEILLE TON BANGALA"
+      },
+      "copy": {
+        "primaryText": "42 ans, ce n'est pas la fin de l'homme. Mais pour elle, c'était déjà le début d'une autre histoire. Tu as remarqué ses horaires, son parfum, son téléphone posé face contre table.\n\nQuand le bangala devient faible au lit, l'homme se tait et la femme s'éloigne. Souvent, elle trouve d'abord des excuses, puis elle trouve quelqu'un qui lui rappelle ce qu'elle valait.\n\nLe problème n'est pas ton courage. Les membranes des vaisseaux se calcifient avec l'âge et le stress. Le sang circule moins bien. Les comprimés forcent le cœur, les écorces meurent dans l'estomac.\n\nSandha Oil 4X, huile ancestrale indienne, se masse localement de la base vers la pointe matin et soir pendant une cure de 20 à 30 jours. Décalcification transdermique, sans avaler de mixtures.\n\nRetrouve la puissance, satisfais madame et rattrape le temps avant qu'elle ne parte complètement.\n\n3 flacons 50.000F, colis neutre, paiement à la livraison à Yaoundé et Douala.\n\nClique sur Envoyer un message.",
+        "metaHeadline": "À 42 ans elle avait déjà tourné la page",
+        "metaDescription": "Sandha Oil 4X, huile ancestrale indienne. Colis neutre, paiement à la livraison à Douala et Yaoundé.",
+        "cta": "Envoyer un message",
+        "metaCta": "WHATSAPP_MESSAGE",
+        "destination": "whatsapp_ctwa",
+        "buttonUrl": "https://api.whatsapp.com/send"
+      }
+    },
+    {
+      "id": "sandha-237-15",
+      "label": "Plaque brute uniforme SUV",
+      "templateId": "ladbible-237",
+      "angle": "11_unfaithful_wife_action",
+      "status": "ready-to-edit",
+      "inspiredBy": "watermarked_img_14274607923351201085.jpg",
+      "plateKind": "raw-plate-uniform-suv",
+      "insetKey": "amber",
+      "variables": {
+        "width": 1080,
+        "height": 1350,
+        "backgroundImage": "{{SANDHA_PLATE_DIR}}/watermarked_img_14274607923351201085.jpg",
+        "badgeText": "SCANDALE 237",
+        "insetImage": "/templates/assets/ladbible-237/inset-amber-cork.jpg",
+        "showInset": true,
+        "headline": "DERRIÈRE LES RIDEAUX : MADAME RIT AVEC UN AUTRE [PENDANT QUE TU CALES EN 2 MINUTES]",
+        "underlineColor": "#E50914",
+        "accentColor": "#E50914",
+        "footerTag": "DOUALA · BONAMOUSSADI",
+        "headlineCopy": "DERRIÈRE LES RIDEAUX : MADAME RIT AVEC UN AUTRE PENDANT QUE TU CALES EN 2 MINUTES"
+      },
+      "copy": {
+        "primaryText": "Derrière les rideaux, madame rit aux éclats avec un homme en uniforme. Tu connais le quartier, tu sais ce que cela signifie. Pendant ce temps, à la maison, tu cales en 2 minutes et tu fais semblant de ne pas comprendre.\n\nUne femme ne s'éloigne pas d'un bon mari par hasard. Quand le bangala reste mou, quand les nuits deviennent silencieuses, elle cherche ailleurs l'attention qu'elle ne reçoit plus. L'âge, le stress et l'alimentation ont durci les membranes et ralenti la circulation locale.\n\nLes écorces, le bitter cola et les comprimés bleus ne réparent pas la cause. Sandha Oil 4X est l'huile ancestrale indienne utilisée en massage direct sur le bangala, de la base vers la pointe, 8 à 10 gouttes matin et soir pendant 20 à 30 jours.\n\nDécalcification transdermique pour retrouver la puissance, le réveil matinal et la capacité de satisfaire madame.\n\nCure 3 flacons 50.000F, colis neutre, paiement à la livraison à Douala et Yaoundé.\n\nClique sur Envoyer un message avant que la porte ne s'ouvre pour de bon.",
+        "metaHeadline": "Madame rit avec un autre pendant que tu cales",
+        "metaDescription": "Sandha Oil 4X, huile ancestrale indienne. Colis neutre, paiement à la livraison.",
+        "cta": "Envoyer un message",
+        "metaCta": "WHATSAPP_MESSAGE",
+        "destination": "whatsapp_ctwa",
+        "buttonUrl": "https://api.whatsapp.com/send"
+      }
+    },
+    {
+      "id": "sandha-237-16",
+      "label": "Plaque brute uniforme SUV, reaction",
+      "templateId": "ladbible-237",
+      "angle": "11_unfaithful_wife_action",
+      "status": "ready-to-edit",
+      "inspiredBy": "watermarked_img_14274607923351201085.jpg",
+      "plateKind": "raw-plate-uniform-suv",
+      "insetKey": "twine",
+      "variables": {
+        "width": 1080,
+        "height": 1350,
+        "backgroundImage": "{{SANDHA_PLATE_DIR}}/watermarked_img_14274607923351201085.jpg",
+        "badgeText": "VÉRITÉ 237",
+        "insetImage": "/templates/assets/ladbible-237/inset-twine-vial.jpg",
+        "showInset": true,
+        "headline": "IL VEUT SATISFAIRE MADAME À TA PLACE : [RÉAGIS AVANT QU'IL SOIT TROP TARD]",
+        "underlineColor": "#E50914",
+        "accentColor": "#E50914",
+        "footerTag": "YAOUNDÉ · BASTOS",
+        "headlineCopy": "IL VEUT SATISFAIRE MADAME À TA PLACE : RÉAGIS AVANT QU'IL SOIT TROP TARD"
+      },
+      "copy": {
+        "primaryText": "Il n'a pas ton compte en banque, il n'a pas ton nom, mais il a ce que tu as perdu : l'assurance au lit. Il veut satisfaire madame à ta place et elle commence déjà à sourire.\n\nUn homme averti ne laisse pas un autre prendre sa place. Le stress du travail, les années et la malbouffe calcifient les membranes des petits vaisseaux. Le sang circule moins bien et le bangala devient faible au lit.\n\nArrête de chercher des excuses. Les écorces passent par l'estomac qui détruit 95% des actifs. Sandha Oil 4X est une huile ancestrale indienne qui se masse directement sur le bangala, de la base vers la pointe, matin et soir pendant une cure progressive de 20 à 30 jours.\n\nDécalcification transdermique pour retrouver la puissance, caler comme un homme et satisfaire madame.\n\n3 flacons 50.000F, livraison discrète en colis neutre, paiement à la livraison à Yaoundé et Douala.\n\nClique sur Envoyer un message et reprends ta place.",
+        "metaHeadline": "Il veut satisfaire madame à ta place",
+        "metaDescription": "Sandha Oil 4X, huile ancestrale indienne en massage local. Colis neutre, paiement à la livraison.",
+        "cta": "Envoyer un message",
+        "metaCta": "WHATSAPP_MESSAGE",
+        "destination": "whatsapp_ctwa",
+        "buttonUrl": "https://api.whatsapp.com/send"
+      }
+    },
+    {
+      "id": "sandha-237-17",
+      "label": "Plaque brute uniforme SUV, alerte",
+      "templateId": "ladbible-237",
+      "angle": "11_unfaithful_wife_action",
+      "status": "ready-to-edit",
+      "inspiredBy": "watermarked_img_14274607923351201085.jpg",
+      "plateKind": "raw-plate-uniform-suv",
+      "insetKey": "clay",
+      "variables": {
+        "width": 1080,
+        "height": 1350,
+        "backgroundImage": "{{SANDHA_PLATE_DIR}}/watermarked_img_14274607923351201085.jpg",
+        "badgeText": "ALERTE 237",
+        "insetImage": "/templates/assets/ladbible-237/inset-clay-jar.jpg",
+        "showInset": true,
+        "headline": "UN HOMME EN UNIFORME RACCOMPAGNE TA FEMME : [ET TOI TU ES FAIBLE AU LIT ?]",
+        "underlineColor": "#E50914",
+        "accentColor": "#E50914",
+        "footerTag": "DOUALA · BONAPRISO",
+        "headlineCopy": "UN HOMME EN UNIFORME RACCOMPAGNE TA FEMME : ET TOI TU ES FAIBLE AU LIT ?"
+      },
+      "copy": {
+        "primaryText": "Tu as vu la scène. Un homme en uniforme ouvre la portière, ta femme rit, puis la voiture s'éloigne. Tu veux crier, tout casser, mais au fond tu sais pourquoi elle s'est tournée ailleurs.\n\nParce qu'à la maison, tu es faible au lit. Parce que le bangala tombe mou en 2 minutes. Parce que les mois passent et que les excuses ne suffisent plus.\n\nLa bonne nouvelle, c'est que le corps n'est pas mort. Les membranes se calcifient avec l'âge et le stress, ce qui gêne la circulation. Les mixtures de rue n'arrêtent rien, l'estomac en détruit l'essentiel. Sandha Oil 4X est une huile ancestrale indienne qui se masse localement, de la base vers la pointe, en cure de 20 à 30 jours.\n\nDécalcification transdermique pour réveiller le bangala et retrouver la puissance.\n\n3 flacons 50.000F, colis neutre, paiement à la livraison à Douala et Yaoundé.\n\nClique sur Envoyer un message et demande le protocole.",
+        "metaHeadline": "Un homme en uniforme raccompagne ta femme",
+        "metaDescription": "Sandha Oil 4X, huile ancestrale indienne. Colis neutre, paiement à la livraison.",
+        "cta": "Envoyer un message",
+        "metaCta": "WHATSAPP_MESSAGE",
+        "destination": "whatsapp_ctwa",
+        "buttonUrl": "https://api.whatsapp.com/send"
+      }
+    },
+    {
+      "id": "sandha-237-18",
+      "label": "Plaque brute chauffeur SUV",
+      "templateId": "ladbible-237",
+      "angle": "11_unfaithful_wife_action",
+      "status": "ready-to-edit",
+      "inspiredBy": "watermarked_img_5978739213735674980.jpg",
+      "plateKind": "raw-plate-driver-suv",
+      "insetKey": "gold",
+      "variables": {
+        "width": 1080,
+        "height": 1350,
+        "backgroundImage": "{{SANDHA_PLATE_DIR}}/watermarked_img_5978739213735674980.jpg",
+        "badgeText": "CONFIDENCE 237",
+        "insetImage": "/templates/assets/ladbible-237/inset-gold-vial.jpg",
+        "showInset": true,
+        "headline": "TU TIENS LES CLÉS DE LA MAISON... [MAIS PAS CELLES DE TON BANGALA]",
+        "underlineColor": "#E50914",
+        "accentColor": "#E50914",
+        "footerTag": "YAOUNDÉ · ESSOS",
+        "headlineCopy": "TU TIENS LES CLÉS DE LA MAISON... MAIS PAS CELLES DE TON BANGALA"
+      },
+      "copy": {
+        "primaryText": "Tu tiens les clés de la maison, les clés de la voiture, les clés du bureau. Mais depuis quelque temps, tu as perdu une autre clé : celle de ton bangala.\n\nAu loin, le chauffeur attend madame devant le 4x4. Tu vois tout depuis la fenêtre. Tu voudrais agir, mais ton corps ne suit plus. Les rapports calent en 2 minutes, le bangala reste mou, et madame prend de plus en plus de sorties.\n\nCe n'est pas une honte de chercher une solution. Après 40 ans, les membranes se calcifient et le sang circule moins bien. Les écorces et tisanes amères sont détruites par l'estomac. Sandha Oil 4X est l'huile ancestrale indienne qui se masse directement sur le bangala, de la base vers la pointe, 8 à 10 gouttes matin et soir, cure de 20 à 30 jours.\n\nDécalcification transdermique pour retrouver la puissance et satisfaire madame.\n\n3 flacons 50.000F, colis neutre, paiement à la livraison à Yaoundé et Douala.\n\nClique sur Envoyer un message.",
+        "metaHeadline": "Tu tiens les clés de la maison, pas celles du bangala",
+        "metaDescription": "Sandha Oil 4X, huile ancestrale indienne. Livraison discrète en colis neutre à Yaoundé et Douala.",
+        "cta": "Envoyer un message",
+        "metaCta": "WHATSAPP_MESSAGE",
+        "destination": "whatsapp_ctwa",
+        "buttonUrl": "https://api.whatsapp.com/send"
+      }
+    },
+    {
+      "id": "sandha-237-19",
+      "label": "Plaque brute chauffeur SUV, confidence",
+      "templateId": "ladbible-237",
+      "angle": "04_foyer_silence_infidelite",
+      "status": "ready-to-edit",
+      "inspiredBy": "watermarked_img_5978739213735674980.jpg",
+      "plateKind": "raw-plate-driver-suv",
+      "insetKey": "lantern",
+      "variables": {
+        "width": 1080,
+        "height": 1350,
+        "backgroundImage": "{{SANDHA_PLATE_DIR}}/watermarked_img_5978739213735674980.jpg",
+        "badgeText": "CONFIANCE 237",
+        "insetImage": "/templates/assets/ladbible-237/inset-brass-lantern.jpg",
+        "showInset": true,
+        "headline": "SON CHAUFFEUR LA DÉPOSE TOUS LES SOIRS : [ET TON BANGALA RESTE MOU À LA MAISON]",
+        "underlineColor": "#E50914",
+        "accentColor": "#E50914",
+        "footerTag": "DOUALA · BONAPRISO",
+        "headlineCopy": "SON CHAUFFEUR LA DÉPOSE TOUS LES SOIRS : ET TON BANGALA RESTE MOU À LA MAISON"
+      },
+      "copy": {
+        "primaryText": "Chaque soir, le même manège. Le chauffeur la dépose au portail, elle rentre avec un sourire que tu n'as pas vu depuis longtemps, et toi tu restes dans le salon avec ton téléphone et tes regrets.\n\nTu n'es pas impuissant. Tu es faible au lit parce que ton corps s'est encrassé. Le stress, l'âge, la nourriture riche ont rigidifié les membranes des vaisseaux. Le sang circule moins bien. Les comprimés font peur au cœur, les écorces ne passent pas l'estomac.\n\nSandha Oil 4X est une huile ancestrale indienne qui agit par voie externe. Massage local de la base vers la pointe, 8 à 10 gouttes matin et soir, pendant une cure progressive de 20 à 30 jours. Décalcification transdermique.\n\nRéveille le bangala, retrouve le réveil matinal et satisfais madame pour que son sourire revienne à la maison.\n\n3 flacons 50.000F, colis neutre sans aucune mention, paiement à la livraison à Douala et Yaoundé.\n\nClique sur Envoyer un message en privé.",
+        "metaHeadline": "Son chauffeur la dépose tous les soirs",
+        "metaDescription": "Sandha Oil 4X, huile ancestrale indienne. Colis neutre, paiement à la livraison.",
+        "cta": "Envoyer un message",
+        "metaCta": "WHATSAPP_MESSAGE",
+        "destination": "whatsapp_ctwa",
+        "buttonUrl": "https://api.whatsapp.com/send"
+      }
+    },
+    {
+      "id": "sandha-237-20",
+      "label": "Ancien tombeur, statut",
+      "templateId": "ladbible-237",
+      "angle": "07_argent_statut_tombeur",
+      "status": "ready-to-edit",
+      "inspiredBy": "watermarked_img_9011844045513389044.jpg",
+      "plateKind": "raw-plate-driver-suv",
+      "insetKey": "amber",
+      "variables": {
+        "width": 1080,
+        "height": 1350,
+        "backgroundImage": "{{SANDHA_PLATE_DIR}}/watermarked_img_5978739213735674980.jpg",
+        "badgeText": "HISTOIRE 237",
+        "insetImage": "/templates/assets/ladbible-237/inset-amber-cork.jpg",
+        "showInset": true,
+        "headline": "ANCIEN TOMBEUR DE FEMMES... [AUJOURD'HUI TON BANGALA NE SUIT PLUS]",
+        "underlineColor": "#E50914",
+        "accentColor": "#E50914",
+        "footerTag": "DOUALA · AKWA",
+        "headlineCopy": "ANCIEN TOMBEUR DE FEMMES... AUJOURD'HUI TON BANGALA NE SUIT PLUS"
+      },
+      "copy": {
+        "primaryText": "Autrefois, tu pouvais enchaîner les rendez-vous et les regards en ville. On t'appelait le tombeur. Aujourd'hui, tu es assis au maquis, le téléphone plein de contacts, mais quand vient le moment, ton bangala ne suit plus.\n\nÇa arrive à beaucoup d'hommes après 40 ans. Les membranes se calcifient, le sang circule moins bien au bassin et la fermeté s'éteint. Les écorces et gélules amères finissent dans l'estomac qui détruit l'essentiel.\n\nL'huile ancestrale indienne Sandha Oil 4X se masse directement sur le bangala, de la base vers la pointe, matin et soir. Une cure de 20 à 30 jours pour accompagner une décalcification transdermique progressive et retrouver la puissance.\n\nTu veux redevenir l'homme que madame regardait avec envie ? Réveille ton bangala et satisfais madame.\n\n3 flacons 50.000F, colis neutre, paiement à la livraison à Douala et Yaoundé.\n\nClique sur Envoyer un message et garde ça pour toi.",
+        "metaHeadline": "Ancien tombeur, aujourd'hui ton bangala ne suit plus",
+        "metaDescription": "Sandha Oil 4X, huile ancestrale indienne. Colis neutre, paiement à la livraison.",
+        "cta": "Envoyer un message",
+        "metaCta": "WHATSAPP_MESSAGE",
+        "destination": "whatsapp_ctwa",
+        "buttonUrl": "https://api.whatsapp.com/send"
+      }
+    },
+    {
+      "id": "sandha-237-21",
+      "label": "Aveu VoC chambre froide",
+      "templateId": "ladbible-237",
+      "angle": "05_voix_client_whatsapp",
+      "status": "ready-to-edit",
+      "inspiredBy": "watermarked_img_6919754708919790107.jpg",
+      "plateKind": "raw-plate-bedroom",
+      "insetKey": "clay",
+      "variables": {
+        "width": 1080,
+        "height": 1350,
+        "backgroundImage": "{{SANDHA_PLATE_DIR}}/watermarked_img_2247493299664490518.jpg",
+        "badgeText": "DOSSIER 237",
+        "insetImage": "/templates/assets/ladbible-237/inset-clay-jar.jpg",
+        "showInset": true,
+        "headline": "« JE DORMAIS AVEC MA FEMME COMME UNE SŒUR... » [JUSQU'À CE QUE JE RETROUVE LA PUISSANCE]",
+        "underlineColor": "#E50914",
+        "accentColor": "#E50914",
+        "footerTag": "DOUALA · NEW DEIDO",
+        "headlineCopy": "« JE DORMAIS AVEC MA FEMME COMME UNE SŒUR... » JUSQU'À CE QUE JE RETROUVE LA PUISSANCE"
+      },
+      "copy": {
+        "primaryText": "« Je dormais avec ma femme comme une sœur. Plus rien, plus de toucher, plus de regards. J'avais honte de mon bangala mou. » Ce sont les mots d'un homme de 48 ans, comme des milliers d'autres à Douala et Yaoundé.\n\nQuand le bangala tombe, l'homme se replie. Il travaille, il paie, il rentre tard, mais au lit il cale en 2 minutes. Madame finit par se tourner de l'autre côté.\n\nAprès 40 ans, le stress et l'âge calcifient les membranes et bloquent la micro-circulation. Les écorces, le sport et les tisanes ne suffisent pas. L'huile ancestrale indienne Sandha Oil 4X se masse localement, de la base vers la pointe, 8 à 10 gouttes matin et soir pendant une cure de 20 à 30 jours.\n\nDécalcification transdermique pour retrouver le réveil matinal, la puissance et satisfaire madame.\n\n3 flacons 50.000F, colis neutre, paiement à la livraison à Douala et Yaoundé.\n\nClique sur Envoyer un message et sors du silence.",
+        "metaHeadline": "Je dormais avec ma femme comme une sœur",
+        "metaDescription": "Sandha Oil 4X, huile ancestrale indienne. Colis neutre, paiement à la livraison.",
+        "cta": "Envoyer un message",
+        "metaCta": "WHATSAPP_MESSAGE",
+        "destination": "whatsapp_ctwa",
+        "buttonUrl": "https://api.whatsapp.com/send"
+      }
+    },
+    {
+      "id": "sandha-237-22",
+      "label": "Weird batterie 1%",
+      "templateId": "ladbible-237",
+      "angle": "06_weird_pattern_interrupt",
+      "status": "ready-to-edit",
+      "inspiredBy": "watermarked_img_15873764389634680279.jpg",
+      "plateKind": "raw-plate-roots-pills",
+      "insetKey": "cork",
+      "variables": {
+        "width": 1080,
+        "height": 1350,
+        "backgroundImage": "{{SANDHA_PLATE_DIR}}/watermarked_img_4262758135307612952.jpg",
+        "badgeText": "CHRONIQUE 237",
+        "insetImage": "/templates/assets/ladbible-237/inset-cork-flask.jpg",
+        "showInset": true,
+        "headline": "1% DE BATTERIE À 23H... [ET TON BANGALA TOMBE MOU DEVANT MADAME]",
+        "underlineColor": "#E50914",
+        "accentColor": "#E50914",
+        "footerTag": "DOUALA · BEPANDA",
+        "headlineCopy": "1% DE BATTERIE À 23H... ET TON BANGALA TOMBE MOU DEVANT MADAME"
+      },
+      "copy": {
+        "primaryText": "23h, le téléphone affiche 1% de batterie et s'éteint. Ton corps fait pareil : tu montes au moment du match et tu retombes aussitôt. Le bangala tombe mou devant madame, qui soupire et se tourne de l'autre côté.\n\nUn téléphone à 1%, on le recharge. Un bangala fatigué, on le laisse trop souvent dans cet état. Pourtant, après 40 ans, le problème n'est pas la chance. Les membranes des vaisseaux se calcifient, le sang circule moins bien et la fermeté disparaît.\n\nLes écorces et mixtures amères sont détruites par l'estomac. Sandha Oil 4X, huile ancestrale indienne, se masse directement sur le bangala, de la base vers la pointe, 8 à 10 gouttes matin et soir pendant une cure progressive de 20 à 30 jours.\n\nDécalcification transdermique pour retrouver la puissance, caler en 2 minutes n'est plus une option, satisfaire madame redevient possible.\n\n3 flacons 50.000F, colis neutre, paiement à la livraison à Douala et Yaoundé.\n\nClique sur Envoyer un message et recharge la machine.",
+        "metaHeadline": "1% de batterie à 23h et ton bangala tombe mou",
+        "metaDescription": "Sandha Oil 4X, huile ancestrale indienne. Colis neutre, paiement à la livraison.",
+        "cta": "Envoyer un message",
+        "metaCta": "WHATSAPP_MESSAGE",
+        "destination": "whatsapp_ctwa",
+        "buttonUrl": "https://api.whatsapp.com/send"
+      }
+    },
+    {
+      "id": "sandha-237-23",
+      "label": "Aines puissants apres 60 ans",
+      "templateId": "ladbible-237",
+      "angle": "01_heritage_indian_secret",
+      "status": "ready-to-edit",
+      "inspiredBy": "watermarked_img_9918371700481329325.jpg",
+      "plateKind": "raw-plate-villa-guard",
+      "insetKey": "gold",
+      "variables": {
+        "width": 1080,
+        "height": 1350,
+        "backgroundImage": "{{SANDHA_PLATE_DIR}}/watermarked_img_10855104871080359194.jpg",
+        "badgeText": "ACTU 237",
+        "insetImage": "/templates/assets/ladbible-237/inset-gold-vial.jpg",
+        "showInset": true,
+        "headline": "POURQUOI NOS AÎNÉS GARDENT LA PUISSANCE APRÈS 60 ANS [SANS PILULES]",
+        "underlineColor": "#E50914",
+        "accentColor": "#E50914",
+        "footerTag": "YAOUNDÉ · CITE VERTE",
+        "headlineCopy": "POURQUOI NOS AÎNÉS GARDENT LA PUISSANCE APRÈS 60 ANS SANS PILULES"
+      },
+      "copy": {
+        "primaryText": "Comment nos aînés faisaient-ils pour garder leur foyer uni et leur regard fier après 60 ans, sans pilules bleues et sans cliniques coûteuses ?\n\nLa réponse vient d'Inde : une huile ancestrale appliquée en massage local, de la base vers la pointe, matin et soir. Un savoir oublié que les vendeurs d'écorces n'ont jamais compris. L'estomac détruit 95% des actifs avalés, alors que la peau laisse l'huile agir là où le sang doit circuler.\n\nSandha Oil 4X accompagne la décalcification transdermique des membranes. En cure de 20 à 30 jours, avec 8 à 10 gouttes matin et soir, elle aide le corps à retrouver la souplesse, le réveil matinal et la puissance pour satisfaire madame.\n\nCure complète 3 flacons, 50.000F. Colis neutre sans mention, paiement à la livraison à Yaoundé et Douala.\n\nClique sur Envoyer un message et découvre le protocole des anciens.",
+        "metaHeadline": "Pourquoi nos aînés restent puissants après 60 ans",
+        "metaDescription": "Sandha Oil 4X, huile ancestrale indienne. Colis neutre, paiement à la livraison.",
+        "cta": "Envoyer un message",
+        "metaCta": "WHATSAPP_MESSAGE",
+        "destination": "whatsapp_ctwa",
+        "buttonUrl": "https://api.whatsapp.com/send"
+      }
+    },
+    {
+      "id": "sandha-237-24",
+      "label": "Buzz vocal WhatsApp",
+      "templateId": "ladbible-237",
+      "angle": "05_voix_client_whatsapp",
+      "status": "ready-to-edit",
+      "inspiredBy": "watermarked_img_1357062791728853223.jpg",
+      "plateKind": "raw-plate-uniform-suv",
+      "insetKey": "twine",
+      "variables": {
+        "width": 1080,
+        "height": 1350,
+        "backgroundImage": "{{SANDHA_PLATE_DIR}}/watermarked_img_14274607923351201085.jpg",
+        "badgeText": "BUZZ 237",
+        "insetImage": "/templates/assets/ladbible-237/inset-twine-vial.jpg",
+        "showInset": true,
+        "headline": "LE VOCAL D'UNE FEMME DE YAOUNDÉ SUR CETTE HUILE [QUI RÉVEILLE TON BANGALA]",
+        "underlineColor": "#E50914",
+        "accentColor": "#E50914",
+        "footerTag": "YAOUNDÉ · ODZA",
+        "headlineCopy": "LE VOCAL D'UNE FEMME DE YAOUNDÉ SUR CETTE HUILE QUI RÉVEILLE TON BANGALA"
+      },
+      "copy": {
+        "primaryText": "« Depuis qu'il utilise cette huile, il ne me laisse plus dormir. Même à son âge, il me cherche le matin avant de partir. » Ce vocal tourne dans les groupes WhatsApp des femmes à Yaoundé et Douala.\n\nEt toi, quand est-ce que ta femme parlera de toi comme ça ? Ou est-ce qu'elle soupire en silence parce que ton bangala devient mou et que tu cales en 2 minutes ?\n\nAprès 40 ans, le stress et l'âge calcifient les membranes des petites artères. Le sang circule moins bien. Les écorces passent par l'estomac et perdent leur force. Sandha Oil 4X est une huile ancestrale indienne qui se masse directement sur le bangala, de la base vers la pointe, 8 à 10 gouttes matin et soir, pendant une cure de 20 à 30 jours.\n\nDécalcification transdermique pour réveiller le bangala, retrouver la puissance et satisfaire madame.\n\n3 flacons 50.000F, colis neutre, paiement à la livraison à Yaoundé et Douala.\n\nClique sur Envoyer un message et garde ton secret.",
+        "metaHeadline": "Le vocal d'une femme de Yaoundé sur cette huile",
+        "metaDescription": "Sandha Oil 4X, huile ancestrale indienne. Colis neutre, paiement à la livraison.",
+        "cta": "Envoyer un message",
+        "metaCta": "WHATSAPP_MESSAGE",
+        "destination": "whatsapp_ctwa",
+        "buttonUrl": "https://api.whatsapp.com/send"
+      }
+    }
+  ]
+}

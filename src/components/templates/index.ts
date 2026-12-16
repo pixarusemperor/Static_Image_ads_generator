@@ -10,6 +10,7 @@ import { CustomTemplate, CustomTemplateProps } from './CustomTemplate';
 import { TemplateHDRedCircle, TemplateHDRedCircleProps } from './TemplateHDRedCircle';
 import { TemplateHDBreakingNews, TemplateHDBreakingNewsProps } from './TemplateHDBreakingNews';
 import { TemplateHDNativeAlert, TemplateHDNativeAlertProps } from './TemplateHDNativeAlert';
+import { TemplateLadbible237, TemplateLadbible237Props } from './TemplateLadbible237';
 
 export {
   Template1A,
@@ -23,6 +24,7 @@ export {
   TemplateHDRedCircle,
   TemplateHDBreakingNews,
   TemplateHDNativeAlert,
+  TemplateLadbible237,
 };
 
 export type {
@@ -37,6 +39,7 @@ export type {
   TemplateHDRedCircleProps,
   TemplateHDBreakingNewsProps,
   TemplateHDNativeAlertProps,
+  TemplateLadbible237Props,
 };
 
 export type TemplateId =
@@ -50,7 +53,8 @@ export type TemplateId =
   | 'custom'
   | 'hd-red-circle'
   | 'hd-breaking-news'
-  | 'hd-native-alert';
+  | 'hd-native-alert'
+  | 'ladbible-237';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const templatesMap: Record<TemplateId, React.ComponentType<any>> = {
@@ -65,6 +69,7 @@ export const templatesMap: Record<TemplateId, React.ComponentType<any>> = {
   'hd-red-circle': TemplateHDRedCircle,
   'hd-breaking-news': TemplateHDBreakingNews,
   'hd-native-alert': TemplateHDNativeAlert,
+  'ladbible-237': TemplateLadbible237,
 };
 
 // Default width and height for each template type
@@ -80,6 +85,7 @@ export const templatesDimensions: Record<TemplateId, { width: number; height: nu
   'hd-red-circle': { width: 1080, height: 1080 },
   'hd-breaking-news': { width: 1080, height: 1080 },
   'hd-native-alert': { width: 1080, height: 1080 },
+  'ladbible-237': { width: 1080, height: 1350 },
 };
 
 /**

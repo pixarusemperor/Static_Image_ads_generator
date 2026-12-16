@@ -8,6 +8,7 @@
 import fs from 'fs';
 import path from 'path';
 import { renderAdToPng } from '../src/core/renderer/engine';
+import { getSandhaPresetById } from '../src/core/presets/sandha-ladbible-237';
 import { adaptContentToTemplate } from '../src/core/templates/adapter';
 import { orchestrateCampaign, OrchestrationPayload } from '../src/core/orchestration';
 import {
@@ -20,7 +21,8 @@ import { importOpenDesignAsTemplate } from '../src/core/contracts/opendesign-imp
 async function main() {
   const args = process.argv.slice(2);
   let action = 'render';
-  let templateId = '1-a';
+  let templateId = 'ladbible-237';
+  let presetId = '';
   let varsJson = '{}';
   let payloadJson = '{}';
   let outputPath = '';
@@ -29,6 +31,7 @@ async function main() {
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--action' && args[i + 1]) action = args[++i];
     else if (args[i] === '--template' && args[i + 1]) templateId = args[++i];
+    else if (args[i] === '--preset' && args[i + 1]) presetId = args[++i];
     else if (args[i] === '--vars' && args[i + 1]) varsJson = args[++i];
     else if (args[i] === '--payload' && args[i + 1]) payloadJson = args[++i];
     else if (args[i] === '--output' && args[i + 1]) outputPath = args[++i];
@@ -37,10 +40,19 @@ async function main() {
 
   try {
     if (action === 'render') {
-      let variables = {};
+      let variables: Record<string, any> = {};
       try {
         variables = JSON.parse(varsJson);
       } catch {}
+
+      if (presetId) {
+        const preset = getSandhaPresetById(presetId);
+        if (!preset) {
+          throw new Error(`Unknown presetId "${presetId}"`);
+        }
+        templateId = preset.templateId || templateId;
+        variables = { ...preset.variables, ...variables };
+      }
 
       const result = await renderAdToPng(templateId, variables, { uploadToR2 });
       const base64Url = `data:image/png;base64,${result.pngBuffer.toString('base64')}`;
@@ -57,6 +69,7 @@ async function main() {
         JSON.stringify({
           success: true,
           templateId,
+          presetId: presetId || null,
           width: result.width,
           height: result.height,
           dimensions: { width: result.width, height: result.height },
