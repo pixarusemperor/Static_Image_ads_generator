@@ -196,6 +196,16 @@ const SEMANTIC_ALIASES: Record<string, Record<string, string[]>> = {
     calloutBadge: ['badge', 'proofBadge'],
     bottomNotice: ['cta', 'reassurance', 'notice'],
   },
+  'ladbible-237': {
+    backgroundImage: ['subjectImage', 'subjectImageUrl', 'photoUrl', 'plateUrl'],
+    badgeText: ['badge', 'newsBadge', 'alertBadgeText', 'categoryBadge'],
+    insetImage: ['mysteryImage', 'mysteryImageUrl', 'productImage', 'insetUrl'],
+    showInset: ['hasInset', 'insetEnabled'],
+    headline: ['title', 'headerLine2', 'hook', 'headlineCopy'],
+    underlineColor: ['underline', 'barColor'],
+    accentColor: ['highlightColor', 'accent'],
+    footerTag: ['footer', 'locationTag', 'reassurance', 'sourceText'],
+  },
 };
 
 /**

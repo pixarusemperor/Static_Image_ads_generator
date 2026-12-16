@@ -157,4 +157,16 @@ export const defaultTemplatesData: Record<TemplateId, Record<string, any>> = {
     calloutBadge: "VERIFIED SMS ALERT",
     bottomNotice: "Tap to view full message thread • 100% Confidential",
   },
+  'ladbible-237': {
+    width: 1080,
+    height: 1350,
+    backgroundImage: "/templates/assets/subject_couple.png",
+    badgeText: "ACTU 237",
+    insetImage: "/templates/assets/ladbible-237/inset-amber-cork.jpg",
+    showInset: true,
+    headline: "QUAND ELLE S'ÉLOIGNE EN SILENCE, [RÉVEILLE TON BANGALA] AVANT QU'IL SOIT TROP TARD",
+    underlineColor: "#E50914",
+    accentColor: "#E50914",
+    footerTag: "DOUALA · CAMEROUN",
+  },
 };

@@ -4,7 +4,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { 
   getTemplateComponent, 
   TemplateId,
-  CustomTemplate
+  CustomTemplate,
+  templatesDimensions
 } from '@/components/templates';
 import { defaultTemplatesData } from '@/components/templates/template-defaults';
 import { TemplateSelector } from '@/components/TemplateSelector';
@@ -108,6 +109,16 @@ const templateLayers: Record<TemplateId, { key: string; name: string; type: 'tex
     { key: 'calloutBadge', name: 'Proof Badge', type: 'text' },
     { key: 'bottomNotice', name: 'Bottom Callout', type: 'text' },
   ],
+  'ladbible-237': [
+    { key: 'backgroundImage', name: 'Background Plate (4:5)', type: 'image' },
+    { key: 'badgeText', name: 'Top-Right News Badge', type: 'text' },
+    { key: 'insetImage', name: 'Top-Left Circle Inset', type: 'image' },
+    { key: 'showInset', name: 'Show Inset (true/false)', type: 'text' },
+    { key: 'headline', name: 'Condensed Headline', type: 'text' },
+    { key: 'accentColor', name: 'Highlight Accent Color', type: 'color' },
+    { key: 'underlineColor', name: 'Underline Bar Color', type: 'color' },
+    { key: 'footerTag', name: 'Italic Footer / Location Tag', type: 'text' },
+  ],
 };
 
 // Draggable boundaries configuration (in 1080x1080 coordinate system)
@@ -147,12 +158,21 @@ const draggableConfigs: Record<TemplateId, DraggableLayer[]> = {
   ],
   'hd-breaking-news': [],
   'hd-native-alert': [],
+  'ladbible-237': [],
 };
 
 interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
   isWarning?: boolean;
+}
+
+interface SandhaPresetAdSummary {
+  id: string;
+  label: string;
+  angle: string;
+  badgeText?: string;
+  variables: Record<string, any>;
 }
 
 export default function HTMLCSSEditorDashboard() {
@@ -165,6 +185,10 @@ export default function HTMLCSSEditorDashboard() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [variables, setVariables] = useState<Record<string, any>>(defaultTemplatesData['1-a']);
   const [selectedLayerKey, setSelectedLayerKey] = useState<string | null>(null);
+  const [sandhaPresets, setSandhaPresets] = useState<SandhaPresetAdSummary[]>([]);
+  const [selectedPresetId, setSelectedPresetId] = useState<string>('');
+  const [presetsLoading, setPresetsLoading] = useState(false);
+  const [presetsError, setPresetsError] = useState<string | null>(null);
 
   // --- Dynamic Layout Offsets for client drag-and-drop preview ---
   const [offsets, setOffsets] = useState<Record<string, { x: number; y: number }>>({
@@ -211,6 +235,51 @@ export default function HTMLCSSEditorDashboard() {
     } else {
       setVariables(defaultTemplatesData[id] || {});
     }
+    setSelectedLayerKey(null);
+    setOffsets({
+      subjectImage: { x: 0, y: 0 },
+      productImage: { x: 0, y: 0 },
+      priceBadgeText: { x: 0, y: 0 },
+      avatarUrl: { x: 0, y: 0 },
+      bodyImage: { x: 0, y: 0 },
+    });
+  };
+
+  // Load the Sandha LADbible-237 preset pack when the template is active
+  useEffect(() => {
+    if (templateId !== 'ladbible-237') return;
+    let cancelled = false;
+    setPresetsLoading(true);
+    setPresetsError(null);
+    fetch('/api/presets')
+      .then((res) => {
+        if (!res.ok) throw new Error(`Presets API error ${res.status}`);
+        return res.json();
+      })
+      .then((data) => {
+        if (cancelled) return;
+        const ads = Array.isArray(data.ads) ? data.ads : [];
+        setSandhaPresets(ads);
+        setSelectedPresetId((prev) => prev || (ads[0]?.id ?? ''));
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setPresetsError(err instanceof Error ? err.message : String(err));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setPresetsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [templateId]);
+
+  const applySandhaPreset = (presetId: string) => {
+    const preset = sandhaPresets.find((p) => p.id === presetId);
+    if (!preset) return;
+    setSelectedPresetId(presetId);
+    setVariables({ ...preset.variables });
     setSelectedLayerKey(null);
     setOffsets({
       subjectImage: { x: 0, y: 0 },
@@ -633,6 +702,10 @@ export default function HTMLCSSEditorDashboard() {
   };
 
   const ActiveTemplateComponent = getTemplateComponent(templateId) || (templateId === 'custom' ? CustomTemplate : null);
+  const activeDimensions = templatesDimensions[templateId] || { width: 1080, height: 1080 };
+  const previewScale = templateId === 'ladbible-237'
+    ? Number((canvasScale * 0.8).toFixed(3))
+    : canvasScale;
   
   const currentLayers = templateId === 'custom' && Array.isArray(variables.layers)
     ? [
@@ -752,6 +825,52 @@ export default function HTMLCSSEditorDashboard() {
             />
           </div>
 
+          {/* Sandha LADbible-237 Preset Loader */}
+          {templateId === 'ladbible-237' && (
+            <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/60 p-3.5 flex flex-col gap-2.5">
+              <h3 className="text-xs font-semibold text-zinc-400 uppercase tracking-wider flex items-center gap-2">
+                <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
+                Sandha 237 Preset Pack
+              </h3>
+              {presetsLoading ? (
+                <div className="flex items-center gap-2 text-xs text-zinc-400">
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin text-indigo-400" />
+                  <span>Chargement des 24 presets...</span>
+                </div>
+              ) : presetsError ? (
+                <div className="text-[11px] text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-lg p-2">
+                  {presetsError}
+                </div>
+              ) : sandhaPresets.length === 0 ? (
+                <div className="text-[11px] text-zinc-500">Aucun preset disponible.</div>
+              ) : (
+                <>
+                  <select
+                    value={selectedPresetId}
+                    onChange={(e) => applySandhaPreset(e.target.value)}
+                    className="w-full py-1.5 px-2 rounded-lg bg-zinc-900 border border-zinc-800 text-[11px] text-zinc-200 focus:outline-none focus:border-indigo-500"
+                  >
+                    {sandhaPresets.map((preset) => (
+                      <option key={preset.id} value={preset.id}>
+                        {preset.id} · {preset.label}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => applySandhaPreset(selectedPresetId)}
+                    className="w-full py-1.5 px-3 rounded-lg text-[11px] font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition-colors cursor-pointer"
+                  >
+                    Charger ce preset dans l&apos;éditeur
+                  </button>
+                  <p className="text-[10px] text-zinc-500 leading-relaxed">
+                    {sandhaPresets.length} annonces prêtes à éditer (4:5, badge 237, plaque brute + inset huile mystère).
+                  </p>
+                </>
+              )}
+            </div>
+          )}
+
           {/* Reference Image Analyzer Section */}
           <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/60 p-3.5 flex flex-col gap-2.5">
             <h3 className="text-xs font-semibold text-zinc-400 uppercase tracking-wider flex items-center gap-2">
@@ -856,8 +975,8 @@ export default function HTMLCSSEditorDashboard() {
           <div 
             className="relative border border-zinc-800 bg-black/80 shadow-2xl rounded-2xl overflow-hidden flex items-center justify-center transition-all duration-300"
             style={{ 
-              width: `${1080 * canvasScale}px`, 
-              height: `${1080 * canvasScale}px` 
+              width: `${activeDimensions.width * previewScale}px`, 
+              height: `${activeDimensions.height * previewScale}px` 
             }}
           >
             {/* The scaled React Template rendering */}
@@ -865,9 +984,9 @@ export default function HTMLCSSEditorDashboard() {
               ref={canvasRef}
               className="absolute top-0 left-0 origin-top-left"
               style={{
-                width: '1080px',
-                height: '1080px',
-                transform: `scale(${canvasScale})`,
+                width: `${activeDimensions.width}px`,
+                height: `${activeDimensions.height}px`,
+                transform: `scale(${previewScale})`,
               }}
             >
               {ActiveTemplateComponent ? (
@@ -1025,7 +1144,7 @@ export default function HTMLCSSEditorDashboard() {
                     ) : (
                       <input
                         type="text"
-                        value={value}
+                        value={typeof value === 'boolean' ? String(value) : value}
                         onChange={(e) => handleVariableChange(layer.key, e.target.value)}
                         className="w-full py-1.5 px-2.5 rounded bg-zinc-900 border border-zinc-800 text-xs text-zinc-200 focus:outline-none focus:border-indigo-500"
                       />

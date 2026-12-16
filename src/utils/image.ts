@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { extractPlateFilename, getPlateFilePath } from '@/core/presets/plate-store';
 
 // In-memory cache for resolved base64 images (avoids redundant disk I/O and network requests)
 const imageBase64Cache = new Map<string, string>();
@@ -106,6 +107,23 @@ export async function resolveImageToBase64(imageSrc: string | undefined): Promis
       } catch {
         return setCache(imageSrc, SAFE_PNG_PLACEHOLDER);
       }
+    }
+
+    // 1.5. Local Sandha plate route (env-configurable plate directory, never committed)
+    if (imageSrc.startsWith('/api/presets/plate/') || imageSrc.startsWith('{{SANDHA_PLATE_DIR}}/')) {
+      const plateFilename = extractPlateFilename(imageSrc);
+      const platePath = plateFilename ? getPlateFilePath(plateFilename) : null;
+      if (platePath) {
+        const buffer = fs.readFileSync(platePath);
+        const ext = path.extname(platePath).toLowerCase();
+        const contentType =
+          ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
+        const dataUrl = `data:${contentType};base64,${buffer.toString('base64')}`;
+        if (isValidRasterDataUrl(dataUrl)) {
+          return setCache(imageSrc, dataUrl);
+        }
+      }
+      return setCache(imageSrc, SAFE_PNG_PLACEHOLDER);
     }
 
     // 2. Local File System Path
