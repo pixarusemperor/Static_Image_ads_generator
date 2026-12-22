@@ -3,6 +3,15 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import * as fabric from 'fabric';
 import type { Template } from '../types';
+import { loadBrowserFontFamily } from '@/utils/browser-fonts';
+import { applyStudioImageFits } from '@/core/layers/fabric-fit';
+
+(fabric.FabricObject as unknown as { customProperties: string[] }).customProperties = [
+  'role',
+  'name',
+  'fitBox',
+  'imageFit',
+];
 
 const MAX_HISTORY = 50;
 
@@ -36,6 +45,7 @@ export function useCanvasState() {
   const [fitScale, setFitScale] = useState(0.58);
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
+  const [fadeBaked, setFadeBaked] = useState(false);
   const isRestoringRef = useRef<Set<string>>(new Set());
 
   // Helper to get the active canvas
@@ -154,6 +164,7 @@ export function useCanvasState() {
         textAlign: 'center',
         editable: true,
       });
+      void loadBrowserFontFamily(cfg.fontFamily).then(() => canvas.requestRenderAll());
       canvas.add(text);
       canvas.setActiveObject(text);
       canvas.requestRenderAll();
@@ -286,7 +297,11 @@ export function useCanvasState() {
       selectedObject.set(props as Partial<fabric.FabricObject>);
       canvas.requestRenderAll();
       saveHistory(pageId);
-      setSelectedObject({ ...selectedObject } as fabric.FabricObject);
+      const clone = Object.assign(
+        Object.create(Object.getPrototypeOf(selectedObject)),
+        selectedObject
+      ) as fabric.FabricObject;
+      setSelectedObject(clone);
     },
     [getActiveCanvas, selectedObject, saveHistory]
   );
@@ -369,6 +384,62 @@ export function useCanvasState() {
     setZoom((z) => Math.max(z / 1.2, 0.05));
   }, []);
 
+  // ── Baked-text dark bottom fade overlay ────────────────────────────
+
+  const addFadeOverlay = useCallback(() => {
+    const canvas = getActiveCanvas();
+    const pageId = activeCanvasIdRef.current;
+    if (!canvas || !pageId) return;
+    if (canvas.getObjects().some((obj) => (obj as any).role === 'fade-baked')) return;
+    const fadeHeight = Math.round(canvasHeight * 0.55);
+    const rect = new fabric.Rect({
+      left: 0,
+      top: canvasHeight - fadeHeight,
+      width: canvasWidth,
+      height: fadeHeight,
+      selectable: false,
+      evented: false,
+      fill: new fabric.Gradient({
+        type: 'linear',
+        gradientUnits: 'pixels',
+        coords: { x1: 0, y1: fadeHeight / 2, x2: 0, y2: -fadeHeight / 2 },
+        colorStops: [
+          { offset: 0, color: '#000000', opacity: 0.98 },
+          { offset: 0.38, color: '#000000', opacity: 0.92 },
+          { offset: 0.68, color: '#000000', opacity: 0.58 },
+          { offset: 1, color: '#000000', opacity: 0 },
+        ],
+      }),
+    });
+    (rect as any).role = 'fade-baked';
+    (rect as any).name = 'Baked-Text Dark Fade';
+    canvas.add(rect);
+    const objects = canvas.getObjects();
+    if (objects.length > 1 && typeof (canvas as any).moveObjectTo === 'function') {
+      (canvas as any).moveObjectTo(rect, Math.min(1, objects.length - 1));
+    }
+    canvas.requestRenderAll();
+  }, [getActiveCanvas, canvasWidth, canvasHeight]);
+
+  const toggleFadeBaked = useCallback(() => {
+    const canvas = getActiveCanvas();
+    const pageId = activeCanvasIdRef.current;
+    if (!canvas || !pageId) return;
+    const existing = canvas.getObjects().filter((obj) => (obj as any).role === 'fade-baked');
+    if (existing.length > 0) {
+      existing.forEach((obj) => canvas.remove(obj));
+      setFadeBaked(false);
+      canvas.requestRenderAll();
+      return;
+    }
+    addFadeOverlay();
+    setFadeBaked(true);
+  }, [getActiveCanvas, addFadeOverlay]);
+
+  const setFadeBakedRaw = useCallback((value: boolean) => {
+    setFadeBaked(value);
+  }, []);
+
   // ── Export ──────────────────────────────────────────────────────────
 
   const exportPNG = useCallback(() => {
@@ -427,6 +498,7 @@ export function useCanvasState() {
       if (canvas && pageId) {
         isRestoringRef.current.add(pageId);
         canvas.loadFromJSON(JSON.parse(template.canvas_json)).then(() => {
+          applyStudioImageFits(canvas);
           canvas.requestRenderAll();
           isRestoringRef.current.delete(pageId);
           historyMapRef.current.set(pageId, {
@@ -501,5 +573,8 @@ export function useCanvasState() {
     getCanvasJSON,
     getCanvasJSONForPage,
     loadTemplate,
+    fadeBaked,
+    setFadeBakedRaw,
+    toggleFadeBaked,
   };
 }

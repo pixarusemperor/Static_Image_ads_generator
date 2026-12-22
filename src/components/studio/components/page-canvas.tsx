@@ -4,6 +4,7 @@ import React, { useRef, useEffect } from 'react';
 import * as fabric from 'fabric';
 import { useEditor } from '../context';
 import type { Page } from '../types';
+import { applyStudioImageFits } from '@/core/layers/fabric-fit';
 
 interface PageCanvasProps {
   page: Page;
@@ -18,7 +19,10 @@ export function PageCanvas({ page, isActive, width, height, onActivate }: PageCa
   const canvasElRef = useRef<HTMLCanvasElement>(null);
   const fabricRef = useRef<fabric.Canvas | null>(null);
   const onActivateRef = useRef(onActivate);
-  onActivateRef.current = onActivate;
+
+  useEffect(() => {
+    onActivateRef.current = onActivate;
+  }, [onActivate]);
 
   useEffect(() => {
     if (!canvasElRef.current || fabricRef.current) return;
@@ -123,7 +127,10 @@ export function PageCanvas({ page, isActive, width, height, onActivate }: PageCa
 
     if (page.canvas_json && page.canvas_json !== '{}') {
       try {
-        c.loadFromJSON(JSON.parse(page.canvas_json)).then(() => c.requestRenderAll());
+        c.loadFromJSON(JSON.parse(page.canvas_json)).then(() => {
+          applyStudioImageFits(c);
+          c.requestRenderAll();
+        });
       } catch {
         // ignore parse error
       }

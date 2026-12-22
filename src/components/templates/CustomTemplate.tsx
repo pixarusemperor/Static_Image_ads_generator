@@ -1,4 +1,5 @@
 import React from 'react';
+import { hasHighlightSyntax, parseHighlightWords } from '@/core/layers/text';
 
 export interface CanvasLayer {
   id: string;
@@ -16,12 +17,15 @@ export interface CanvasLayer {
   text?: string;
   color?: string;
   fontSize?: number;
+  fontFamily?: string;
   fontWeight?: string; // 'normal' | 'bold' | '300' | '500' | '700' | '800'
+  fontStyle?: 'normal' | 'italic';
   textAlign?: 'left' | 'center' | 'right';
   textBackgroundColor?: string;
   lineHeight?: number | string;
   letterSpacing?: number | string;
   textTransform?: 'none' | 'uppercase' | 'lowercase' | 'capitalize';
+  highlightColor?: string;
   
   // Image specific
   imageUrl?: string;
@@ -31,6 +35,7 @@ export interface CanvasLayer {
   // Shape specific
   shapeType?: 'rect' | 'circle';
   backgroundColor?: string;
+  gradient?: string;
   borderColor?: string;
   borderWidth?: number;
 }
@@ -46,6 +51,7 @@ export interface CustomTemplateProps {
 export const CustomTemplate: React.FC<CustomTemplateProps> = ({
   layers = [],
   canvasBgColor = '#0f172a',
+  canvasBgImage,
   width = 1080,
   height = 1080,
 }) => {
@@ -61,6 +67,7 @@ export const CustomTemplate: React.FC<CustomTemplateProps> = ({
         width: `${width}px`,
         height: `${height}px`,
         backgroundColor: canvasBgColor || '#0f172a',
+        backgroundImage: canvasBgImage || undefined,
         position: 'relative',
         fontFamily: 'Inter',
         overflow: 'hidden',
@@ -84,7 +91,8 @@ export const CustomTemplate: React.FC<CustomTemplateProps> = ({
                   top: `${layer.top}px`,
                   width: `${layer.width}px`,
                   height: `${layer.height}px`,
-                  backgroundColor: layer.backgroundColor || '#1e293b',
+                  backgroundColor: layer.gradient ? 'transparent' : (layer.backgroundColor || '#1e293b'),
+                  backgroundImage: layer.gradient || undefined,
                   borderRadius: isCircle ? '50%' : (layer.borderRadius ? `${layer.borderRadius}px` : '0px'),
                   ...(layer.borderWidth
                     ? {
@@ -141,7 +149,35 @@ export const CustomTemplate: React.FC<CustomTemplateProps> = ({
             const isBold =
               layer.fontWeight === 'bold' ||
               layer.fontWeight === '700' ||
-              layer.fontWeight === '800';
+              layer.fontWeight === '800' ||
+              layer.fontWeight === '900';
+            const textStyle: React.CSSProperties = {
+              color: layer.color || '#FFFFFF',
+              fontFamily: layer.fontFamily || 'Inter',
+              fontSize: `${layer.fontSize || 32}px`,
+              fontStyle: layer.fontStyle || 'normal',
+              fontWeight: isBold ? 'bold' : 'normal',
+              textAlign: layer.textAlign || 'left',
+              textTransform: layer.textTransform || 'none',
+              lineHeight: layer.lineHeight ? `${layer.lineHeight}` : 1.2,
+              letterSpacing:
+                layer.letterSpacing !== undefined && layer.letterSpacing !== ''
+                  ? `${layer.letterSpacing}${typeof layer.letterSpacing === 'number' ? 'px' : ''}`
+                  : undefined,
+              wordBreak: 'break-word',
+              maxWidth: '100%',
+            };
+            const highlightColor = layer.highlightColor || '#E50914';
+            const textValue = layer.text || '';
+            const useWords = hasHighlightSyntax(textValue);
+            const words = useWords ? parseHighlightWords(textValue) : [];
+            const horizontalAlign =
+              layer.textAlign === 'center'
+                ? 'center'
+                : layer.textAlign === 'right'
+                ? 'flex-end'
+                : 'flex-start';
+
             return (
               <div
                 key={layer.id}
@@ -152,12 +188,7 @@ export const CustomTemplate: React.FC<CustomTemplateProps> = ({
                   top: `${layer.top}px`,
                   width: `${layer.width}px`,
                   height: `${layer.height}px`,
-                  justifyContent:
-                    layer.textAlign === 'center'
-                      ? 'center'
-                      : layer.textAlign === 'right'
-                      ? 'flex-end'
-                      : 'flex-start',
+                  justifyContent: horizontalAlign,
                   alignItems: 'center',
                   backgroundColor: layer.textBackgroundColor || 'transparent',
                   borderRadius: layer.borderRadius ? `${layer.borderRadius}px` : '0px',
@@ -165,20 +196,41 @@ export const CustomTemplate: React.FC<CustomTemplateProps> = ({
                   overflow: 'hidden',
                 }}
               >
-                <span
-                  style={{
-                    color: layer.color || '#FFFFFF',
-                    fontSize: `${layer.fontSize || 32}px`,
-                    fontWeight: isBold ? 'bold' : 'normal',
-                    textAlign: layer.textAlign || 'left',
-                    textTransform: layer.textTransform || 'none',
-                    lineHeight: layer.lineHeight ? `${layer.lineHeight}` : 1.2,
-                    wordBreak: 'break-word',
-                    maxWidth: '100%',
-                  }}
-                >
-                  {layer.text || ''}
-                </span>
+                {useWords ? (
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'row',
+                      flexWrap: 'wrap',
+                      alignItems: 'center',
+                      justifyContent: horizontalAlign,
+                      width: '100%',
+                    }}
+                  >
+                    {words.map((word, index) => (
+                      <span
+                        key={`${word.text}-${index}`}
+                        style={{
+                          ...textStyle,
+                          color: word.highlight ? highlightColor : textStyle.color,
+                          marginRight: `${Math.max(4, Math.round((layer.fontSize || 32) * 0.24))}px`,
+                          maxWidth: '100%',
+                        }}
+                      >
+                        {word.text}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <span
+                    style={{
+                      ...textStyle,
+                      whiteSpace: 'pre-wrap',
+                    }}
+                  >
+                    {textValue}
+                  </span>
+                )}
               </div>
             );
           }

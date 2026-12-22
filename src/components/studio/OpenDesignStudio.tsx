@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { EditorContext } from './context';
+import { EditorContext, WorkbenchStudioConfig } from './context';
 import { useCanvasState } from './hooks/use-canvas';
 import { useDesigns } from './hooks/use-designs';
 import { Editor } from './components/editor';
@@ -10,9 +10,10 @@ import { Home } from './components/home';
 interface OpenDesignStudioProps {
   onImportToSuperAds?: (templateId: string) => void;
   initialDesignId?: string | null;
+  workbench?: WorkbenchStudioConfig;
 }
 
-export function OpenDesignStudio({ onImportToSuperAds, initialDesignId }: OpenDesignStudioProps) {
+export function OpenDesignStudio({ onImportToSuperAds, initialDesignId, workbench }: OpenDesignStudioProps) {
   const [currentPath, setCurrentPath] = useState(
     initialDesignId ? `/design/${initialDesignId}` : '/'
   );
@@ -46,8 +47,17 @@ export function OpenDesignStudio({ onImportToSuperAds, initialDesignId }: OpenDe
       ) {
         canvasState.setCanvasSize(width, height);
       }
+      try {
+        const parsed = JSON.parse(designState.activeDesign.canvas_json || '{}');
+        const objects = Array.isArray(parsed.objects) ? parsed.objects : [];
+        const hasFade = objects.some((obj: { role?: string }) => obj?.role === 'fade-baked');
+        canvasState.setFadeBakedRaw(hasFade);
+      } catch {
+        // ignore malformed canvas JSON
+      }
     }
-  }, [designState.activeDesign]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [designState.activeDesign?.id]);
 
   // Auto-activate first page when pages load
   useEffect(() => {
@@ -91,6 +101,7 @@ export function OpenDesignStudio({ onImportToSuperAds, initialDesignId }: OpenDe
     activePageId: canvasState.activeCanvasId ?? designState.activePageId,
     navigate,
     onImportToSuperAds,
+    workbench,
   };
 
   return (

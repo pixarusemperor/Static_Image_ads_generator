@@ -2,11 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { readFile, writeFile, unlink } from 'fs/promises';
 import { existsSync } from 'fs';
 import { join } from 'path';
-
-const DESIGNS_DIR = join(process.cwd(), 'data', 'designs');
+import { getDesignsDir } from '@/lib/state-dir';
 
 function getDesignPath(id: string): string {
-  return join(DESIGNS_DIR, `${id}.json`);
+  return join(getDesignsDir(), `${id}.json`);
 }
 
 // GET /api/designs/[id] - Get a design

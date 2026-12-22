@@ -5,7 +5,7 @@ import { getTemplateComponent, templatesDimensions, TemplateId, CustomTemplate }
 import { defaultTemplatesData } from '@/components/templates/template-defaults';
 import { getDynamicTemplate, StoredTemplate } from '@/core/templates/storage';
 import { resolveImageToBase64, SAFE_PNG_PLACEHOLDER } from '@/utils/image';
-import { getFontBuffers } from '@/utils/fonts';
+import { getCoreFontBuffers, getFontBuffer, normalizeFontFamily, parseFontWeight } from '@/core/layers/fonts';
 import { isR2Configured } from '@/lib/env';
 import { uploadToR2 } from '@/lib/r2';
 import { getImportedCustomTemplate } from '@/components/templates/template-registry';
@@ -140,7 +140,7 @@ export async function renderAdToPng(
   }
 
   // Load fonts
-  const fonts = await getFontBuffers();
+  const fonts = await getCoreFontBuffers();
 
 
   // Scan variables for emojis
@@ -191,38 +191,84 @@ export async function renderAdToPng(
     }
   }
 
-  const satoriFonts = [
+  const satoriFonts: Array<{
+    name: string;
+    data: Buffer;
+    weight: 400 | 700;
+    style: 'normal' | 'italic';
+  }> = [
     {
       name: 'Inter',
       data: fonts.regular,
-      weight: 400 as const,
-      style: 'normal' as const,
+      weight: 400,
+      style: 'normal',
     },
     {
       name: 'Inter',
       data: fonts.bold,
-      weight: 700 as const,
-      style: 'normal' as const,
+      weight: 700,
+      style: 'normal',
     },
     {
       name: 'Inter',
       data: fonts.italic,
-      weight: 400 as const,
-      style: 'italic' as const,
+      weight: 400,
+      style: 'italic',
     },
     {
       name: 'Inter',
       data: fonts.italic,
-      weight: 700 as const,
-      style: 'italic' as const,
+      weight: 700,
+      style: 'italic',
     },
     {
       name: 'Anton',
       data: fonts.condensed,
-      weight: 400 as const,
-      style: 'normal' as const,
+      weight: 400,
+      style: 'normal',
+    },
+    {
+      name: 'Lato',
+      data: fonts.italic,
+      weight: 400,
+      style: 'italic',
     },
   ];
+
+  // Layer JSON v2: per-layer fontFamily resolves through the lazy font cache.
+  const fontKeys = new Set(satoriFonts.map((f) => `${f.name}:${f.weight}:${f.style}`));
+  const layerFontRequests = new Map<string, { family: string; weight: number; style: 'normal' | 'italic' }>();
+  if (Array.isArray(resolvedVariables.layers)) {
+    for (const layer of resolvedVariables.layers) {
+      if (!layer || layer.type !== 'text') continue;
+      const family = normalizeFontFamily(String(layer.fontFamily || 'Inter'));
+      const weight = parseFontWeight(layer.fontWeight);
+      const style: 'normal' | 'italic' = layer.fontStyle === 'italic' ? 'italic' : 'normal';
+      layerFontRequests.set(`${family}:${weight}:${style}`, { family, weight, style });
+    }
+  }
+  if (typeof resolvedVariables.fontFamily === 'string' && resolvedVariables.fontFamily.trim()) {
+    const family = normalizeFontFamily(resolvedVariables.fontFamily);
+    layerFontRequests.set(`${family}:400:normal`, { family, weight: 400, style: 'normal' });
+  }
+  for (const request of layerFontRequests.values()) {
+    const key = `${request.family}:${request.weight}:${request.style}`;
+    if (fontKeys.has(key)) continue;
+    const resolved = await getFontBuffer(request.family, {
+      weight: request.weight,
+      style: request.style,
+    });
+    const satoriWeight = request.weight >= 700 ? 700 : 400;
+    const satoriKey = `${request.family}:${satoriWeight}:${request.style}`;
+    if (fontKeys.has(satoriKey)) continue;
+    satoriFonts.push({
+      name: request.family,
+      data: resolved.buffer,
+      weight: satoriWeight,
+      style: request.style,
+    });
+    fontKeys.add(satoriKey);
+  }
 
   // Render SVG via Satori with resilient fallback
   let svg: string;
