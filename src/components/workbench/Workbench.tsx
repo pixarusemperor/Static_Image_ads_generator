@@ -450,6 +450,7 @@ export function Workbench() {
           key={studioDesignId}
           initialDesignId={studioDesignId}
           workbench={{
+            brand,
             templates: TEMPLATES_REGISTRY.map((template) => ({
               id: template.id,
               name: template.name,

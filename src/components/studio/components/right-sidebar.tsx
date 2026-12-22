@@ -18,7 +18,8 @@ import * as fabric from 'fabric';
 import { useEditor } from '../context';
 import { FONT_FAMILIES } from '@/core/layers/font-catalog';
 import { loadBrowserFontFamily } from '@/utils/browser-fonts';
-import { fabricTextToMarkup, hasHighlightSyntax } from '@/core/layers/text';
+import { fabricTextToMarkup, hasHighlightSyntax, parseHighlightForFabric } from '@/core/layers/text';
+import { getAttachedHelpers } from '@/core/layers/fabric-fit';
 
 interface AssetOption {
   url: string;
@@ -34,12 +35,17 @@ export function RightSidebar() {
     setSelectedImageFit,
     setSelectedImageBorder,
     updateSelectedText,
+    duplicateSelected,
     deleteSelected,
     canvas,
     setBackground,
     canvasWidth,
     canvasHeight,
+    workbench,
   } = useEditor();
+
+  const activeBrand = (workbench?.brand || 'AZADI').trim() || 'AZADI';
+  const isSafariBrand = activeBrand.toLowerCase().includes('safari');
 
   const [assetPickerOpen, setAssetPickerOpen] = useState(false);
   const [assetOptions, setAssetOptions] = useState<AssetOption[]>([]);
@@ -47,6 +53,7 @@ export function RightSidebar() {
   const [urlInput, setUrlInput] = useState('');
   const [imageUploading, setImageUploading] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
+  const [highlightHexDraft, setHighlightHexDraft] = useState('#E50914');
   const uploadInputRef = useRef<HTMLInputElement>(null);
 
   const selectedRole = selectedObject ? String((selectedObject as any).role || '') : '';
@@ -55,7 +62,7 @@ export function RightSidebar() {
     setAssetPickerOpen(false);
     setUrlInput('');
     setImageError(null);
-  }, [selectedRole, selectedObject?.type]);
+  }, [selectedRole, selectedObject?.type, activeBrand]);
 
   useEffect(() => {
     if (!assetPickerOpen) return;
@@ -64,8 +71,8 @@ export function RightSidebar() {
     (async () => {
       try {
         const [presetsRes, assetsRes] = await Promise.all([
-          fetch('/api/presets'),
-          fetch('/api/assets?brand=AZADI'),
+          isSafariBrand ? Promise.resolve(null) : fetch('/api/presets'),
+          fetch(`/api/assets?brand=${encodeURIComponent(activeBrand)}`),
         ]);
         const options: AssetOption[] = [];
         const seen = new Set<string>();
@@ -74,7 +81,7 @@ export function RightSidebar() {
           seen.add(url);
           options.push({ url, label, source });
         };
-        if (presetsRes.ok) {
+        if (presetsRes && presetsRes.ok) {
           const data = await presetsRes.json();
           for (const ad of data.ads || []) {
             const vars = ad.variables || {};
@@ -99,7 +106,7 @@ export function RightSidebar() {
     return () => {
       cancelled = true;
     };
-  }, [assetPickerOpen]);
+  }, [assetPickerOpen, activeBrand, isSafariBrand]);
 
   const handleImageUpload = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -108,7 +115,11 @@ export function RightSidebar() {
     try {
       const form = new FormData();
       form.append('file', files[0]);
-      const resp = await fetch('/api/studio/uploads', { method: 'POST', body: form });
+      form.append('brand', activeBrand);
+      const resp = await fetch(`/api/studio/uploads?brand=${encodeURIComponent(activeBrand)}`, {
+        method: 'POST',
+        body: form,
+      });
       const data = await resp.json();
       if (!resp.ok || !data.url) throw new Error(data.error || 'Upload failed');
       await replaceSelectedImage(data.url);
@@ -123,6 +134,31 @@ export function RightSidebar() {
   const isText = selectedObject instanceof fabric.Textbox || selectedObject instanceof fabric.IText;
   const isImage = selectedObject instanceof fabric.FabricImage;
   const isShape = selectedObject && !isText && !isImage;
+
+  const activeTextObj = isText ? (selectedObject as any) : null;
+  const activeTextInfo = activeTextObj
+    ? (() => {
+        const plainText = String(activeTextObj.text || '');
+        const fallbackColor = activeTextObj.highlightColor || '#E50914';
+        if (typeof activeTextObj.rawText === 'string') {
+          const parsedRaw = parseHighlightForFabric(activeTextObj.rawText, fallbackColor);
+          if (parsedRaw.text === plainText) {
+            return {
+              rawText: activeTextObj.rawText,
+              highlightColor: fallbackColor,
+            };
+          }
+        }
+        return fabricTextToMarkup(plainText, activeTextObj.styles, fallbackColor);
+      })()
+    : { rawText: '', highlightColor: '#E50914' };
+  const activeHighlightColor = /^#[0-9a-f]{6}$/i.test(activeTextInfo.highlightColor)
+    ? activeTextInfo.highlightColor
+    : '#E50914';
+
+  useEffect(() => {
+    setHighlightHexDraft(activeHighlightColor);
+  }, [selectedObject, activeHighlightColor]);
 
   if (!selectedObject) {
     return (
@@ -149,22 +185,9 @@ export function RightSidebar() {
     );
   }
 
-  const textObj = isText ? (selectedObject as any) : null;
-  const textInfo = textObj
-    ? typeof textObj.rawText === 'string'
-      ? {
-          rawText: textObj.rawText,
-          highlightColor: textObj.highlightColor || '#E50914',
-        }
-      : fabricTextToMarkup(
-          String(textObj.text || ''),
-          textObj.styles,
-          textObj.highlightColor || '#E50914'
-        )
-    : { rawText: '', highlightColor: '#E50914' };
-  const highlightColor = /^#[0-9a-f]{6}$/i.test(textInfo.highlightColor)
-    ? textInfo.highlightColor
-    : '#E50914';
+  const textObj = activeTextObj;
+  const textInfo = activeTextInfo;
+  const highlightColor = activeHighlightColor;
   const showHighlight =
     isText &&
     (hasHighlightSyntax(textInfo.rawText) || Object.keys(textObj?.styles || {}).length > 0);
@@ -172,7 +195,9 @@ export function RightSidebar() {
   const imageAny = isImage ? (selectedObject as any) : null;
   const borderObj =
     isImage && canvas
-      ? (canvas.getObjects().find((obj) => (obj as any).role === `${selectedRole}-border`) as any)
+      ? (getAttachedHelpers(selectedObject, canvas.getObjects()).find((obj) =>
+          String((obj as any).role || '').endsWith('-border')
+        ) as any)
       : null;
   const hasCircularCrop = isImage && Boolean(imageAny?.clipPath || borderObj);
   const imageBorderColor =
@@ -200,16 +225,8 @@ export function RightSidebar() {
             type="button"
             className="p-1 rounded text-zinc-400 bg-transparent border-none cursor-pointer hover:text-zinc-800 hover:bg-zinc-100 transition-all"
             aria-label="Duplicate object"
-            onClick={async () => {
-              if (!canvas || !selectedObject) return;
-              const clone = await selectedObject.clone();
-              clone.set({
-                left: (selectedObject.left || 0) + 20,
-                top: (selectedObject.top || 0) + 20,
-              });
-              canvas.add(clone);
-              canvas.setActiveObject(clone);
-              canvas.requestRenderAll();
+            onClick={() => {
+              void duplicateSelected();
             }}
             title="Duplicate"
           >
@@ -266,11 +283,19 @@ export function RightSidebar() {
                     type="text"
                     aria-label="Highlight color hex"
                     className="flex-1 bg-white border border-zinc-300 rounded-md text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500 font-mono"
-                    value={highlightColor}
-                    onChange={(e) =>
-                      /^#[0-9a-f]{6}$/i.test(e.target.value) &&
-                      updateSelectedText(textInfo.rawText, e.target.value)
-                    }
+                    value={highlightHexDraft}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      setHighlightHexDraft(next);
+                      if (/^#[0-9a-f]{6}$/i.test(next)) {
+                        updateSelectedText(textInfo.rawText, next);
+                      }
+                    }}
+                    onBlur={() => {
+                      if (!/^#[0-9a-f]{6}$/i.test(highlightHexDraft)) {
+                        setHighlightHexDraft(highlightColor);
+                      }
+                    }}
                   />
                 </div>
               </div>

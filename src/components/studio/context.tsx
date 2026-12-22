@@ -58,6 +58,7 @@ export interface EditorContextValue {
   toggleLayerVisibility: (index: number) => void;
   toggleLayerLock: (index: number) => void;
   moveLayer: (index: number, direction: 1 | -1) => void;
+  duplicateSelected: () => Promise<void>;
   deleteSelected: () => void;
   undo: () => void;
   redo: () => void;
@@ -111,6 +112,7 @@ export interface EditorContextValue {
 }
 
 export interface WorkbenchStudioConfig {
+  brand?: string;
   templates: Array<{ id: string; name: string }>;
   presets: Array<{
     id: string;

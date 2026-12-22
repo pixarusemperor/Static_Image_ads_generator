@@ -6,7 +6,13 @@ import path from 'node:path';
 
 import { toFabricCanvasJson, toStudioDesign } from '@/core/layers/to-studio-design';
 import { fabricTextToMarkup, parseHighlightForFabric } from '@/core/layers/text';
-import { normalizeStudioObjects } from '@/core/layers/fabric-fit';
+import {
+  applyImageFitToObject,
+  bindLegacyHelperParents,
+  getAttachedHelpers,
+  isHelperLayer,
+  normalizeStudioObjects,
+} from '@/core/layers/fabric-fit';
 import { getSandhaPresetById, listSandhaPresets } from '@/core/presets/sandha-ladbible-237';
 
 test('ladbible preset editor JSON has smooth non-blocking fade, centered badge and editable highlight markup', () => {
@@ -39,6 +45,8 @@ test('ladbible preset editor JSON has smooth non-blocking fade, centered badge a
   assert.equal(badgeBg?.evented, false);
   const badgeText = objects.find((obj) => obj.role === 'badgeText');
   assert.equal(badgeText?.name, 'News Badge');
+  assert.ok(badgeText?.layerId, 'parent badge has layerId');
+  assert.equal(badgeBg?.helperParentId, badgeText?.layerId, 'badge background points to its parent layerId');
   assert.equal(badgeText?.originY, 'center');
   assert.equal(badgeText?.top, (badgeBg?.top || 0) + (badgeBg?.height || 0) / 2);
 
@@ -87,6 +95,14 @@ test('normalizeStudioObjects repairs legacy fade gradients and keeps overlays no
       Object.assign(this, update);
     },
   };
+  const badgeParent: Record<string, any> = {
+    role: 'badgeText',
+    selectable: true,
+    evented: true,
+    set(update: Record<string, any>) {
+      Object.assign(this, update);
+    },
+  };
   const locked: Record<string, any> = {
     role: 'headline',
     locked: true,
@@ -96,14 +112,93 @@ test('normalizeStudioObjects repairs legacy fade gradients and keeps overlays no
       Object.assign(this, update);
     },
   };
-  normalizeStudioObjects({ getObjects: () => [fade, helper, locked] });
+  normalizeStudioObjects({ getObjects: () => [fade, helper, badgeParent, locked] });
   assert.equal(fade.selectable, false);
   assert.equal(fade.evented, false);
   assert.deepEqual(fade.fill.coords, { x1: 0, y1: 800, x2: 0, y2: 0 });
   assert.equal(helper.selectable, false);
   assert.equal(helper.evented, false);
+  assert.equal(helper.helperParentId, badgeParent.layerId);
   assert.equal(locked.selectable, false);
   assert.equal(locked.evented, false);
+});
+
+test('standalone template bg roles stay selectable and are not classified as helpers', () => {
+  const footerBg: Record<string, any> = {
+    role: 'footer-bg',
+    selectable: true,
+    evented: true,
+    set(update: Record<string, any>) {
+      Object.assign(this, update);
+    },
+  };
+  const newsBadgeBg: Record<string, any> = {
+    role: 'news-badge-bg',
+    selectable: true,
+    evented: true,
+    set(update: Record<string, any>) {
+      Object.assign(this, update);
+    },
+  };
+  const newsBadgeText: Record<string, any> = {
+    role: 'news-badge',
+    selectable: true,
+    evented: true,
+    set(update: Record<string, any>) {
+      Object.assign(this, update);
+    },
+  };
+  const objects = [footerBg, newsBadgeBg, newsBadgeText];
+  assert.equal(isHelperLayer(footerBg, objects), false);
+  assert.equal(isHelperLayer(newsBadgeBg, objects), false);
+  normalizeStudioObjects({ getObjects: () => objects });
+  assert.equal(footerBg.selectable, true);
+  assert.equal(footerBg.evented, true);
+  assert.equal(newsBadgeBg.selectable, true);
+  assert.equal(newsBadgeBg.evented, true);
+  assert.equal(newsBadgeBg.helperParentId, undefined);
+});
+
+test('attached helpers remain isolated across duplicate parents sharing the same role', () => {
+  const origBg: Record<string, any> = { role: 'badgeText-bg', helperParentId: 'p1' };
+  const origParent: Record<string, any> = { role: 'badgeText', layerId: 'p1' };
+  const dupBg: Record<string, any> = { role: 'badgeText-bg', helperParentId: 'p2' };
+  const dupParent: Record<string, any> = { role: 'badgeText', layerId: 'p2' };
+  const all = [origBg, origParent, dupBg, dupParent];
+
+  bindLegacyHelperParents(all);
+  assert.deepEqual(getAttachedHelpers(origParent, all), [origBg]);
+  assert.deepEqual(getAttachedHelpers(dupParent, all), [dupBg]);
+});
+
+test('applyImageFitToObject keeps circular clip truly circular in fill mode for non-square images', () => {
+  const clip: Record<string, any> = {
+    left: 0,
+    top: 0,
+    radius: 130,
+    scaleX: 1,
+    scaleY: 1,
+    set(update: Record<string, any>) {
+      Object.assign(this, update);
+    },
+  };
+  const img: Record<string, any> = {
+    clipPath: clip,
+    getElement: () => ({ naturalWidth: 800, naturalHeight: 400 }),
+    set(update: Record<string, any>) {
+      Object.assign(this, update);
+    },
+  };
+
+  applyImageFitToObject(img, { left: 10, top: 20, width: 260, height: 260 }, 'fill');
+  assert.equal(clip.radius * clip.scaleX * img.scaleX, 130);
+  assert.equal(clip.radius * clip.scaleY * img.scaleY, 130);
+
+  applyImageFitToObject(img, { left: 10, top: 20, width: 260, height: 260 }, 'cover');
+  assert.equal(clip.scaleX, 1);
+  assert.equal(clip.scaleY, 1);
+  assert.equal(clip.radius * img.scaleX, 130);
+  assert.equal(clip.radius * img.scaleY, 130);
 });
 
 test('preset fallbacks are visually diverse when the Sandha plate volume is absent', () => {

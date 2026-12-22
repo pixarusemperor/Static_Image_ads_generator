@@ -8,14 +8,22 @@ import { loadBrowserFontFamily, loadCanvasFontFamilies } from '@/utils/browser-f
 import {
   applyImageFitToObject,
   applyStudioImageFits,
+  bindLegacyHelperParents,
+  createLayerId,
+  ensureLayerId,
+  FitBox,
+  getAttachedHelpers,
+  isHelperLayer,
   normalizeStudioObjects,
   StudioImageFit,
 } from '@/core/layers/fabric-fit';
-import { parseHighlightForFabric } from '@/core/layers/text';
+import { fabricTextToMarkup, parseHighlightForFabric } from '@/core/layers/text';
 
 (fabric.FabricObject as unknown as { customProperties: string[] }).customProperties = [
   'role',
   'name',
+  'layerId',
+  'helperParentId',
   'fitBox',
   'imageFit',
   'rawText',
@@ -24,6 +32,40 @@ import { parseHighlightForFabric } from '@/core/layers/text';
   'borderColor',
   'borderWidth',
 ];
+
+interface TransformSnapshot {
+  left: number;
+  top: number;
+  scaleX: number;
+  scaleY: number;
+  angle: number;
+}
+
+function readTransformSnapshot(obj: fabric.FabricObject): TransformSnapshot {
+  return {
+    left: Number(obj.left) || 0,
+    top: Number(obj.top) || 0,
+    scaleX: Number(obj.scaleX) || 1,
+    scaleY: Number(obj.scaleY) || 1,
+    angle: Number(obj.angle) || 0,
+  };
+}
+
+function isTextObject(obj: fabric.FabricObject | undefined | null): obj is fabric.Textbox | fabric.IText {
+  return Boolean(obj && (obj instanceof fabric.Textbox || obj instanceof fabric.IText));
+}
+
+function syncTextMarkup(obj: fabric.FabricObject | undefined | null): void {
+  if (!isTextObject(obj)) return;
+  const objAny = obj as any;
+  const restored = fabricTextToMarkup(
+    String(objAny.text || ''),
+    objAny.styles,
+    objAny.highlightColor || '#E50914'
+  );
+  objAny.rawText = restored.rawText;
+  objAny.highlightColor = restored.highlightColor;
+}
 
 const MAX_HISTORY = 50;
 
@@ -45,20 +87,16 @@ interface CanvasHistory {
   index: number;
 }
 
-function isHelperLayer(obj: fabric.FabricObject): boolean {
-  const role = typeof (obj as any).role === 'string' ? (obj as any).role : '';
-  return role.endsWith('-bg') || role.endsWith('-border');
-}
-
 function buildLayers(canvas: fabric.Canvas | null): EditorLayer[] {
   if (!canvas) return [];
+  const objects = canvas.getObjects();
+  bindLegacyHelperParents(objects);
   const activeObject = canvas.getActiveObject() ?? null;
-  return canvas
-    .getObjects()
+  return objects
     .map((obj, index) => {
       const objAny = obj as any;
       const role = typeof objAny.role === 'string' ? objAny.role : '';
-      if (role.endsWith('-bg') || role.endsWith('-border')) return null;
+      if (isHelperLayer(obj, objects)) return null;
       return {
         index,
         name: String(objAny.name || role || obj.type || 'Layer'),
@@ -89,6 +127,7 @@ export function useCanvasState() {
   const [fadeBaked, setFadeBaked] = useState(false);
   const [layers, setLayers] = useState<EditorLayer[]>([]);
   const isRestoringRef = useRef<Set<string>>(new Set());
+  const transformSnapshotsRef = useRef<WeakMap<object, TransformSnapshot>>(new WeakMap());
 
   // Helper to get the active canvas
   const getActiveCanvas = useCallback((): fabric.Canvas | null => {
@@ -101,6 +140,71 @@ export function useCanvasState() {
     const id = activeCanvasIdRef.current;
     setLayers(buildLayers(id ? canvasMapRef.current.get(id) ?? null : null));
   }, []);
+
+  const captureObjectSnapshot = useCallback((obj: fabric.FabricObject | undefined | null) => {
+    if (!obj) return;
+    transformSnapshotsRef.current.set(obj, readTransformSnapshot(obj));
+  }, []);
+
+  const captureCanvasSnapshots = useCallback((canvas: fabric.Canvas) => {
+    canvas.getObjects().forEach((obj) => {
+      transformSnapshotsRef.current.set(obj, readTransformSnapshot(obj));
+    });
+  }, []);
+
+  const syncTransformDerivedState = useCallback(
+    (canvas: fabric.Canvas, target: fabric.FabricObject | undefined) => {
+      if (!target) return;
+      const objects = canvas.getObjects();
+      bindLegacyHelperParents(objects);
+      const prev = transformSnapshotsRef.current.get(target);
+      const next = readTransformSnapshot(target);
+      if (!prev) {
+        transformSnapshotsRef.current.set(target, next);
+        return;
+      }
+
+      const dx = next.left - prev.left;
+      const dy = next.top - prev.top;
+      const sx = prev.scaleX ? next.scaleX / prev.scaleX : 1;
+      const sy = prev.scaleY ? next.scaleY / prev.scaleY : 1;
+      const dAngle = next.angle - prev.angle;
+
+      const moved = Math.abs(dx) > 0.001 || Math.abs(dy) > 0.001;
+      const scaled = Math.abs(sx - 1) > 0.0001 || Math.abs(sy - 1) > 0.0001;
+      const rotated = Math.abs(dAngle) > 0.001;
+
+      if (moved || scaled || rotated) {
+        const targetAny = target as any;
+        if (targetAny.fitBox) {
+          const box = targetAny.fitBox as FitBox;
+          targetAny.fitBox = {
+            left: box.left + dx,
+            top: box.top + dy,
+            width: Math.max(1, box.width * sx),
+            height: Math.max(1, box.height * sy),
+          };
+        }
+
+        const helpers = getAttachedHelpers(target, objects);
+        for (const helper of helpers) {
+          const hPrev = readTransformSnapshot(helper);
+          helper.set({
+            left: hPrev.left + dx,
+            top: hPrev.top + dy,
+            scaleX: hPrev.scaleX * sx,
+            scaleY: hPrev.scaleY * sy,
+            angle: hPrev.angle + dAngle,
+          } as any);
+          helper.setCoords();
+          transformSnapshotsRef.current.set(helper, readTransformSnapshot(helper));
+        }
+      }
+
+      transformSnapshotsRef.current.set(target, next);
+    },
+    []
+  );
 
   // Update undo/redo state for active canvas
   const updateUndoRedoState = useCallback((pageId: string) => {
@@ -136,18 +240,38 @@ export function useCanvasState() {
     updateUndoRedoState(pageId);
   }, [updateUndoRedoState]);
 
+  const runInHistoryTransaction = useCallback(
+    (pageId: string, canvas: fabric.Canvas, fn: () => void) => {
+      const wasRestoring = isRestoringRef.current.has(pageId);
+      isRestoringRef.current.add(pageId);
+      try {
+        fn();
+      } finally {
+        if (!wasRestoring) isRestoringRef.current.delete(pageId);
+      }
+      canvas.requestRenderAll();
+      if (!wasRestoring) {
+        saveHistory(pageId);
+        bumpLayers();
+      }
+    },
+    [saveHistory, bumpLayers]
+  );
+
   const registerCanvas = useCallback((pageId: string, canvas: fabric.Canvas) => {
     canvasMapRef.current.set(pageId, canvas);
 
     // Selection events
     canvas.on('selection:created', (e) => {
       if (activeCanvasIdRef.current === pageId) {
+        captureObjectSnapshot(e.selected?.[0]);
         setSelectedObject(e.selected?.[0] ?? null);
         bumpLayers();
       }
     });
     canvas.on('selection:updated', (e) => {
       if (activeCanvasIdRef.current === pageId) {
+        captureObjectSnapshot(e.selected?.[0]);
         setSelectedObject(e.selected?.[0] ?? null);
         bumpLayers();
       }
@@ -159,12 +283,46 @@ export function useCanvasState() {
       }
     });
 
+    // Transform & helper sync events
+    canvas.on('object:moving', (e) => {
+      syncTransformDerivedState(canvas, e.target);
+    });
+    canvas.on('object:scaling', (e) => {
+      syncTransformDerivedState(canvas, e.target);
+    });
+    canvas.on('object:rotating', (e) => {
+      syncTransformDerivedState(canvas, e.target);
+    });
+
+    // Text inline edit sync events
+    canvas.on('text:changed', (e) => {
+      syncTextMarkup(e.target);
+      if (activeCanvasIdRef.current === pageId && e.target && canvas.getActiveObject() === e.target) {
+        setSelectedObject(
+          Object.assign(Object.create(Object.getPrototypeOf(e.target)), e.target) as fabric.FabricObject
+        );
+      }
+    });
+    canvas.on('text:editing:exited', (e) => {
+      syncTextMarkup(e.target);
+      saveHistory(pageId);
+      if (activeCanvasIdRef.current === pageId && e.target && canvas.getActiveObject() === e.target) {
+        setSelectedObject(
+          Object.assign(Object.create(Object.getPrototypeOf(e.target)), e.target) as fabric.FabricObject
+        );
+      }
+      bumpLayers();
+    });
+
     // History events
-    canvas.on('object:added', () => {
+    canvas.on('object:added', (e) => {
+      captureObjectSnapshot(e.target);
       saveHistory(pageId);
       bumpLayers();
     });
-    canvas.on('object:modified', () => {
+    canvas.on('object:modified', (e) => {
+      syncTransformDerivedState(canvas, e.target);
+      syncTextMarkup(e.target);
       saveHistory(pageId);
       bumpLayers();
     });
@@ -175,12 +333,13 @@ export function useCanvasState() {
 
     // Initial history snapshot
     setTimeout(() => {
+      captureCanvasSnapshots(canvas);
       const json = JSON.stringify(canvas.toJSON());
       historyMapRef.current.set(pageId, { entries: [json], index: 0 });
       updateUndoRedoState(pageId);
       if (activeCanvasIdRef.current === pageId) bumpLayers();
     }, 100);
-  }, [saveHistory, updateUndoRedoState, bumpLayers]);
+  }, [captureCanvasSnapshots, captureObjectSnapshot, syncTransformDerivedState, saveHistory, updateUndoRedoState, bumpLayers]);
 
   const unregisterCanvas = useCallback((pageId: string) => {
     canvasMapRef.current.delete(pageId);
@@ -357,6 +516,16 @@ export function useCanvasState() {
       const active = canvas?.getActiveObject();
       if (!canvas || !active || !pageId) return;
       active.set(props as Partial<fabric.FabricObject>);
+      if ('opacity' in props) {
+        const objects = canvas.getObjects();
+        bindLegacyHelperParents(objects);
+        for (const helper of getAttachedHelpers(active, objects)) {
+          helper.set({ opacity: props.opacity } as any);
+        }
+      }
+      if ('fitBox' in props || 'left' in props || 'top' in props || 'scaleX' in props || 'scaleY' in props) {
+        captureObjectSnapshot(active);
+      }
       canvas.requestRenderAll();
       saveHistory(pageId);
       const clone = Object.assign(
@@ -366,18 +535,94 @@ export function useCanvasState() {
       setSelectedObject(clone);
       bumpLayers();
     },
-    [getActiveCanvas, saveHistory, bumpLayers]
+    [getActiveCanvas, captureObjectSnapshot, saveHistory, bumpLayers]
   );
 
   const deleteSelected = useCallback(() => {
     const canvas = getActiveCanvas();
-    if (!canvas) return;
+    const pageId = activeCanvasIdRef.current;
+    if (!canvas || !pageId) return;
     const active = canvas.getActiveObjects();
     if (active.length === 0) return;
-    active.forEach((obj) => canvas.remove(obj));
-    canvas.discardActiveObject();
-    canvas.requestRenderAll();
-  }, [getActiveCanvas]);
+    const objects = canvas.getObjects();
+    bindLegacyHelperParents(objects);
+    const toRemove = new Set<fabric.FabricObject>();
+    for (const obj of active) {
+      toRemove.add(obj);
+      for (const helper of getAttachedHelpers(obj, objects)) {
+        toRemove.add(helper);
+      }
+    }
+    runInHistoryTransaction(pageId, canvas, () => {
+      toRemove.forEach((obj) => canvas.remove(obj));
+      canvas.discardActiveObject();
+      setSelectedObject(null);
+    });
+  }, [getActiveCanvas, runInHistoryTransaction]);
+
+  const duplicateSelected = useCallback(async () => {
+    const canvas = getActiveCanvas();
+    const pageId = activeCanvasIdRef.current;
+    const active = canvas?.getActiveObject();
+    if (!canvas || !pageId || !active) return;
+
+    const objects = canvas.getObjects();
+    bindLegacyHelperParents(objects);
+    const parentIndex = objects.indexOf(active);
+    const helpers = getAttachedHelpers(active, objects);
+    const parentId = createLayerId(typeof (active as any).role === 'string' ? (active as any).role : 'layer');
+
+    const beforeHelpers: fabric.FabricObject[] = [];
+    const afterHelpers: fabric.FabricObject[] = [];
+    for (const helper of helpers) {
+      const hIdx = objects.indexOf(helper);
+      const clonedHelper = await helper.clone();
+      const hAny = clonedHelper as any;
+      hAny.helperParentId = parentId;
+      clonedHelper.set({
+        left: (helper.left || 0) + 20,
+        top: (helper.top || 0) + 20,
+        selectable: false,
+        evented: false,
+      } as any);
+      if (hIdx >= 0 && parentIndex >= 0 && hIdx < parentIndex) {
+        beforeHelpers.push(clonedHelper);
+      } else {
+        afterHelpers.push(clonedHelper);
+      }
+    }
+
+    const clonedParent = await active.clone();
+    const pAny = clonedParent as any;
+    const origAny = active as any;
+    pAny.layerId = parentId;
+    pAny.left = (active.left || 0) + 20;
+    pAny.top = (active.top || 0) + 20;
+    if (origAny.fitBox) {
+      pAny.fitBox = {
+        ...origAny.fitBox,
+        left: origAny.fitBox.left + 20,
+        top: origAny.fitBox.top + 20,
+      };
+    }
+
+    if (activeCanvasIdRef.current !== pageId || canvasMapRef.current.get(pageId) !== canvas) return;
+
+    runInHistoryTransaction(pageId, canvas, () => {
+      for (const h of beforeHelpers) {
+        canvas.add(h);
+      }
+      canvas.add(clonedParent);
+      for (const h of afterHelpers) {
+        canvas.add(h);
+      }
+      captureObjectSnapshot(clonedParent);
+      beforeHelpers.forEach(captureObjectSnapshot);
+      afterHelpers.forEach(captureObjectSnapshot);
+      canvas.setActiveObject(clonedParent);
+      setSelectedObject(clonedParent);
+    });
+  }, [getActiveCanvas, captureObjectSnapshot, runInHistoryTransaction]);
 
   // ── Image replacement / fit / border ───────────────────────────────
 
@@ -389,7 +634,15 @@ export function useCanvasState() {
       if (!canvas || !pageId || !current || !(current instanceof fabric.FabricImage) || !url) return;
       try {
         const next = await fabric.FabricImage.fromURL(url, { crossOrigin: 'anonymous' });
+        if (
+          activeCanvasIdRef.current !== pageId ||
+          canvasMapRef.current.get(pageId) !== canvas ||
+          canvas.getActiveObject() !== current
+        ) {
+          return;
+        }
         const currentAny = current as any;
+        const parentLayerId = ensureLayerId(current);
         const fitBox = currentAny.fitBox || {
           left: current.left || 0,
           top: current.top || 0,
@@ -410,6 +663,7 @@ export function useCanvasState() {
           visible: current.visible !== false,
           role: currentAny.role,
           name: currentAny.name,
+          layerId: parentLayerId,
           imageFit: mode,
           fitBox: { ...fitBox },
           locked: currentAny.locked || false,
@@ -426,23 +680,21 @@ export function useCanvasState() {
           });
         }
         applyImageFitToObject(next, fitBox, mode);
-        isRestoringRef.current.add(pageId);
-        canvas.remove(current);
-        canvas.add(next);
-        if (index >= 0) {
-          canvas.moveObjectTo(next, Math.min(index, canvas.getObjects().length - 1));
-        }
-        isRestoringRef.current.delete(pageId);
-        canvas.setActiveObject(next);
-        setSelectedObject(next);
-        canvas.requestRenderAll();
-        saveHistory(pageId);
-        bumpLayers();
+        runInHistoryTransaction(pageId, canvas, () => {
+          canvas.remove(current);
+          canvas.add(next);
+          if (index >= 0) {
+            canvas.moveObjectTo(next, Math.min(index, canvas.getObjects().length - 1));
+          }
+          captureObjectSnapshot(next);
+          canvas.setActiveObject(next);
+          setSelectedObject(next);
+        });
       } catch (e) {
         console.error('Failed to replace image:', e);
       }
     },
-    [getActiveCanvas, saveHistory, bumpLayers]
+    [getActiveCanvas, captureObjectSnapshot, runInHistoryTransaction]
   );
 
   const setSelectedImageFit = useCallback(
@@ -458,10 +710,11 @@ export function useCanvasState() {
         height: Math.max(1, Math.round((active.height || 1) * (active.scaleY || 1))),
       };
       applyImageFitToObject(active, fitBox, mode);
+      captureObjectSnapshot(active);
       updateSelectedObject({ imageFit: mode, fitBox });
       canvas.requestRenderAll();
     },
-    [getActiveCanvas, updateSelectedObject]
+    [getActiveCanvas, captureObjectSnapshot, updateSelectedObject]
   );
 
   const setSelectedImageBorder = useCallback(
@@ -471,44 +724,57 @@ export function useCanvasState() {
       const active = canvas?.getActiveObject() as fabric.FabricObject | undefined;
       if (!canvas || !pageId || !active) return;
       const activeAny = active as any;
-      const role = typeof activeAny.role === 'string' ? activeAny.role : '';
+      const role = typeof activeAny.role === 'string' ? activeAny.role : 'image';
       const objects = canvas.getObjects();
-      let border = objects.find((obj) => (obj as any).role === `${role}-border`) as fabric.FabricObject | undefined;
+      bindLegacyHelperParents(objects);
+      const helpers = getAttachedHelpers(active, objects);
+      let border = helpers.find((obj) => String((obj as any).role || '').endsWith('-border')) as
+        | fabric.FabricObject
+        | undefined;
       const currentBorder = border as any;
       const nextColor = props.color ?? activeAny.borderColor ?? currentBorder?.stroke ?? '#FFFFFF';
       const nextWidth = props.width ?? activeAny.borderWidth ?? currentBorder?.strokeWidth ?? 0;
-      if (border) {
-        border.set({ stroke: nextColor, strokeWidth: nextWidth } as any);
-      } else if (active.clipPath) {
-        const fitBox = activeAny.fitBox || {
-          left: active.left || 0,
-          top: active.top || 0,
-          width: Math.max(1, Math.round((active.width || 1) * (active.scaleX || 1))),
-          height: Math.max(1, Math.round((active.height || 1) * (active.scaleY || 1))),
-        };
-        border = new fabric.Circle({
-          left: fitBox.left,
-          top: fitBox.top,
-          width: fitBox.width,
-          height: fitBox.height,
-          radius: Math.min(fitBox.width, fitBox.height) / 2,
-          fill: 'transparent',
-          stroke: nextColor,
-          strokeWidth: nextWidth,
-          selectable: false,
-          evented: false,
-          role: `${role}-border`,
-          name: `${activeAny.name || 'Inset'} Border`,
-        } as any);
-        canvas.add(border);
-        const imageIndex = canvas.getObjects().indexOf(active);
-        if (imageIndex >= 0) canvas.moveObjectTo(border, Math.min(imageIndex + 1, canvas.getObjects().length - 1));
-      }
-      updateSelectedObject({ borderColor: nextColor, borderWidth: nextWidth });
-      canvas.requestRenderAll();
-      bumpLayers();
+
+      runInHistoryTransaction(pageId, canvas, () => {
+        if (border) {
+          border.set({ stroke: nextColor, strokeWidth: nextWidth } as any);
+        } else if (active.clipPath) {
+          const parentId = ensureLayerId(active);
+          const fitBox = activeAny.fitBox || {
+            left: active.left || 0,
+            top: active.top || 0,
+            width: Math.max(1, Math.round((active.width || 1) * (active.scaleX || 1))),
+            height: Math.max(1, Math.round((active.height || 1) * (active.scaleY || 1))),
+          };
+          border = new fabric.Circle({
+            left: fitBox.left,
+            top: fitBox.top,
+            width: fitBox.width,
+            height: fitBox.height,
+            radius: Math.min(fitBox.width, fitBox.height) / 2,
+            fill: 'transparent',
+            stroke: nextColor,
+            strokeWidth: nextWidth,
+            selectable: false,
+            evented: false,
+            role: `${role}-border`,
+            name: `${activeAny.name || 'Inset'} Border`,
+            helperParentId: parentId,
+          } as any);
+          canvas.add(border);
+          const imageIndex = canvas.getObjects().indexOf(active);
+          if (imageIndex >= 0) {
+            canvas.moveObjectTo(border, Math.min(imageIndex + 1, canvas.getObjects().length - 1));
+          }
+          captureObjectSnapshot(border);
+        }
+        active.set({ borderColor: nextColor, borderWidth: nextWidth } as any);
+        setSelectedObject(
+          Object.assign(Object.create(Object.getPrototypeOf(active)), active) as fabric.FabricObject
+        );
+      });
     },
-    [getActiveCanvas, updateSelectedObject, bumpLayers]
+    [getActiveCanvas, captureObjectSnapshot, runInHistoryTransaction]
   );
 
   // ── Text markup ────────────────────────────────────────────────────
@@ -569,15 +835,12 @@ export function useCanvasState() {
       const objects = layerObjects();
       const obj = objects[index];
       if (!canvas || !pageId || !obj) return;
+      bindLegacyHelperParents(objects);
       const nextVisible = obj.visible === false;
-      const role = typeof (obj as any).role === 'string' ? (obj as any).role : '';
       obj.set({ visible: nextVisible } as any);
-      objects.forEach((other) => {
-        const otherRole = typeof (other as any).role === 'string' ? (other as any).role : '';
-        if (role && (otherRole === `${role}-bg` || otherRole === `${role}-border`)) {
-          other.set({ visible: nextVisible } as any);
-        }
-      });
+      for (const helper of getAttachedHelpers(obj, objects)) {
+        helper.set({ visible: nextVisible } as any);
+      }
       if (!nextVisible && canvas.getActiveObject() === obj) {
         canvas.discardActiveObject();
         setSelectedObject(null);
@@ -622,19 +885,43 @@ export function useCanvasState() {
       const objects = layerObjects();
       const obj = objects[index];
       if (!canvas || !pageId || !obj) return;
-      const visibleIndices = objects
-        .map((item, idx) => (isHelperLayer(item) ? -1 : idx))
-        .filter((idx) => idx >= 0);
-      const pos = visibleIndices.indexOf(index);
-      const targetPos = pos + direction;
-      if (pos < 0 || targetPos < 0 || targetPos >= visibleIndices.length) return;
-      const targetIndex = visibleIndices[targetPos];
-      canvas.moveObjectTo(obj, targetIndex);
-      canvas.requestRenderAll();
-      saveHistory(pageId);
-      bumpLayers();
+      bindLegacyHelperParents(objects);
+
+      // Build logical layer groups (each non-helper plus its attached helpers) in stack order
+      const groups: fabric.FabricObject[][] = [];
+      const assigned = new Set<fabric.FabricObject>();
+      for (const item of objects) {
+        if (assigned.has(item) || isHelperLayer(item, objects)) continue;
+        const members = [item, ...getAttachedHelpers(item, objects)];
+        const memberSet = new Set(members);
+        const ordered = objects.filter((o) => memberSet.has(o));
+        ordered.forEach((o) => assigned.add(o));
+        groups.push(ordered);
+      }
+      // Preserve any orphaned helper in place
+      for (const item of objects) {
+        if (!assigned.has(item)) {
+          assigned.add(item);
+          groups.push([item]);
+        }
+      }
+
+      const groupPos = groups.findIndex((g) => g.includes(obj));
+      const targetGroupPos = groupPos + direction;
+      if (groupPos < 0 || targetGroupPos < 0 || targetGroupPos >= groups.length) return;
+
+      const reorderedGroups = [...groups];
+      const [movedGroup] = reorderedGroups.splice(groupPos, 1);
+      reorderedGroups.splice(targetGroupPos, 0, movedGroup);
+      const nextOrder = reorderedGroups.flat();
+
+      runInHistoryTransaction(pageId, canvas, () => {
+        nextOrder.forEach((item, targetIdx) => {
+          canvas.moveObjectTo(item, targetIdx);
+        });
+      });
     },
-    [getActiveCanvas, layerObjects, saveHistory, bumpLayers]
+    [getActiveCanvas, layerObjects, runInHistoryTransaction]
   );
 
   // ── Undo / Redo ─────────────────────────────────────────────────────
@@ -652,6 +939,7 @@ export function useCanvasState() {
       canvas.loadFromJSON(JSON.parse(json))
         .then(() => {
           normalizeStudioObjects(canvas);
+          captureCanvasSnapshots(canvas);
           canvas.requestRenderAll();
           isRestoringRef.current.delete(pageId);
           updateUndoRedoState(pageId);
@@ -662,7 +950,7 @@ export function useCanvasState() {
           isRestoringRef.current.delete(pageId);
         });
     },
-    [getActiveCanvas, updateUndoRedoState, bumpLayers]
+    [getActiveCanvas, captureCanvasSnapshots, updateUndoRedoState, bumpLayers]
   );
 
   const undo = useCallback(() => {
@@ -756,14 +1044,15 @@ export function useCanvasState() {
     if (!canvas || !pageId) return;
     const existing = canvas.getObjects().filter((obj) => (obj as any).role === 'fade-baked');
     if (existing.length > 0) {
-      existing.forEach((obj) => canvas.remove(obj));
+      runInHistoryTransaction(pageId, canvas, () => {
+        existing.forEach((obj) => canvas.remove(obj));
+      });
       setFadeBaked(false);
-      canvas.requestRenderAll();
       return;
     }
     addFadeOverlay();
     setFadeBaked(true);
-  }, [getActiveCanvas, addFadeOverlay]);
+  }, [getActiveCanvas, addFadeOverlay, runInHistoryTransaction]);
 
   const setFadeBakedRaw = useCallback((value: boolean) => {
     setFadeBaked(value);
@@ -830,6 +1119,7 @@ export function useCanvasState() {
           .then(() => {
             normalizeStudioObjects(canvas);
             applyStudioImageFits(canvas);
+            captureCanvasSnapshots(canvas);
             canvas.requestRenderAll();
             isRestoringRef.current.delete(pageId);
             historyMapRef.current.set(pageId, {
@@ -905,6 +1195,7 @@ export function useCanvasState() {
     toggleLayerVisibility,
     toggleLayerLock,
     moveLayer,
+    duplicateSelected,
     deleteSelected,
     undo,
     redo,

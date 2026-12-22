@@ -709,6 +709,7 @@ export function toFabricCanvasJson(document: Pick<StudioDesignDocument, 'width' 
 
     if (layer.type === 'image') {
       if (!layer.imageUrl) continue;
+      const parentLayerId = `${layer.role || 'image'}-${objects.length}`;
       const imageObj: Record<string, unknown> = {
         type: 'image',
         src: layer.imageUrl,
@@ -721,6 +722,7 @@ export function toFabricCanvasJson(document: Pick<StudioDesignDocument, 'width' 
         opacity,
         role: layer.role,
         name: layer.name,
+        layerId: parentLayerId,
         imageFit: layer.objectFit || 'cover',
         fitBox: {
           left: layer.left,
@@ -753,13 +755,16 @@ export function toFabricCanvasJson(document: Pick<StudioDesignDocument, 'width' 
           evented: false,
           role: `${layer.role || 'image'}-border`,
           name: `${layer.name || 'Inset'} Border`,
+          helperParentId: parentLayerId,
         });
       }
       continue;
     }
 
     if (layer.type === 'text') {
-      if (layer.textBackgroundColor && layer.textBackgroundColor !== 'transparent') {
+      const hasBg = Boolean(layer.textBackgroundColor && layer.textBackgroundColor !== 'transparent');
+      const parentLayerId = `${layer.role || 'text'}-${objects.length}`;
+      if (hasBg) {
         objects.push({
           type: 'rect',
           left: layer.left,
@@ -774,6 +779,7 @@ export function toFabricCanvasJson(document: Pick<StudioDesignDocument, 'width' 
           evented: false,
           role: `${layer.role || 'text'}-bg`,
           name: `${layer.name || 'Text'} Background`,
+          helperParentId: parentLayerId,
         });
       }
       const highlightColor = layer.highlightColor || '#E50914';
@@ -806,6 +812,7 @@ export function toFabricCanvasJson(document: Pick<StudioDesignDocument, 'width' 
         editable: true,
         role: layer.role,
         name: layer.name,
+        layerId: parentLayerId,
         rawText,
         highlightColor,
       };
