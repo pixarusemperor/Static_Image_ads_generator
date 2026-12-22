@@ -2,8 +2,9 @@ async function deploy() {
   console.log('Triggering Coolify deployment via API...');
   
   const token = '1|cool_1244fb0ed5ea4703555f76bf718c2cd86d6780ac28e809edc3df7fd3dfcfe16d';
-  const appUuid = 'itg0ipriumh9bqd11p3lr8ro';
-  const url = `https://coolifyone.orizongroup.online/api/v1/applications/${appUuid}`;
+  const appUuid = process.env.COOLIFY_APP_UUID ?? '0vousv3alymoqxfk71c6n5ai';
+  const baseUrl = process.env.COOLIFY_BASE_URL ?? 'https://coolifyone.orizongroup.online';
+  const url = `${baseUrl.replace(/\/$/, '')}/api/v1/applications/${appUuid}`;
   
   // Ignore SSL certificate issues (matching curl's -k option)
   // In Node, we can disable SSL verification for this request:

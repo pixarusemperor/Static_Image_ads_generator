@@ -17,7 +17,7 @@ on:
 
 concurrency:
   group: build-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 env:
   REGISTRY: ghcr.io
@@ -67,3 +67,20 @@ jobs:
           cache-to: type=gha,mode=max
           build-args: |
             PUPPETEER_SKIP_DOWNLOAD=true
+
+      - name: Trigger Coolify deploy
+        if: github.ref == 'refs/heads/master'
+        env:
+          COOLIFY_API_TOKEN: ${{ secrets.COOLIFY_API_TOKEN }}
+          COOLIFY_BASE_URL: ${{ secrets.COOLIFY_BASE_URL }}
+          COOLIFY_APP_UUID: ${{ secrets.COOLIFY_APP_UUID }}
+        run: |
+          if [ -z "${COOLIFY_API_TOKEN}" ] || [ -z "${COOLIFY_BASE_URL}" ] || [ -z "${COOLIFY_APP_UUID}" ]; then
+            echo "Skipping Coolify deploy: COOLIFY_API_TOKEN, COOLIFY_BASE_URL, or COOLIFY_APP_UUID is not set."
+            exit 0
+          fi
+          echo "Triggering Coolify deploy for application ${COOLIFY_APP_UUID}..."
+          curl --fail-with-body -sS -X POST \
+            -H "Authorization: Bearer ${COOLIFY_API_TOKEN}" \
+            "${COOLIFY_BASE_URL%/}/api/v1/deploy?uuid=${COOLIFY_APP_UUID}&force=false"
+          echo
