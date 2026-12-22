@@ -59,9 +59,13 @@ export function OpenDesignStudio({ onImportToSuperAds, initialDesignId, workbenc
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [designState.activeDesign?.id]);
 
-  // Auto-activate first page when pages load
+  // Keep the active canvas id pointed at a live page whenever pages load or switch.
   useEffect(() => {
-    if (designState.pages.length > 0 && !canvasState.activeCanvasId) {
+    if (designState.pages.length === 0) return;
+    const activeStillExists =
+      canvasState.activeCanvasId &&
+      designState.pages.some((page) => page.id === canvasState.activeCanvasId);
+    if (!activeStillExists) {
       canvasState.setActiveCanvas(designState.pages[0].id);
     }
   }, [designState.pages, canvasState.activeCanvasId]);

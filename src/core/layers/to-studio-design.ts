@@ -21,7 +21,7 @@ export interface ToStudioOptions {
   fadeBaked?: boolean;
 }
 
-const FADE_GRADIENT =
+export const FADE_GRADIENT =
   'linear-gradient(to top, rgba(0, 0, 0, 0.98) 0%, rgba(0, 0, 0, 0.92) 38%, rgba(0, 0, 0, 0.58) 68%, rgba(0, 0, 0, 0) 100%)';
 
 const DEFAULT_FADE_TEMPLATES = new Set([
@@ -100,7 +100,7 @@ export function toStudioDesign(
     layers.push({ ...layer, id: layer.id || nextId(layer.role || layer.type) });
   };
 
-  const addBackgroundImage = (url: string, name = 'Background Plate') => {
+  const addBackgroundImage = (url: string, name = 'Background Image') => {
     if (!url) return;
     add({
       type: 'image',
@@ -541,22 +541,22 @@ export function toStudioDesign(
 
   // ── LADbible 237: 4:5 Tabloid News Card ───────────────────────────────
   else if (templateId === 'ladbible-237') {
-    addBackgroundImage(asString(variables.backgroundImage), 'Background Plate (4:5)');
+    addBackgroundImage(asString(variables.backgroundImage), 'Background Image');
     if (fadeBaked) {
-      addShape('fade-baked', 'Baked-Text Dark Fade', 0, height - 800, width, 800, 4, { gradient: FADE_GRADIENT });
+      addShape('fade-baked', 'Dark Fade Overlay', 0, height - 800, width, 800, 4, { gradient: FADE_GRADIENT });
     }
     const accent = asString(variables.accentColor, asString(variables.highlightColor, '#E50914'));
     const underlineColor = asString(variables.underlineColor, '#E50914');
     const showInset = asBool(variables.showInset, true);
     if (showInset) {
-      addImage('insetImage', 'Top-Left Circle Inset', asString(variables.insetImage), 56, 56, 260, 260, 12, {
+      addImage('insetImage', 'Circle Inset', asString(variables.insetImage), 56, 56, 260, 260, 12, {
         shapeType: 'circle',
         borderRadius: 130,
         borderColor: '#FFFFFF',
         borderWidth: 9,
       });
     }
-    addText('badgeText', 'Top-Right News Badge', asString(variables.badgeText), 756, 56, 268, 84, 14, {
+    addText('badgeText', 'News Badge', asString(variables.badgeText), 756, 56, 268, 84, 14, {
       fontFamily: 'Anton',
       fontWeight: 'normal',
       fontSize: 42,
@@ -568,7 +568,7 @@ export function toStudioDesign(
     });
     const headline = asString(variables.headline);
     const headlineSize = headlineFontSizeFor(headline);
-    addText('headline', 'Condensed Headline', headline, 56, height - 526, 968, 360, 20, {
+    addText('headline', 'Headline Text', headline, 56, height - 526, 968, 360, 20, {
       fontFamily: 'Anton',
       fontWeight: 'normal',
       fontSize: headlineSize,
@@ -578,10 +578,10 @@ export function toStudioDesign(
       highlightColor: accent,
       textTransform: 'uppercase',
     });
-    addShape('underline-bar', 'Red Underline Bar', 56, height - 146, 968, 8, 21, {
+    addShape('underline-bar', 'Underline Bar', 56, height - 146, 968, 8, 21, {
       backgroundColor: underlineColor,
     });
-    addText('footerTag', 'Italic Footer / Location Tag', asString(variables.footerTag), 56, height - 90, 968, 40, 22, {
+    addText('footerTag', 'Footer Tag', asString(variables.footerTag), 56, height - 90, 968, 40, 22, {
       fontFamily: 'Inter',
       fontWeight: 'bold',
       fontStyle: 'italic',
@@ -633,7 +633,7 @@ export function toStudioDesign(
 }
 
 function gradientFillFromCss(css: string, objectHeight: number) {
-  // Fabric gradients are in object-local space centered on the object.
+  // Fabric v6 pixel gradients use coordinates relative to the object's top-left corner.
   const stops: Array<{ offset: number; color: string; opacity: number }> = [];
   const regex = /rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)\s*([\d.]+)%/g;
   let match: RegExpExecArray | null;
@@ -651,11 +651,12 @@ function gradientFillFromCss(css: string, objectHeight: number) {
     stops.push({ offset: 0, color: '#000000', opacity: 0.95 }, { offset: 1, color: '#000000', opacity: 0 });
   }
   const toTop = /to top/i.test(css);
-  const half = objectHeight / 2;
   return {
     type: 'linear',
     gradientUnits: 'pixels',
-    coords: toTop ? { x1: 0, y1: half, x2: 0, y2: -half } : { x1: 0, y1: -half, x2: 0, y2: half },
+    coords: toTop
+      ? { x1: 0, y1: objectHeight, x2: 0, y2: 0 }
+      : { x1: 0, y1: 0, x2: 0, y2: objectHeight },
     colorStops: stops,
     offsetX: 0,
     offsetY: 0,
@@ -685,6 +686,12 @@ export function toFabricCanvasJson(document: Pick<StudioDesignDocument, 'width' 
         role: layer.role,
         name: layer.name,
       };
+      if (layer.role === 'fade-baked') {
+        base.selectable = false;
+        base.evented = false;
+        base.hoverCursor = 'default';
+        base.locked = true;
+      }
       if (isCircle) {
         base.radius = layer.width / 2;
       }
@@ -763,12 +770,20 @@ export function toFabricCanvasJson(document: Pick<StudioDesignDocument, 'width' 
           rx: layer.borderRadius || 0,
           ry: layer.borderRadius || 0,
           opacity,
+          selectable: false,
+          evented: false,
           role: `${layer.role || 'text'}-bg`,
           name: `${layer.name || 'Text'} Background`,
         });
       }
       const highlightColor = layer.highlightColor || '#E50914';
-      const rawText = layer.text || '';
+      const sourceText = layer.text || '';
+      const rawText =
+        layer.textTransform === 'uppercase'
+          ? sourceText.toUpperCase()
+          : layer.textTransform === 'lowercase'
+            ? sourceText.toLowerCase()
+            : sourceText;
       const parsed = hasHighlightSyntax(rawText)
         ? parseHighlightForFabric(rawText, highlightColor)
         : { text: rawText, styles: {} };
@@ -791,14 +806,16 @@ export function toFabricCanvasJson(document: Pick<StudioDesignDocument, 'width' 
         editable: true,
         role: layer.role,
         name: layer.name,
+        rawText,
+        highlightColor,
       };
       if (layer.letterSpacing) {
         textObj.charSpacing = Number(layer.letterSpacing) * 10;
       }
-      if (layer.textTransform === 'uppercase') {
-        textObj.text = String(textObj.text || '').toUpperCase();
-      } else if (layer.textTransform === 'lowercase') {
-        textObj.text = String(textObj.text || '').toLowerCase();
+      if (layer.textBackgroundColor && layer.textBackgroundColor !== 'transparent') {
+        // Textbox alignment is horizontal only; anchor the text's vertical center to the badge box.
+        textObj.originY = 'center';
+        textObj.top = layer.top + layer.height / 2;
       }
       objects.push(textObj);
     }

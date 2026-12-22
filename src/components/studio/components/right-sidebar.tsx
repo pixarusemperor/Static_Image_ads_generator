@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Bold,
   Italic,
@@ -12,22 +12,113 @@ import {
   FlipVertical,
   Trash2,
   Copy,
+  Upload,
 } from 'lucide-react';
 import * as fabric from 'fabric';
 import { useEditor } from '../context';
 import { FONT_FAMILIES } from '@/core/layers/font-catalog';
 import { loadBrowserFontFamily } from '@/utils/browser-fonts';
+import { fabricTextToMarkup, hasHighlightSyntax } from '@/core/layers/text';
+
+interface AssetOption {
+  url: string;
+  label: string;
+  source: string;
+}
 
 export function RightSidebar() {
   const {
     selectedObject,
     updateSelectedObject,
+    replaceSelectedImage,
+    setSelectedImageFit,
+    setSelectedImageBorder,
+    updateSelectedText,
     deleteSelected,
     canvas,
     setBackground,
     canvasWidth,
     canvasHeight,
   } = useEditor();
+
+  const [assetPickerOpen, setAssetPickerOpen] = useState(false);
+  const [assetOptions, setAssetOptions] = useState<AssetOption[]>([]);
+  const [assetsLoading, setAssetsLoading] = useState(false);
+  const [urlInput, setUrlInput] = useState('');
+  const [imageUploading, setImageUploading] = useState(false);
+  const [imageError, setImageError] = useState<string | null>(null);
+  const uploadInputRef = useRef<HTMLInputElement>(null);
+
+  const selectedRole = selectedObject ? String((selectedObject as any).role || '') : '';
+
+  useEffect(() => {
+    setAssetPickerOpen(false);
+    setUrlInput('');
+    setImageError(null);
+  }, [selectedRole, selectedObject?.type]);
+
+  useEffect(() => {
+    if (!assetPickerOpen) return;
+    let cancelled = false;
+    setAssetsLoading(true);
+    (async () => {
+      try {
+        const [presetsRes, assetsRes] = await Promise.all([
+          fetch('/api/presets'),
+          fetch('/api/assets?brand=AZADI'),
+        ]);
+        const options: AssetOption[] = [];
+        const seen = new Set<string>();
+        const addOption = (url: unknown, label: string, source: string) => {
+          if (typeof url !== 'string' || !url || seen.has(url)) return;
+          seen.add(url);
+          options.push({ url, label, source });
+        };
+        if (presetsRes.ok) {
+          const data = await presetsRes.json();
+          for (const ad of data.ads || []) {
+            const vars = ad.variables || {};
+            addOption(vars.backgroundImage, `${ad.label} · plate`, 'Preset plate');
+            addOption(vars.insetImage, `${ad.label} · inset`, 'Preset inset');
+          }
+        }
+        if (assetsRes.ok) {
+          const data = await assetsRes.json();
+          for (const asset of data.assets || []) {
+            if (asset.status === 'blocked' || asset.available === false) continue;
+            addOption(asset.url, asset.label || asset.filename, 'Asset');
+          }
+        }
+        if (!cancelled) setAssetOptions(options);
+      } catch (e) {
+        if (!cancelled) setImageError(e instanceof Error ? e.message : 'Failed to load assets');
+      } finally {
+        if (!cancelled) setAssetsLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [assetPickerOpen]);
+
+  const handleImageUpload = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setImageUploading(true);
+    setImageError(null);
+    try {
+      const form = new FormData();
+      form.append('file', files[0]);
+      const resp = await fetch('/api/studio/uploads', { method: 'POST', body: form });
+      const data = await resp.json();
+      if (!resp.ok || !data.url) throw new Error(data.error || 'Upload failed');
+      await replaceSelectedImage(data.url);
+    } catch (e) {
+      setImageError(e instanceof Error ? e.message : 'Upload failed');
+    } finally {
+      setImageUploading(false);
+      if (uploadInputRef.current) uploadInputRef.current.value = '';
+    }
+  };
 
   const isText = selectedObject instanceof fabric.Textbox || selectedObject instanceof fabric.IText;
   const isImage = selectedObject instanceof fabric.FabricImage;
@@ -49,6 +140,7 @@ export function RightSidebar() {
           <label className="text-[11px] text-zinc-400 font-medium">Background color</label>
           <input
             type="color"
+            aria-label="Canvas background color"
             className="w-full h-8 rounded-md border border-zinc-300 cursor-pointer bg-transparent"
             onChange={(e) => setBackground('color', e.target.value)}
           />
@@ -56,6 +148,45 @@ export function RightSidebar() {
       </aside>
     );
   }
+
+  const textObj = isText ? (selectedObject as any) : null;
+  const textInfo = textObj
+    ? typeof textObj.rawText === 'string'
+      ? {
+          rawText: textObj.rawText,
+          highlightColor: textObj.highlightColor || '#E50914',
+        }
+      : fabricTextToMarkup(
+          String(textObj.text || ''),
+          textObj.styles,
+          textObj.highlightColor || '#E50914'
+        )
+    : { rawText: '', highlightColor: '#E50914' };
+  const highlightColor = /^#[0-9a-f]{6}$/i.test(textInfo.highlightColor)
+    ? textInfo.highlightColor
+    : '#E50914';
+  const showHighlight =
+    isText &&
+    (hasHighlightSyntax(textInfo.rawText) || Object.keys(textObj?.styles || {}).length > 0);
+
+  const imageAny = isImage ? (selectedObject as any) : null;
+  const borderObj =
+    isImage && canvas
+      ? (canvas.getObjects().find((obj) => (obj as any).role === `${selectedRole}-border`) as any)
+      : null;
+  const hasCircularCrop = isImage && Boolean(imageAny?.clipPath || borderObj);
+  const imageBorderColor =
+    typeof borderObj?.stroke === 'string'
+      ? borderObj.stroke
+      : typeof imageAny?.borderColor === 'string'
+        ? imageAny.borderColor
+        : '#FFFFFF';
+  const imageBorderWidth = Number(borderObj?.strokeWidth ?? imageAny?.borderWidth ?? 9) || 0;
+  const imageFitMode =
+    imageAny?.imageFit === 'contain' ? 'contain' : imageAny?.imageFit === 'fill' ? 'fill' : 'cover';
+
+  const isGradientShape =
+    isShape && typeof selectedObject.fill === 'object' && selectedObject.fill !== null;
 
   return (
     <aside className="w-[280px] bg-white border-l border-zinc-200 flex flex-col shrink-0 overflow-y-auto select-none">
@@ -68,6 +199,7 @@ export function RightSidebar() {
           <button
             type="button"
             className="p-1 rounded text-zinc-400 bg-transparent border-none cursor-pointer hover:text-zinc-800 hover:bg-zinc-100 transition-all"
+            aria-label="Duplicate object"
             onClick={async () => {
               if (!canvas || !selectedObject) return;
               const clone = await selectedObject.clone();
@@ -86,6 +218,7 @@ export function RightSidebar() {
           <button
             type="button"
             className="p-1 rounded text-zinc-400 bg-transparent border-none cursor-pointer hover:text-red-500 hover:bg-red-50 transition-all"
+            aria-label="Delete object"
             onClick={deleteSelected}
             title="Delete"
           >
@@ -98,10 +231,62 @@ export function RightSidebar() {
         {/* ── Text properties ───────────────────────────────────────── */}
         {isText && (
           <>
+            {/* Editable text with [highlight] markup */}
+            <div>
+              <label
+                htmlFor="studio-text-markup"
+                className="text-[11px] text-zinc-400 mb-1 block font-medium"
+              >
+                Text · wrap words in [brackets] to highlight
+              </label>
+              <textarea
+                id="studio-text-markup"
+                aria-label="Edit text with highlight spans"
+                rows={3}
+                className="w-full resize-y bg-white border border-zinc-300 rounded-md text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500 leading-snug"
+                value={textInfo.rawText}
+                onChange={(e) => updateSelectedText(e.target.value, highlightColor)}
+              />
+            </div>
+
+            {showHighlight && (
+              <div>
+                <label className="text-[11px] text-zinc-400 mb-1 block font-medium">
+                  Highlight color
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="color"
+                    aria-label="Highlight color"
+                    className="w-8 h-8 rounded border border-zinc-300 cursor-pointer bg-transparent shrink-0"
+                    value={highlightColor}
+                    onChange={(e) => updateSelectedText(textInfo.rawText, e.target.value)}
+                  />
+                  <input
+                    type="text"
+                    aria-label="Highlight color hex"
+                    className="flex-1 bg-white border border-zinc-300 rounded-md text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500 font-mono"
+                    value={highlightColor}
+                    onChange={(e) =>
+                      /^#[0-9a-f]{6}$/i.test(e.target.value) &&
+                      updateSelectedText(textInfo.rawText, e.target.value)
+                    }
+                  />
+                </div>
+              </div>
+            )}
+
             {/* Font family */}
             <div>
-              <label className="text-[11px] text-zinc-400 mb-1 block font-medium">Font family</label>
+              <label
+                htmlFor="studio-font-family"
+                className="text-[11px] text-zinc-400 mb-1 block font-medium"
+              >
+                Font family
+              </label>
               <select
+                id="studio-font-family"
+                aria-label="Font family"
                 className="w-full bg-white border border-zinc-300 rounded-md text-xs text-zinc-700 px-2 py-1.5 outline-none cursor-pointer focus:border-indigo-500"
                 value={(selectedObject as any).fontFamily || 'Inter'}
                 onChange={(e) => {
@@ -131,8 +316,14 @@ export function RightSidebar() {
 
             {/* Font size */}
             <div>
-              <label className="text-[11px] text-zinc-400 mb-1 block font-medium">Font size</label>
+              <label
+                htmlFor="studio-font-size"
+                className="text-[11px] text-zinc-400 mb-1 block font-medium"
+              >
+                Font size
+              </label>
               <input
+                id="studio-font-size"
                 type="number"
                 className="w-full bg-white border border-zinc-300 rounded-md text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500"
                 value={(selectedObject as any).fontSize || 18}
@@ -150,6 +341,7 @@ export function RightSidebar() {
               <div className="flex gap-1">
                 <button
                   type="button"
+                  aria-label="Bold"
                   className={`p-1.5 rounded-md border cursor-pointer transition-all ${
                     (selectedObject as any).fontWeight === '700' ||
                     (selectedObject as any).fontWeight === 'bold'
@@ -170,6 +362,7 @@ export function RightSidebar() {
                 </button>
                 <button
                   type="button"
+                  aria-label="Italic"
                   className={`p-1.5 rounded-md border cursor-pointer transition-all ${
                     (selectedObject as any).fontStyle === 'italic'
                       ? 'bg-indigo-50 border-indigo-500 text-indigo-600'
@@ -186,6 +379,7 @@ export function RightSidebar() {
                 </button>
                 <button
                   type="button"
+                  aria-label="Underline"
                   className={`p-1.5 rounded-md border cursor-pointer transition-all ${
                     (selectedObject as any).underline
                       ? 'bg-indigo-50 border-indigo-500 text-indigo-600'
@@ -212,6 +406,7 @@ export function RightSidebar() {
                   <button
                     key={align}
                     type="button"
+                    aria-label={`Align ${align}`}
                     className={`p-1.5 rounded-md border cursor-pointer transition-all ${
                       (selectedObject as any).textAlign === align
                         ? 'bg-indigo-50 border-indigo-500 text-indigo-600'
@@ -231,6 +426,7 @@ export function RightSidebar() {
               <div className="flex items-center gap-2">
                 <input
                   type="color"
+                  aria-label="Text color"
                   className="w-8 h-8 rounded border border-zinc-300 cursor-pointer bg-transparent shrink-0"
                   value={((selectedObject as any).fill as string) || '#ffffff'}
                   onChange={(e) => updateSelectedObject({ fill: e.target.value })}
@@ -295,24 +491,34 @@ export function RightSidebar() {
         {/* ── Shape properties ──────────────────────────────────────── */}
         {isShape && (
           <>
-            {/* Fill color */}
-            <div>
-              <label className="text-[11px] text-zinc-400 mb-1 block font-medium">Fill color</label>
-              <div className="flex items-center gap-2">
-                <input
-                  type="color"
-                  className="w-8 h-8 rounded border border-zinc-300 cursor-pointer bg-transparent shrink-0"
-                  value={(selectedObject.fill as string) || '#6366f1'}
-                  onChange={(e) => updateSelectedObject({ fill: e.target.value })}
-                />
-                <input
-                  type="text"
-                  className="flex-1 bg-white border border-zinc-300 rounded-md text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500 font-mono"
-                  value={(selectedObject.fill as string) || '#6366f1'}
-                  onChange={(e) => updateSelectedObject({ fill: e.target.value })}
-                />
+            {/* Fill color (gradient overlays stay read-only) */}
+            {isGradientShape ? (
+              <div>
+                <label className="text-[11px] text-zinc-400 mb-1 block font-medium">Fill</label>
+                <div className="rounded-md border border-zinc-200 bg-zinc-50 px-2 py-1.5 text-[11px] text-zinc-600">
+                  Vertical dark gradient
+                </div>
               </div>
-            </div>
+            ) : (
+              <div>
+                <label className="text-[11px] text-zinc-400 mb-1 block font-medium">Fill color</label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="color"
+                    aria-label="Fill color"
+                    className="w-8 h-8 rounded border border-zinc-300 cursor-pointer bg-transparent shrink-0"
+                    value={(selectedObject.fill as string) || '#6366f1'}
+                    onChange={(e) => updateSelectedObject({ fill: e.target.value })}
+                  />
+                  <input
+                    type="text"
+                    className="flex-1 bg-white border border-zinc-300 rounded-md text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500 font-mono"
+                    value={(selectedObject.fill as string) || '#6366f1'}
+                    onChange={(e) => updateSelectedObject({ fill: e.target.value })}
+                  />
+                </div>
+              </div>
+            )}
 
             {/* Stroke */}
             <div>
@@ -320,6 +526,7 @@ export function RightSidebar() {
               <div className="flex items-center gap-2">
                 <input
                   type="color"
+                  aria-label="Stroke color"
                   className="w-8 h-8 rounded border border-zinc-300 cursor-pointer bg-transparent shrink-0"
                   value={(selectedObject.stroke as string) || '#000000'}
                   onChange={(e) => updateSelectedObject({ stroke: e.target.value })}
@@ -366,35 +573,201 @@ export function RightSidebar() {
 
         {/* ── Image properties ──────────────────────────────────────── */}
         {isImage && (
-          <div>
-            <label className="text-[11px] text-zinc-400 mb-1 block font-medium">Flip</label>
-            <div className="flex gap-1">
+          <>
+            <div>
+              <label className="text-[11px] text-zinc-400 mb-1 block font-medium">
+                Replace image
+              </label>
               <button
                 type="button"
-                className={`p-1.5 rounded-md border cursor-pointer transition-all ${
-                  selectedObject.flipX
-                    ? 'bg-indigo-50 border-indigo-500 text-indigo-600'
-                    : 'bg-transparent border-zinc-300 text-zinc-400 hover:text-zinc-800'
-                }`}
-                onClick={() => updateSelectedObject({ flipX: !selectedObject.flipX })}
-                title="Flip Horizontal"
+                className="w-full p-2 rounded-md text-xs font-semibold border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-all cursor-pointer"
+                onClick={() => setAssetPickerOpen((open) => !open)}
               >
-                <FlipHorizontal size={14} />
+                {assetPickerOpen ? 'Close Assets' : 'Replace from Assets'}
               </button>
-              <button
-                type="button"
-                className={`p-1.5 rounded-md border cursor-pointer transition-all ${
-                  selectedObject.flipY
-                    ? 'bg-indigo-50 border-indigo-500 text-indigo-600'
-                    : 'bg-transparent border-zinc-300 text-zinc-400 hover:text-zinc-800'
-                }`}
-                onClick={() => updateSelectedObject({ flipY: !selectedObject.flipY })}
-                title="Flip Vertical"
-              >
-                <FlipVertical size={14} />
-              </button>
+
+              {assetPickerOpen && (
+                <div className="mt-2 rounded-lg border border-zinc-200 bg-zinc-50 p-2">
+                  {assetsLoading ? (
+                    <p className="text-[11px] text-zinc-500 py-3 text-center">Loading assets…</p>
+                  ) : assetOptions.length === 0 ? (
+                    <p className="text-[11px] text-zinc-500 py-3 text-center">
+                      No assets available. Upload an image or paste a URL.
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-2 max-h-64 overflow-y-auto pr-0.5">
+                      {assetOptions.map((option) => (
+                        <button
+                          key={option.url}
+                          type="button"
+                          data-testid="asset-option"
+                          data-asset-url={option.url}
+                          aria-label={`Use ${option.label}`}
+                          className="group rounded-md border border-zinc-200 bg-white overflow-hidden text-left cursor-pointer hover:border-indigo-500 transition-all"
+                          onClick={() => {
+                            void replaceSelectedImage(option.url);
+                            setAssetPickerOpen(false);
+                          }}
+                        >
+                          <div className="w-full aspect-[4/5] bg-zinc-100 overflow-hidden">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={option.url}
+                              alt={option.label}
+                              loading="lazy"
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                            />
+                          </div>
+                          <span className="block px-1.5 py-1 text-[9px] text-zinc-600 truncate">
+                            {option.label}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="mt-2 flex gap-1.5">
+                <button
+                  type="button"
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 p-2 rounded-md text-xs font-medium border border-zinc-300 bg-white text-zinc-700 hover:border-indigo-500 hover:text-indigo-600 transition-all cursor-pointer disabled:opacity-50"
+                  onClick={() => uploadInputRef.current?.click()}
+                  disabled={imageUploading}
+                >
+                  <Upload size={13} />
+                  {imageUploading ? 'Uploading…' : 'Upload'}
+                </button>
+                <input
+                  ref={uploadInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  aria-label="Upload replacement image"
+                  onChange={(e) => void handleImageUpload(e.target.files)}
+                />
+              </div>
+
+              <div className="mt-2 flex gap-1.5">
+                <input
+                  type="url"
+                  aria-label="Image URL"
+                  placeholder="Paste image URL…"
+                  className="flex-1 min-w-0 bg-white border border-zinc-300 rounded-md text-[11px] text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500"
+                  value={urlInput}
+                  onChange={(e) => setUrlInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && urlInput.trim()) {
+                      void replaceSelectedImage(urlInput.trim());
+                      setUrlInput('');
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  className="px-2 py-1.5 rounded-md text-[11px] font-semibold border border-zinc-300 bg-white text-zinc-700 hover:border-indigo-500 hover:text-indigo-600 cursor-pointer"
+                  onClick={() => {
+                    if (!urlInput.trim()) return;
+                    void replaceSelectedImage(urlInput.trim());
+                    setUrlInput('');
+                  }}
+                >
+                  Use URL
+                </button>
+              </div>
+              {imageError && <p className="mt-1 text-[10px] text-red-500">{imageError}</p>}
             </div>
-          </div>
+
+            {/* Fit modes */}
+            <div>
+              <label className="text-[11px] text-zinc-400 mb-1 block font-medium">Fit</label>
+              <div className="grid grid-cols-3 gap-1">
+                {[
+                  { value: 'cover' as const, label: 'Cover', title: 'Cover — fill the frame and crop' },
+                  { value: 'contain' as const, label: 'Fit', title: 'Fit — contain the whole image' },
+                  { value: 'fill' as const, label: 'Stretch', title: 'Stretch — fill and distort' },
+                ].map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    title={option.title}
+                    aria-pressed={imageFitMode === option.value}
+                    className={`p-1.5 rounded-md text-[11px] font-medium border cursor-pointer transition-all ${
+                      imageFitMode === option.value
+                        ? 'bg-indigo-50 border-indigo-500 text-indigo-600'
+                        : 'bg-transparent border-zinc-300 text-zinc-500 hover:text-zinc-800'
+                    }`}
+                    onClick={() => setSelectedImageFit(option.value)}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Circular border controls */}
+            {hasCircularCrop && (
+              <div>
+                <label className="text-[11px] text-zinc-400 mb-1 block font-medium">
+                  Circular border
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="color"
+                    aria-label="Border color"
+                    className="w-8 h-8 rounded border border-zinc-300 cursor-pointer bg-transparent shrink-0"
+                    value={/^#[0-9a-f]{6}$/i.test(imageBorderColor) ? imageBorderColor : '#ffffff'}
+                    onChange={(e) => setSelectedImageBorder({ color: e.target.value })}
+                  />
+                  <input
+                    type="number"
+                    aria-label="Border width"
+                    min={0}
+                    max={40}
+                    className="w-20 bg-white border border-zinc-300 rounded-md text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500"
+                    value={imageBorderWidth}
+                    onChange={(e) =>
+                      setSelectedImageBorder({ width: Math.max(0, parseInt(e.target.value, 10) || 0) })
+                    }
+                  />
+                  <span className="text-[10px] text-zinc-400">px</span>
+                </div>
+              </div>
+            )}
+
+            {/* Flip */}
+            <div>
+              <label className="text-[11px] text-zinc-400 mb-1 block font-medium">Flip</label>
+              <div className="flex gap-1">
+                <button
+                  type="button"
+                  aria-label="Flip horizontal"
+                  className={`p-1.5 rounded-md border cursor-pointer transition-all ${
+                    selectedObject.flipX
+                      ? 'bg-indigo-50 border-indigo-500 text-indigo-600'
+                      : 'bg-transparent border-zinc-300 text-zinc-400 hover:text-zinc-800'
+                  }`}
+                  onClick={() => updateSelectedObject({ flipX: !selectedObject.flipX })}
+                  title="Flip Horizontal"
+                >
+                  <FlipHorizontal size={14} />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Flip vertical"
+                  className={`p-1.5 rounded-md border cursor-pointer transition-all ${
+                    selectedObject.flipY
+                      ? 'bg-indigo-50 border-indigo-500 text-indigo-600'
+                      : 'bg-transparent border-zinc-300 text-zinc-400 hover:text-zinc-800'
+                  }`}
+                  onClick={() => updateSelectedObject({ flipY: !selectedObject.flipY })}
+                  title="Flip Vertical"
+                >
+                  <FlipVertical size={14} />
+                </button>
+              </div>
+            </div>
+          </>
         )}
 
         {/* ── Common: Opacity ───────────────────────────────────────── */}

@@ -23,6 +23,8 @@ function PageThumb({ page, width, height }: { page: Page; width: number; height:
         const multiplier = Math.min(200 / width, 200 / height, 1);
         setSrc(sc.toDataURL({ format: 'png', multiplier }));
         sc.dispose();
+      }).catch(() => {
+        sc.dispose();
       });
     } catch {
       sc.dispose();

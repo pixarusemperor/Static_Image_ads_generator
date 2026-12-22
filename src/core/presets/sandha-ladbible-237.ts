@@ -71,6 +71,24 @@ export const SANDHA_FALLBACK_PLATE =
     : '/templates/assets/subject_couple.png';
 
 /**
+ * Local studio fixtures used when the Drive plate volume is not mounted, so the
+ * 24 preset cards stay visually diverse instead of repeating one fallback photo.
+ */
+export const LOCAL_PLATE_FALLBACKS = [
+  SANDHA_FALLBACK_PLATE,
+  '/templates/assets/708926461_1395192449309305_8374726598657871924_n.jpg',
+  '/templates/assets/683603373_1370815381747012_6689720620668515890_n.jpg',
+  '/templates/assets/690932544_2044657062928419_3510044298782481584_n.jpg',
+  '/templates/assets/454764568_519708763960530_6790632999777670255_n.jpg',
+  '/templates/assets/557628331_1455951115685173_1991965658951438256_n.jpg',
+];
+
+export function localFallbackPlateForIndex(index: number): string {
+  const safe = Number.isFinite(index) && index >= 0 ? Math.floor(index) : 0;
+  return LOCAL_PLATE_FALLBACKS[safe % LOCAL_PLATE_FALLBACKS.length];
+}
+
+/**
  * Resolves a {{SANDHA_PLATE_DIR}}/filename reference into a browser- and engine-safe
  * /api/presets/plate/filename route when the local plate exists, or a public fallback fixture.
  */
@@ -102,7 +120,14 @@ export function resolveSandhaPresetAd(ad: SandhaPresetAd): ResolvedSandhaPresetA
   const variables = { ...ad.variables } as SandhaPresetAdVariables & { width: number; height: number };
   variables.width = 1080;
   variables.height = 1350;
-  variables.backgroundImage = resolvePlateReference(String(variables.backgroundImage || ''));
+  const rawBackground = String(variables.backgroundImage || '');
+  const resolvedBackground = resolvePlateReference(rawBackground);
+  if (rawBackground.startsWith(PLATE_TOKEN_PREFIX) && resolvedBackground === SANDHA_FALLBACK_PLATE) {
+    const index = SANDHA_PRESET_PACK.ads.findIndex((item) => item.id === ad.id);
+    variables.backgroundImage = localFallbackPlateForIndex(index);
+  } else {
+    variables.backgroundImage = resolvedBackground;
+  }
   if (variables.insetImage) {
     variables.insetImage = resolvePlateReference(String(variables.insetImage));
   }
