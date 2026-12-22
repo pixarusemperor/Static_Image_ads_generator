@@ -1,0 +1,587 @@
+[
+  {
+    "id": "10074706264862885202",
+    "filename": "watermarked_img_10074706264862885202.jpg",
+    "status": "fade-baked",
+    "angle": "09_faits_divers_quartiers",
+    "emotion": "curiosity",
+    "scene": "neighborhood",
+    "reusable": true
+  },
+  {
+    "id": "10337947809607958114",
+    "filename": "watermarked_img_10337947809607958114.jpg",
+    "status": "fade-baked",
+    "angle": "03_eponge_mecanisme",
+    "emotion": "curiosity",
+    "scene": "kitchen",
+    "reusable": true
+  },
+  {
+    "id": "10455769569335775401",
+    "filename": "watermarked_img_10455769569335775401.jpg",
+    "status": "fade-baked",
+    "angle": "07_argent_statut_tombeur",
+    "emotion": "status",
+    "scene": "market",
+    "reusable": true
+  },
+  {
+    "id": "1049517537026640507",
+    "filename": "watermarked_img_1049517537026640507.jpg",
+    "status": "fade-baked",
+    "angle": "06_weird_pattern_interrupt",
+    "emotion": "shock",
+    "scene": "street",
+    "reusable": true
+  },
+  {
+    "id": "1052453316088733214",
+    "filename": "watermarked_img_1052453316088733214.jpg",
+    "status": "fade-baked",
+    "angle": "09_faits_divers_quartiers",
+    "emotion": "curiosity",
+    "scene": "neighborhood",
+    "reusable": true
+  },
+  {
+    "id": "10816281785012724168",
+    "filename": "watermarked_img_10816281785012724168.jpg",
+    "status": "fade-baked",
+    "angle": "04_foyer_silence_infidelite",
+    "emotion": "anxiety",
+    "scene": "bedroom",
+    "reusable": true
+  },
+  {
+    "id": "10855104871080359194",
+    "filename": "watermarked_img_10855104871080359194.jpg",
+    "status": "fade-baked",
+    "angle": "10_raw_broll_plates",
+    "emotion": "neutral",
+    "scene": "b-roll",
+    "reusable": true
+  },
+  {
+    "id": "10936986146659527206",
+    "filename": "watermarked_img_10936986146659527206.jpg",
+    "status": "fade-baked",
+    "angle": "03_eponge_mecanisme",
+    "emotion": "curiosity",
+    "scene": "kitchen",
+    "reusable": true
+  },
+  {
+    "id": "10978164665835288053",
+    "filename": "watermarked_img_10978164665835288053.jpg",
+    "status": "blocked",
+    "angle": "10_raw_broll_plates",
+    "emotion": "neutral",
+    "scene": "b-roll",
+    "reusable": false
+  },
+  {
+    "id": "10998146621578125112",
+    "filename": "watermarked_img_10998146621578125112.jpg",
+    "status": "fade-baked",
+    "angle": "04_foyer_silence_infidelite",
+    "emotion": "anxiety",
+    "scene": "bedroom",
+    "reusable": true
+  },
+  {
+    "id": "11520897205121580849",
+    "filename": "watermarked_img_11520897205121580849.jpg",
+    "status": "fade-baked",
+    "angle": "04_foyer_silence_infidelite",
+    "emotion": "anxiety",
+    "scene": "bedroom",
+    "reusable": true
+  },
+  {
+    "id": "11615994856551281595",
+    "filename": "watermarked_img_11615994856551281595.jpg",
+    "status": "fade-baked",
+    "angle": "01_heritage_indian_secret",
+    "emotion": "trust",
+    "scene": "heritage",
+    "reusable": true
+  },
+  {
+    "id": "11725751630557870106",
+    "filename": "watermarked_img_11725751630557870106.jpg",
+    "status": "fade-baked",
+    "angle": "07_argent_statut_tombeur",
+    "emotion": "status",
+    "scene": "market",
+    "reusable": true
+  },
+  {
+    "id": "12753910502354249185",
+    "filename": "watermarked_img_12753910502354249185.jpg",
+    "status": "blocked",
+    "angle": "12_drop_antipatterns",
+    "emotion": "risk",
+    "scene": "risk",
+    "reusable": false
+  },
+  {
+    "id": "13151995679680440422",
+    "filename": "watermarked_img_13151995679680440422.jpg",
+    "status": "fade-baked",
+    "angle": "09_faits_divers_quartiers",
+    "emotion": "curiosity",
+    "scene": "neighborhood",
+    "reusable": true
+  },
+  {
+    "id": "1318660386977338607",
+    "filename": "watermarked_img_1318660386977338607.jpg",
+    "status": "fade-baked",
+    "angle": "04_foyer_silence_infidelite",
+    "emotion": "anxiety",
+    "scene": "bedroom",
+    "reusable": true
+  },
+  {
+    "id": "1357062791728853223",
+    "filename": "watermarked_img_1357062791728853223.jpg",
+    "status": "fade-baked",
+    "angle": "05_voix_client_whatsapp",
+    "emotion": "social-proof",
+    "scene": "whatsapp",
+    "reusable": true
+  },
+  {
+    "id": "13893365692649579974",
+    "filename": "watermarked_img_13893365692649579974.jpg",
+    "status": "blocked",
+    "angle": "08_scandale_gouvernement",
+    "emotion": "outrage",
+    "scene": "institution",
+    "reusable": false
+  },
+  {
+    "id": "14192197300803039137",
+    "filename": "watermarked_img_14192197300803039137.jpg",
+    "status": "blocked",
+    "angle": "08_scandale_gouvernement",
+    "emotion": "outrage",
+    "scene": "institution",
+    "reusable": false
+  },
+  {
+    "id": "14274607923351201085",
+    "filename": "watermarked_img_14274607923351201085.jpg",
+    "status": "fade-baked",
+    "angle": "10_raw_broll_plates",
+    "emotion": "neutral",
+    "scene": "b-roll",
+    "reusable": true
+  },
+  {
+    "id": "14297799706995485189",
+    "filename": "watermarked_img_14297799706995485189.jpg",
+    "status": "fade-baked",
+    "angle": "04_foyer_silence_infidelite",
+    "emotion": "anxiety",
+    "scene": "bedroom",
+    "reusable": true
+  },
+  {
+    "id": "14586822140771905889",
+    "filename": "watermarked_img_14586822140771905889.jpg",
+    "status": "fade-baked",
+    "angle": "04_foyer_silence_infidelite",
+    "emotion": "anxiety",
+    "scene": "bedroom",
+    "reusable": true
+  },
+  {
+    "id": "15030446155038463752",
+    "filename": "watermarked_img_15030446155038463752.jpg",
+    "status": "fade-baked",
+    "angle": "09_faits_divers_quartiers",
+    "emotion": "curiosity",
+    "scene": "neighborhood",
+    "reusable": true
+  },
+  {
+    "id": "15205037964954832569",
+    "filename": "watermarked_img_15205037964954832569.jpg",
+    "status": "fade-baked",
+    "angle": "04_foyer_silence_infidelite",
+    "emotion": "anxiety",
+    "scene": "bedroom",
+    "reusable": true
+  },
+  {
+    "id": "15218085254152379446",
+    "filename": "watermarked_img_15218085254152379446.jpg",
+    "status": "fade-baked",
+    "angle": "04_foyer_silence_infidelite",
+    "emotion": "anxiety",
+    "scene": "bedroom",
+    "reusable": true
+  },
+  {
+    "id": "15635563978219537811",
+    "filename": "watermarked_img_15635563978219537811.jpg",
+    "status": "fade-baked",
+    "angle": "10_raw_broll_plates",
+    "emotion": "neutral",
+    "scene": "b-roll",
+    "reusable": true
+  },
+  {
+    "id": "15873764389634680279",
+    "filename": "watermarked_img_15873764389634680279.jpg",
+    "status": "fade-baked",
+    "angle": "06_weird_pattern_interrupt",
+    "emotion": "shock",
+    "scene": "street",
+    "reusable": true
+  },
+  {
+    "id": "1589325090890235021",
+    "filename": "watermarked_img_1589325090890235021.jpg",
+    "status": "fade-baked",
+    "angle": "09_faits_divers_quartiers",
+    "emotion": "curiosity",
+    "scene": "neighborhood",
+    "reusable": true
+  },
+  {
+    "id": "16381782098032590878",
+    "filename": "watermarked_img_16381782098032590878.jpg",
+    "status": "fade-baked",
+    "angle": "07_argent_statut_tombeur",
+    "emotion": "status",
+    "scene": "market",
+    "reusable": true
+  },
+  {
+    "id": "16385418287825675298",
+    "filename": "watermarked_img_16385418287825675298.jpg",
+    "status": "fade-baked",
+    "angle": "06_weird_pattern_interrupt",
+    "emotion": "shock",
+    "scene": "street",
+    "reusable": true
+  },
+  {
+    "id": "16647474974821297430",
+    "filename": "watermarked_img_16647474974821297430.jpg",
+    "status": "blocked",
+    "angle": "08_scandale_gouvernement",
+    "emotion": "outrage",
+    "scene": "institution",
+    "reusable": false
+  },
+  {
+    "id": "16727886996318158556",
+    "filename": "watermarked_img_16727886996318158556.jpg",
+    "status": "fade-baked",
+    "angle": "06_weird_pattern_interrupt",
+    "emotion": "shock",
+    "scene": "street",
+    "reusable": true
+  },
+  {
+    "id": "16914511419370650860",
+    "filename": "watermarked_img_16914511419370650860.jpg",
+    "status": "blocked",
+    "angle": "02_blue_pill_health",
+    "emotion": "fear",
+    "scene": "health",
+    "reusable": false
+  },
+  {
+    "id": "17479596412795409049",
+    "filename": "watermarked_img_17479596412795409049.jpg",
+    "status": "fade-baked",
+    "angle": "04_foyer_silence_infidelite",
+    "emotion": "anxiety",
+    "scene": "bedroom",
+    "reusable": true
+  },
+  {
+    "id": "17573600014350663832",
+    "filename": "watermarked_img_17573600014350663832.jpg",
+    "status": "blocked",
+    "angle": "02_blue_pill_health",
+    "emotion": "fear",
+    "scene": "health",
+    "reusable": false
+  },
+  {
+    "id": "17587268834278687547",
+    "filename": "watermarked_img_17587268834278687547.jpg",
+    "status": "blocked",
+    "angle": "12_drop_antipatterns",
+    "emotion": "risk",
+    "scene": "risk",
+    "reusable": false
+  },
+  {
+    "id": "1971510619723727205",
+    "filename": "watermarked_img_1971510619723727205.jpg",
+    "status": "fade-baked",
+    "angle": "04_foyer_silence_infidelite",
+    "emotion": "anxiety",
+    "scene": "bedroom",
+    "reusable": true
+  },
+  {
+    "id": "2023266547894480305",
+    "filename": "watermarked_img_2023266547894480305.jpg",
+    "status": "blocked",
+    "angle": "08_scandale_gouvernement",
+    "emotion": "outrage",
+    "scene": "institution",
+    "reusable": false
+  },
+  {
+    "id": "2247493299664490518",
+    "filename": "watermarked_img_2247493299664490518.jpg",
+    "status": "fade-baked",
+    "angle": "10_raw_broll_plates",
+    "emotion": "neutral",
+    "scene": "b-roll",
+    "reusable": true
+  },
+  {
+    "id": "3200999686784166741",
+    "filename": "watermarked_img_3200999686784166741.jpg",
+    "status": "fade-baked",
+    "angle": "09_faits_divers_quartiers",
+    "emotion": "curiosity",
+    "scene": "neighborhood",
+    "reusable": true
+  },
+  {
+    "id": "3849995581602354221",
+    "filename": "watermarked_img_3849995581602354221.jpg",
+    "status": "fade-baked",
+    "angle": "04_foyer_silence_infidelite",
+    "emotion": "anxiety",
+    "scene": "bedroom",
+    "reusable": true
+  },
+  {
+    "id": "4005936150619945939",
+    "filename": "watermarked_img_4005936150619945939.jpg",
+    "status": "fade-baked",
+    "angle": "01_heritage_indian_secret",
+    "emotion": "trust",
+    "scene": "heritage",
+    "reusable": true
+  },
+  {
+    "id": "4073914426510745435",
+    "filename": "watermarked_img_4073914426510745435.jpg",
+    "status": "fade-baked",
+    "angle": "06_weird_pattern_interrupt",
+    "emotion": "shock",
+    "scene": "street",
+    "reusable": true
+  },
+  {
+    "id": "4167054335221724368",
+    "filename": "watermarked_img_4167054335221724368.jpg",
+    "status": "blocked",
+    "angle": "05_voix_client_whatsapp",
+    "emotion": "social-proof",
+    "scene": "whatsapp",
+    "reusable": false
+  },
+  {
+    "id": "424366534440299891",
+    "filename": "watermarked_img_424366534440299891.jpg",
+    "status": "blocked",
+    "angle": "08_scandale_gouvernement",
+    "emotion": "outrage",
+    "scene": "institution",
+    "reusable": false
+  },
+  {
+    "id": "4262758135307612952",
+    "filename": "watermarked_img_4262758135307612952.jpg",
+    "status": "fade-baked",
+    "angle": "10_raw_broll_plates",
+    "emotion": "neutral",
+    "scene": "b-roll",
+    "reusable": true
+  },
+  {
+    "id": "4554762340666430227",
+    "filename": "watermarked_img_4554762340666430227.jpg",
+    "status": "blocked",
+    "angle": "12_drop_antipatterns",
+    "emotion": "risk",
+    "scene": "risk",
+    "reusable": false
+  },
+  {
+    "id": "5506786788031090768",
+    "filename": "watermarked_img_5506786788031090768.jpg",
+    "status": "fade-baked",
+    "angle": "01_heritage_indian_secret",
+    "emotion": "trust",
+    "scene": "heritage",
+    "reusable": true
+  },
+  {
+    "id": "5978739213735674980",
+    "filename": "watermarked_img_5978739213735674980.jpg",
+    "status": "fade-baked",
+    "angle": "10_raw_broll_plates",
+    "emotion": "neutral",
+    "scene": "b-roll",
+    "reusable": true
+  },
+  {
+    "id": "6060539267619743978",
+    "filename": "watermarked_img_6060539267619743978.jpg",
+    "status": "fade-baked",
+    "angle": "09_faits_divers_quartiers",
+    "emotion": "curiosity",
+    "scene": "neighborhood",
+    "reusable": true
+  },
+  {
+    "id": "6079832966515825321",
+    "filename": "watermarked_img_6079832966515825321.jpg",
+    "status": "fade-baked",
+    "angle": "04_foyer_silence_infidelite",
+    "emotion": "anxiety",
+    "scene": "bedroom",
+    "reusable": true
+  },
+  {
+    "id": "6223541550989390278",
+    "filename": "watermarked_img_6223541550989390278.jpg",
+    "status": "fade-baked",
+    "angle": "04_foyer_silence_infidelite",
+    "emotion": "anxiety",
+    "scene": "bedroom",
+    "reusable": true
+  },
+  {
+    "id": "6379812455938155227",
+    "filename": "watermarked_img_6379812455938155227.jpg",
+    "status": "fade-baked",
+    "angle": "09_faits_divers_quartiers",
+    "emotion": "curiosity",
+    "scene": "neighborhood",
+    "reusable": true
+  },
+  {
+    "id": "6636272759321186826",
+    "filename": "watermarked_img_6636272759321186826.jpg",
+    "status": "fade-baked",
+    "angle": "09_faits_divers_quartiers",
+    "emotion": "curiosity",
+    "scene": "neighborhood",
+    "reusable": true
+  },
+  {
+    "id": "6919754708919790107",
+    "filename": "watermarked_img_6919754708919790107.jpg",
+    "status": "blocked",
+    "angle": "05_voix_client_whatsapp",
+    "emotion": "social-proof",
+    "scene": "whatsapp",
+    "reusable": false
+  },
+  {
+    "id": "7490777372179136535",
+    "filename": "watermarked_img_7490777372179136535.jpg",
+    "status": "blocked",
+    "angle": "05_voix_client_whatsapp",
+    "emotion": "social-proof",
+    "scene": "whatsapp",
+    "reusable": false
+  },
+  {
+    "id": "7978716256143681742",
+    "filename": "watermarked_img_7978716256143681742.jpg",
+    "status": "blocked",
+    "angle": "04_foyer_silence_infidelite",
+    "emotion": "anxiety",
+    "scene": "bedroom",
+    "reusable": false
+  },
+  {
+    "id": "8656770390526813099",
+    "filename": "watermarked_img_8656770390526813099.jpg",
+    "status": "fade-baked",
+    "angle": "06_weird_pattern_interrupt",
+    "emotion": "shock",
+    "scene": "street",
+    "reusable": true
+  },
+  {
+    "id": "8815112569299196968",
+    "filename": "watermarked_img_8815112569299196968.jpg",
+    "status": "fade-baked",
+    "angle": "06_weird_pattern_interrupt",
+    "emotion": "shock",
+    "scene": "street",
+    "reusable": true
+  },
+  {
+    "id": "9008031754209152494",
+    "filename": "watermarked_img_9008031754209152494.jpg",
+    "status": "fade-baked",
+    "angle": "07_argent_statut_tombeur",
+    "emotion": "status",
+    "scene": "market",
+    "reusable": true
+  },
+  {
+    "id": "9011844045513389044",
+    "filename": "watermarked_img_9011844045513389044.jpg",
+    "status": "fade-baked",
+    "angle": "07_argent_statut_tombeur",
+    "emotion": "status",
+    "scene": "market",
+    "reusable": true
+  },
+  {
+    "id": "9544544212762858702",
+    "filename": "watermarked_img_9544544212762858702.jpg",
+    "status": "blocked",
+    "angle": "05_voix_client_whatsapp",
+    "emotion": "social-proof",
+    "scene": "whatsapp",
+    "reusable": false
+  },
+  {
+    "id": "9866142655013219670",
+    "filename": "watermarked_img_9866142655013219670.jpg",
+    "status": "fade-baked",
+    "angle": "03_eponge_mecanisme",
+    "emotion": "curiosity",
+    "scene": "kitchen",
+    "reusable": true
+  },
+  {
+    "id": "9918371700481329325",
+    "filename": "watermarked_img_9918371700481329325.jpg",
+    "status": "fade-baked",
+    "angle": "01_heritage_indian_secret",
+    "emotion": "trust",
+    "scene": "heritage",
+    "reusable": true
+  },
+  {
+    "id": "9935009329404303891",
+    "filename": "watermarked_img_9935009329404303891.jpg",
+    "status": "blocked",
+    "angle": "05_voix_client_whatsapp",
+    "emotion": "social-proof",
+    "scene": "whatsapp",
+    "reusable": false
+  }
+]

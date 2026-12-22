@@ -15,19 +15,8 @@ import {
 } from 'lucide-react';
 import * as fabric from 'fabric';
 import { useEditor } from '../context';
-
-const FONT_FAMILIES = [
-  'Inter',
-  'Playfair Display',
-  'Montserrat',
-  'Poppins',
-  'Roboto',
-  'Open Sans',
-  'Lora',
-  'Raleway',
-  'Source Sans Pro',
-  'Merriweather',
-];
+import { FONT_FAMILIES } from '@/core/layers/font-catalog';
+import { loadBrowserFontFamily } from '@/utils/browser-fonts';
 
 export function RightSidebar() {
   const {
@@ -115,7 +104,22 @@ export function RightSidebar() {
               <select
                 className="w-full bg-white border border-zinc-300 rounded-md text-xs text-zinc-700 px-2 py-1.5 outline-none cursor-pointer focus:border-indigo-500"
                 value={(selectedObject as any).fontFamily || 'Inter'}
-                onChange={(e) => updateSelectedObject({ fontFamily: e.target.value })}
+                onChange={(e) => {
+                  const family = e.target.value;
+                  void loadBrowserFontFamily(family).then(() => {
+                    const active = canvas?.getActiveObject();
+                    if (active && typeof (active as unknown as { initDimensions?: () => void }).initDimensions === 'function') {
+                      (active as unknown as { set: (props: Record<string, unknown>) => void }).set({
+                        fontFamily: family,
+                        dirty: true,
+                      });
+                      (active as unknown as { initDimensions: () => void }).initDimensions();
+                      active.setCoords();
+                    }
+                    updateSelectedObject({ fontFamily: family });
+                    canvas?.requestRenderAll();
+                  });
+                }}
               >
                 {FONT_FAMILIES.map((f) => (
                   <option key={f} value={f} style={{ fontFamily: f }}>

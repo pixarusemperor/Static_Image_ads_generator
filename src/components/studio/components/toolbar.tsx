@@ -12,9 +12,13 @@ import {
   ChevronDown,
   Home,
   Sparkles,
+  ArrowLeft,
+  LayoutTemplate,
+  Moon,
 } from 'lucide-react';
 import { useEditor, CANVAS_SIZES } from '../context';
 import { ImportTemplateModal } from './ImportTemplateModal';
+import { toStudioDesignWithCanvas } from '@/core/layers/to-studio-design';
 
 export function Toolbar() {
   const {
@@ -38,12 +42,61 @@ export function Toolbar() {
     navigate,
     getCanvasJSON,
     onImportToSuperAds,
+    loadTemplate,
+    templates,
+    workbench,
+    fadeBaked,
+    toggleFadeBaked,
+    setFadeBakedRaw,
   } = useEditor();
 
   const [showSizeDropdown, setShowSizeDropdown] = useState(false);
   const [editingName, setEditingName] = useState(false);
   const [nameValue, setNameValue] = useState('');
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [workbenchPicker, setWorkbenchPicker] = useState('');
+
+  const handleWorkbenchLoad = (value: string) => {
+    setWorkbenchPicker('');
+    if (!value) return;
+    if (value.startsWith('preset:')) {
+      const presetId = value.slice('preset:'.length);
+      const preset = workbench?.presets.find((item) => item.id === presetId);
+      if (!preset) return;
+      const variables = (preset.variables || {}) as Record<string, unknown>;
+      const doc = toStudioDesignWithCanvas(preset.templateId || 'ladbible-237', variables, {
+        name: preset.label,
+        presetId: preset.id,
+        fadeBaked: typeof variables.fadeBaked === 'boolean' ? variables.fadeBaked : undefined,
+      });
+      loadTemplate({
+        id: preset.id,
+        name: preset.label,
+        category: 'workbench',
+        canvas_json: doc.canvas_json,
+        width: doc.width,
+        height: doc.height,
+        thumbnail_url: null,
+        sort_order: 0,
+      });
+      setFadeBakedRaw(doc.fadeBaked);
+    } else if (value.startsWith('template:')) {
+      const templateId = value.slice('template:'.length);
+      const meta = (workbench?.templates || []).find((item) => item.id === templateId);
+      const doc = toStudioDesignWithCanvas(templateId, {}, { name: meta?.name || templateId });
+      loadTemplate({
+        id: templateId,
+        name: meta?.name || templateId,
+        category: 'workbench',
+        canvas_json: doc.canvas_json,
+        width: doc.width,
+        height: doc.height,
+        thumbnail_url: null,
+        sort_order: 0,
+      });
+      setFadeBakedRaw(doc.fadeBaked);
+    }
+  };
 
   const currentSize = CANVAS_SIZES.find(
     (s) => s.width === canvasWidth && s.height === canvasHeight
@@ -68,6 +121,17 @@ export function Toolbar() {
       <div className="flex items-center justify-between px-4 py-2 bg-white border-b border-zinc-200 shrink-0 select-none">
         {/* Left: Home + Design name + Canvas size */}
         <div className="flex items-center gap-3">
+          {workbench?.onBackToGallery && (
+            <button
+              type="button"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-all cursor-pointer"
+              onClick={workbench.onBackToGallery}
+              title="Back to Gallery"
+            >
+              <ArrowLeft size={13} />
+              <span>Back to Gallery</span>
+            </button>
+          )}
           <button
             type="button"
             className="p-1.5 rounded-lg text-zinc-500 bg-transparent border-none cursor-pointer transition-all hover:bg-zinc-100 hover:text-zinc-900"
@@ -195,6 +259,53 @@ export function Toolbar() {
           </div>
 
           <div className="w-px h-5 bg-zinc-200 mx-0.5" />
+
+          {workbench && (
+            <>
+              <div className="relative inline-flex items-center">
+                <LayoutTemplate size={13} className="absolute left-2 text-indigo-500 pointer-events-none" />
+                <select
+                  aria-label="Load Template or Sandha Preset"
+                  className="pl-7 pr-2 py-1.5 rounded-lg text-[11px] font-semibold border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 outline-none cursor-pointer max-w-[210px]"
+                  value={workbenchPicker}
+                  onChange={(e) => handleWorkbenchLoad(e.target.value)}
+                  title="Load Template or Sandha Preset into Studio"
+                >
+                  <option value="">Load Template / Preset…</option>
+                  <optgroup label="Templates (12)">
+                    {(workbench.templates.length > 0 ? workbench.templates : templates.map((t) => ({ id: t.id, name: t.name }))).map((template) => (
+                      <option key={template.id} value={`template:${template.id}`}>
+                        {template.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="Sandha Presets (24)">
+                    {workbench.presets.map((preset) => (
+                      <option key={preset.id} value={`preset:${preset.id}`}>
+                        {preset.id} · {preset.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                </select>
+              </div>
+
+              <button
+                type="button"
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-all cursor-pointer ${
+                  fadeBaked
+                    ? 'border-indigo-500 bg-indigo-600 text-white hover:bg-indigo-700'
+                    : 'border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50'
+                }`}
+                onClick={toggleFadeBaked}
+                title="Toggle baked-text dark bottom fade overlay"
+              >
+                <Moon size={13} />
+                <span>Dark fade {fadeBaked ? 'On' : 'Off'}</span>
+              </button>
+
+              <div className="w-px h-5 bg-zinc-200 mx-0.5" />
+            </>
+          )}
 
           {/* Import to SuperAds Template Button */}
           <button

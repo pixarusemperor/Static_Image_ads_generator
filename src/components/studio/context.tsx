@@ -80,8 +80,25 @@ export interface EditorContextValue {
   // Templates
   templates: Template[];
 
+  // Workbench bridge (optional, added by the Gallery screen)
+  workbench?: WorkbenchStudioConfig;
+  fadeBaked: boolean;
+  setFadeBakedRaw: (value: boolean) => void;
+  toggleFadeBaked: () => void;
+
   // State
   loading: boolean;
+}
+
+export interface WorkbenchStudioConfig {
+  templates: Array<{ id: string; name: string }>;
+  presets: Array<{
+    id: string;
+    label: string;
+    templateId?: string;
+    variables?: Record<string, unknown>;
+  }>;
+  onBackToGallery?: () => void;
 }
 
 export const EditorContext = createContext<EditorContextValue>(null!);
