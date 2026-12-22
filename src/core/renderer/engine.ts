@@ -204,6 +204,24 @@ export async function renderAdToPng(
       weight: 700 as const,
       style: 'normal' as const,
     },
+    {
+      name: 'Inter',
+      data: fonts.italic,
+      weight: 400 as const,
+      style: 'italic' as const,
+    },
+    {
+      name: 'Inter',
+      data: fonts.italic,
+      weight: 700 as const,
+      style: 'italic' as const,
+    },
+    {
+      name: 'Anton',
+      data: fonts.condensed,
+      weight: 400 as const,
+      style: 'normal' as const,
+    },
   ];
 
   // Render SVG via Satori with resilient fallback

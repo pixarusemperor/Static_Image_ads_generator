@@ -82,6 +82,20 @@ export const CustomTemplateSchema = z.object({
   height: z.number().optional().default(1080),
 });
 
+export const TemplateLadbible237Schema = z.object({
+  backgroundImage: z.string().optional().describe('Full-bleed 4:5 background plate (raw scene, textless)'),
+  badgeText: z.string().optional().describe('Top-right white rectangular news badge text (e.g. ACTU 237, CHOC 237)'),
+  insetImage: z.string().optional().describe('Top-left white-bordered circular mystery-oil inset image'),
+  showInset: z.union([z.boolean(), z.string()]).optional().describe('Toggle the circular inset on or off'),
+  headline: z.string().optional().describe('Bold condensed all-caps headline. Wrap [highlight] text in brackets for red accent.'),
+  underlineColor: z.string().optional().describe('Bright red underline bar hex color'),
+  accentColor: z.string().optional().describe('Red highlight span hex color'),
+  highlightColor: z.string().optional().describe('Alias for accentColor'),
+  footerTag: z.string().optional().describe('Italic footer / location tag (e.g. DOUALA · CAMEROUN)'),
+  width: z.number().optional().default(1080),
+  height: z.number().optional().default(1350),
+});
+
 export const TEMPLATE_SCHEMAS: Record<string, z.ZodObject<any>> = {
   '1-a': Template1ASchema,
   '1-b': Template1BSchema,
@@ -91,6 +105,7 @@ export const TEMPLATE_SCHEMAS: Record<string, z.ZodObject<any>> = {
   '4-a': Template4ASchema,
   '5-a': Template5ASchema,
   'custom': CustomTemplateSchema,
+  'ladbible-237': TemplateLadbible237Schema,
 };
 
 export function getTemplateSchema(templateId: string): z.ZodObject<any> | undefined {

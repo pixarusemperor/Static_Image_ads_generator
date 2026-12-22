@@ -25,13 +25,15 @@ SuperAds Headless Creative Engine CLI (SYNPHONYS / Hermes)
 
 Commands:
   list                                List all templates (built-in and dynamic)
+  presets [--json]                    List the sandha-ladbible-237 24-ad preset pack
   render --template <id> [options]    Render a single static ad to PNG
   extract --image <path|url>          Extract dynamic contract from an image or AST
   deconstruct --image <path>          Reverse-engineer image into dynamic template
   batch --input <file> [options]      Batch render ad variations from JSON manifest
 
 Options for 'render':
-  --template, -t <id>                 Template ID (e.g. 1-a, 1-b, 2-a, 3-a, custom, or stored dynamic ID)
+  --template, -t <id>                 Template ID (e.g. 1-a, ladbible-237, custom, or stored dynamic ID)
+  --preset <id>                       Sandha LADbible-237 preset ID (e.g. sandha-237-01); resolves template + variables
   --vars, -v <json|file|->            JSON string, file path, or "-" for stdin (default: reads stdin if piped)
   --output, -o <path>                 Destination path for the rendered PNG (default: ./ad-<id>.png)
   --endpoint <url>                    API endpoint (default: http://localhost:3000 or $ADS_API_URL)
@@ -139,10 +141,33 @@ async function listTemplates(endpoint) {
   }
 }
 
+async function listPresets() {
+  const packPath = path.join(process.cwd(), 'src', 'data', 'presets', 'sandha-ladbible-237.json');
+  if (!fs.existsSync(packPath)) {
+    console.error(`Preset pack not found: ${packPath}`);
+    process.exit(1);
+  }
+  const pack = JSON.parse(fs.readFileSync(packPath, 'utf-8'));
+  if (hasFlag('--json')) {
+    console.log(JSON.stringify(pack, null, 2));
+    return;
+  }
+  console.log(`\n${pack.name} (${pack.ads.length} ads, ${pack.templateId}, ${pack.dimensions.width}x${pack.dimensions.height})\n`);
+  console.log(`Plate env: ${pack.plateEnv} (token ${pack.plateToken})\n`);
+  for (const ad of pack.ads) {
+    console.log(`• [${ad.id}] ${ad.label}`);
+    console.log(`  Badge: ${ad.variables.badgeText} | Footer: ${ad.variables.footerTag} | Angle: ${ad.angle}`);
+    console.log(`  Headline: ${ad.variables.headline}`);
+    console.log(`  Plate: ${ad.variables.backgroundImage}`);
+    console.log('');
+  }
+}
+
 async function renderAd() {
-  const templateId = getOption('--template', '-t');
-  if (!templateId) {
-    console.error('Error: --template <id> is required.');
+  const presetId = getOption('--preset');
+  const templateId = getOption('--template', '-t') || (presetId ? 'ladbible-237' : null);
+  if (!templateId && !presetId) {
+    console.error('Error: --template <id> or --preset <id> is required.');
     printUsage();
     process.exit(1);
   }
@@ -190,6 +215,7 @@ async function renderAd() {
       },
       body: JSON.stringify({
         templateId,
+        ...(presetId ? { presetId } : {}),
         variables,
         uploadToR2: uploadR2,
       }),
@@ -384,7 +410,8 @@ async function batchRender() {
 
   for (let i = 0; i < manifest.length; i++) {
     const item = manifest[i];
-    const outName = item.outputName || `ad-${item.templateId}-var${i + 1}.png`;
+    const itemTemplateId = item.templateId || (item.presetId ? 'ladbible-237' : 'custom');
+    const outName = item.outputName || `ad-${itemTemplateId}-var${i + 1}.png`;
     const targetPath = path.join(outputDir, outName);
 
     try {
@@ -395,7 +422,8 @@ async function batchRender() {
           'X-SuperAds-Source': 'cli',
         },
         body: JSON.stringify({
-          templateId: item.templateId,
+          templateId: itemTemplateId,
+          ...(item.presetId ? { presetId: item.presetId } : {}),
           variables: item.variables || {},
           uploadToR2: Boolean(item.uploadToR2),
         }),
@@ -422,6 +450,9 @@ async function batchRender() {
 switch (command) {
   case 'list':
     listTemplates(getOption('--endpoint') || defaultEndpoint);
+    break;
+  case 'presets':
+    listPresets();
     break;
   case 'render':
     renderAd();

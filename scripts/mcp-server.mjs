@@ -117,6 +117,9 @@ function executeHeadlessRunner(options) {
   if (options.templateId) {
     args.push('--template', options.templateId);
   }
+  if (options.presetId) {
+    args.push('--preset', options.presetId);
+  }
   if (options.variables) {
     args.push('--vars', JSON.stringify(options.variables));
   }
@@ -187,6 +190,7 @@ async function executeAssembleRequest(payload, customEndpoint, outputPath) {
   const headlessResult = executeHeadlessRunner({
     action: 'render',
     templateId: payload.templateId,
+    presetId: payload.presetId,
     variables: payload.variables || {},
     uploadToR2: Boolean(payload.uploadToR2),
     outputPath,
@@ -211,7 +215,7 @@ const NICHE_MYSTERY_OBJECT_MATRIX = {
     patternInterruptConcept: 'Candid kitchen counter shot; messy natural background; subject holding dropper vial or mineral sachet toward lens',
     tabloidBannerFormula: 'NUTRITIONISTS STUNNED: 1 spoonful of mystery extract resets stamina',
     visualFocalDirectives: 'Mineral sachet or dropper poised above glass; natural daylight; high ISO grain; shallow depth of field',
-    recommendedTemplates: ['hd-red-circle', '1-a', 'hd-breaking-news', 'hd-native-alert'],
+    recommendedTemplates: ['ladbible-237', 'hd-red-circle', '1-a', 'hd-breaking-news', 'hd-native-alert'],
   },
   b2b_saas: {
     nicheId: 'b2b_saas',
@@ -379,7 +383,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
           properties: {
             templateId: {
               type: 'string',
-              description: 'Template identifier to inspect (e.g. "1-a", "hd-red-circle", "hd-breaking-news").',
+              description: 'Template identifier to inspect (e.g. "1-a", "hd-red-circle", "hd-breaking-news", "ladbible-237").',
             },
           },
           required: ['templateId'],
@@ -419,13 +423,17 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: 'render_ad',
-        description: 'Compiles and renders a static image ad to Base64 PNG preview, local file path, or Cloudflare R2 CDN URL.',
+        description: 'Compiles and renders a static ad to Base64 PNG preview, local file path, or Cloudflare R2 CDN URL. Supports built-in templates including ladbible-237 (4:5 LADbible 237 tabloid card) and optional Sandha presetId.',
         inputSchema: {
           type: 'object',
           properties: {
             templateId: {
               type: 'string',
-              description: 'The template ID to render (preset or dynamic).',
+              description: 'The template ID to render (e.g. "ladbible-237", "1-a", preset or dynamic). Optional when presetId is provided.',
+            },
+            presetId: {
+              type: 'string',
+              description: 'Optional Sandha LADbible-237 preset ID (e.g. "sandha-237-01" through "sandha-237-24"); resolves templateId + 4:5 variables automatically.',
             },
             variables: {
               type: 'object',
@@ -445,27 +453,27 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
               description: 'Optional custom assembly API endpoint URL.',
             },
           },
-          required: ['templateId'],
+          required: [],
         },
       },
       {
         name: 'batch_render_campaign',
-        description: 'Executes high-volume multivariate batch rendering of static ad creatives for A/B testing across angles, hooks, and templates.',
+        description: 'Executes high-volume multivariate batch rendering of static ad creatives for A/B testing across angles, hooks, and templates (supports ladbible-237 presetId entries).',
         inputSchema: {
           type: 'object',
           properties: {
             manifest: {
               type: 'array',
-              description: 'Array of ad configurations to render: [{ templateId: "1-a", variables: {...}, outputName: "hook1.png", uploadToR2: true }].',
+              description: 'Array of ad configurations to render: [{ templateId: "ladbible-237", presetId: "sandha-237-01", variables: {...}, outputName: "hook1.png", uploadToR2: true }].',
               items: {
                 type: 'object',
                 properties: {
                   templateId: { type: 'string' },
+                  presetId: { type: 'string' },
                   variables: { type: 'object' },
                   outputName: { type: 'string' },
                   uploadToR2: { type: 'boolean' },
                 },
-                required: ['templateId'],
               },
             },
             outputDir: {
@@ -863,9 +871,14 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       }
 
       case 'render_ad': {
-        const { templateId, variables = {}, uploadToR2, outputPath, endpoint: customEndpoint } = args;
+        const { templateId: rawTemplateId, presetId, variables = {}, uploadToR2, outputPath, endpoint: customEndpoint } = args;
+        const templateId = rawTemplateId || (presetId ? 'ladbible-237' : undefined);
+        if (!templateId && !presetId) {
+          throw new Error('templateId or presetId is required.');
+        }
         const payload = {
           templateId,
+          ...(presetId ? { presetId } : {}),
           variables,
           uploadToR2: Boolean(uploadToR2),
         };
@@ -882,6 +895,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
                   status: 'success',
                   success: true,
                   templateId,
+                  presetId: presetId || null,
                   endpoint: result.endpoint,
                   r2Url: data.r2Url || null,
                   localSavedPath: data.localSavedPath || null,
@@ -908,13 +922,15 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
         for (let i = 0; i < manifest.length; i++) {
           const item = manifest[i];
-          const outName = item.outputName || `ad-${item.templateId}-var${i + 1}.png`;
+          const itemTemplateId = item.templateId || (item.presetId ? 'ladbible-237' : undefined);
+          const outName = item.outputName || `ad-${itemTemplateId || 'preset'}-var${i + 1}.png`;
           const targetPath = path.join(outputDir, outName);
 
           try {
             const res = await executeAssembleRequest(
               {
-                templateId: item.templateId,
+                templateId: itemTemplateId,
+                ...(item.presetId ? { presetId: item.presetId } : {}),
                 variables: item.variables || {},
                 uploadToR2: Boolean(item.uploadToR2),
               },
@@ -925,7 +941,8 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             successful++;
             results.push({
               index: i + 1,
-              templateId: item.templateId,
+              templateId: itemTemplateId,
+              presetId: item.presetId || null,
               status: 'rendered',
               localPath: targetPath,
               r2Url: res.data?.r2Url || null,
@@ -933,7 +950,8 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           } catch (err) {
             results.push({
               index: i + 1,
-              templateId: item.templateId,
+              templateId: itemTemplateId,
+              presetId: item.presetId || null,
               status: 'failed',
               error: err.message,
             });

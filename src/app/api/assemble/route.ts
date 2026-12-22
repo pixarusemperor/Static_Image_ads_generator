@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { renderAdToPng } from '@/core/renderer/engine';
+import { getSandhaPresetById, SANDHA_PRESET_PACK } from '@/core/presets/sandha-ladbible-237';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,19 +13,35 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400 });
     }
 
-    const { templateId, variables: rawVariables, uploadToR2 = false } = body;
+    const { templateId: rawTemplateId, presetId, variables: rawVariables, uploadToR2 = false } = body;
+
+    let presetVariables: Record<string, unknown> = {};
+    let templateId: string | undefined = rawTemplateId;
+
+    if (presetId) {
+      const preset = getSandhaPresetById(String(presetId));
+      if (!preset) {
+        return NextResponse.json({ error: `Unknown presetId "${presetId}"` }, { status: 400 });
+      }
+      presetVariables = preset.variables as Record<string, unknown>;
+      templateId = preset.templateId || SANDHA_PRESET_PACK.templateId;
+    }
 
     if (!templateId) {
       return NextResponse.json({ error: 'Missing templateId' }, { status: 400 });
     }
 
     // Support both nested `variables: {...}` and flat body `{ templateId, ...variables }`
-    const incomingVariables = (rawVariables && typeof rawVariables === 'object' && Object.keys(rawVariables).length > 0)
+    const flatIncoming = rawVariables && typeof rawVariables === 'object' && Object.keys(rawVariables).length > 0
       ? rawVariables
       : (() => {
-          const { templateId: _, ...rest } = body;
+          const rest: Record<string, unknown> = { ...body };
+          delete rest.templateId;
+          delete rest.presetId;
           return rest;
         })();
+
+    const incomingVariables = { ...presetVariables, ...flatIncoming };
 
     const result = await renderAdToPng(templateId, incomingVariables, { uploadToR2 });
 
@@ -35,6 +52,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({
         success: true,
         templateId,
+        presetId: presetId || null,
         width: result.width,
         height: result.height,
         dimensions: { width: result.width, height: result.height },
