@@ -19,7 +19,10 @@ export function PageCanvas({ page, isActive, width, height, onActivate }: PageCa
   const canvasElRef = useRef<HTMLCanvasElement>(null);
   const fabricRef = useRef<fabric.Canvas | null>(null);
   const onActivateRef = useRef(onActivate);
-  onActivateRef.current = onActivate;
+
+  useEffect(() => {
+    onActivateRef.current = onActivate;
+  }, [onActivate]);
 
   useEffect(() => {
     if (!canvasElRef.current || fabricRef.current) return;
