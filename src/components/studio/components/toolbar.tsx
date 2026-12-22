@@ -285,13 +285,15 @@ export function Toolbar() {
                       </option>
                     ))}
                   </optgroup>
-                  <optgroup label="Sandha Presets (24)">
-                    {workbench.presets.map((preset) => (
-                      <option key={preset.id} value={`preset:${preset.id}`}>
-                        {preset.id} · {preset.label}
-                      </option>
-                    ))}
-                  </optgroup>
+                  {workbench.presets.length > 0 && (
+                    <optgroup label={`Sandha Presets (${workbench.presets.length})`}>
+                      {workbench.presets.map((preset) => (
+                        <option key={preset.id} value={`preset:${preset.id}`}>
+                          {preset.id} · {preset.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
                 </select>
               </div>
 

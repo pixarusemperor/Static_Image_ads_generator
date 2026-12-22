@@ -7,6 +7,188 @@ export interface FitBox {
 
 export type StudioImageFit = 'cover' | 'contain' | 'fill';
 
+export interface TransformSnapshot {
+  left: number;
+  top: number;
+  scaleX: number;
+  scaleY: number;
+  angle: number;
+  centerX: number;
+  centerY: number;
+}
+
+function parseOrigin(value: unknown, centerKeyword: string, endKeyword: string): number {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (value === centerKeyword) return 0.5;
+  if (value === endKeyword) return 1;
+  return 0;
+}
+
+export function getObjectCenter(raw: unknown): { x: number; y: number } {
+  const obj = raw as Record<string, any>;
+  if (typeof obj?.getCenterPoint === 'function') {
+    const pt = obj.getCenterPoint();
+    if (pt && Number.isFinite(pt.x) && Number.isFinite(pt.y)) {
+      return { x: pt.x, y: pt.y };
+    }
+  }
+  const left = Number(obj?.left) || 0;
+  const top = Number(obj?.top) || 0;
+  const width = Number(obj?.width) || (Number(obj?.radius) ? Number(obj.radius) * 2 : 0);
+  const height = Number(obj?.height) || (Number(obj?.radius) ? Number(obj.radius) * 2 : 0);
+  const scaleX = Number(obj?.scaleX) || 1;
+  const scaleY = Number(obj?.scaleY) || 1;
+  const angleRad = ((Number(obj?.angle) || 0) * Math.PI) / 180;
+  const ox = (0.5 - parseOrigin(obj?.originX, 'center', 'right')) * width * scaleX;
+  const oy = (0.5 - parseOrigin(obj?.originY, 'center', 'bottom')) * height * scaleY;
+  const cos = Math.cos(angleRad);
+  const sin = Math.sin(angleRad);
+  return {
+    x: left + ox * cos - oy * sin,
+    y: top + ox * sin + oy * cos,
+  };
+}
+
+export function readTransformSnapshot(raw: unknown): TransformSnapshot {
+  const obj = raw as Record<string, any>;
+  const center = getObjectCenter(obj);
+  return {
+    left: Number(obj?.left) || 0,
+    top: Number(obj?.top) || 0,
+    scaleX: Number(obj?.scaleX) || 1,
+    scaleY: Number(obj?.scaleY) || 1,
+    angle: Number(obj?.angle) || 0,
+    centerX: center.x,
+    centerY: center.y,
+  };
+}
+
+export function syncParentTransform(
+  rawParent: unknown,
+  prev: TransformSnapshot,
+  rawHelpers: unknown[]
+): TransformSnapshot {
+  const parent = rawParent as Record<string, any>;
+  const next = readTransformSnapshot(parent);
+
+  const sx = prev.scaleX ? next.scaleX / prev.scaleX : 1;
+  const sy = prev.scaleY ? next.scaleY / prev.scaleY : 1;
+  const dAngle = next.angle - prev.angle;
+
+  const moved =
+    Math.abs(next.centerX - prev.centerX) > 0.001 ||
+    Math.abs(next.centerY - prev.centerY) > 0.001;
+  const scaled = Math.abs(sx - 1) > 0.0001 || Math.abs(sy - 1) > 0.0001;
+  const rotated = Math.abs(dAngle) > 0.001;
+
+  if (!moved && !scaled && !rotated) {
+    return next;
+  }
+
+  const prevRad = (prev.angle * Math.PI) / 180;
+  const nextRad = (next.angle * Math.PI) / 180;
+  const pCos = Math.cos(-prevRad);
+  const pSin = Math.sin(-prevRad);
+  const nCos = Math.cos(nextRad);
+  const nSin = Math.sin(nextRad);
+
+  const mapPoint = (px: number, py: number) => {
+    const vx = px - prev.centerX;
+    const vy = py - prev.centerY;
+    const lx = (vx * pCos - vy * pSin) * sx;
+    const ly = (vx * pSin + vy * pCos) * sy;
+    return {
+      x: next.centerX + lx * nCos - ly * nSin,
+      y: next.centerY + lx * nSin + ly * nCos,
+    };
+  };
+
+  if (parent.fitBox) {
+    const box = parent.fitBox as FitBox;
+    const newBoxCenter = mapPoint(box.left + box.width / 2, box.top + box.height / 2);
+    const newW = Math.max(1, box.width * sx);
+    const newH = Math.max(1, box.height * sy);
+    parent.fitBox = {
+      left: newBoxCenter.x - newW / 2,
+      top: newBoxCenter.y - newH / 2,
+      width: newW,
+      height: newH,
+    };
+  }
+
+  const clip = parent.clipPath as Record<string, any> | undefined;
+  const hasCircularClip = Boolean(
+    clip &&
+      typeof clip.set === 'function' &&
+      (clip.type === 'circle' || typeof clip.radius === 'number')
+  );
+  if (hasCircularClip && parent.fitBox && next.scaleX && next.scaleY) {
+    const box = parent.fitBox as FitBox;
+    const half = Math.min(box.width, box.height) / 2;
+    const absSx = Math.abs(next.scaleX);
+    const absSy = Math.abs(next.scaleY);
+    if (Math.abs(absSx - absSy) > 0.0001) {
+      clip!.set({
+        left: 0,
+        top: 0,
+        radius: half,
+        scaleX: 1 / absSx,
+        scaleY: 1 / absSy,
+        dirty: true,
+      });
+    } else {
+      clip!.set({
+        left: 0,
+        top: 0,
+        radius: half / absSx,
+        scaleX: 1,
+        scaleY: 1,
+        dirty: true,
+      });
+    }
+    if (typeof clip!.setCoords === 'function') clip!.setCoords();
+  }
+
+  for (const rawHelper of rawHelpers) {
+    const helper = rawHelper as Record<string, any>;
+    if (!helper) continue;
+    const hPrevCenter = getObjectCenter(helper);
+    const hTargetCenter = mapPoint(hPrevCenter.x, hPrevCenter.y);
+    const hRole = typeof helper.role === 'string' ? helper.role : '';
+    const nextAngle = (Number(helper.angle) || 0) + dAngle;
+
+    if (hRole.endsWith('-border') && hasCircularClip && parent.fitBox) {
+      const box = parent.fitBox as FitBox;
+      const half = Math.min(box.width, box.height) / 2;
+      const baseRadius =
+        Number(helper.radius) ||
+        Math.min(Number(helper.width) || 0, Number(helper.height) || 0) / 2 ||
+        half;
+      const borderScale = half / Math.max(1, baseRadius);
+      helper.set?.({
+        scaleX: borderScale,
+        scaleY: borderScale,
+        angle: nextAngle,
+      });
+    } else {
+      helper.set?.({
+        scaleX: (Number(helper.scaleX) || 1) * sx,
+        scaleY: (Number(helper.scaleY) || 1) * sy,
+        angle: nextAngle,
+      });
+    }
+
+    const hCurCenter = getObjectCenter(helper);
+    helper.set?.({
+      left: (Number(helper.left) || 0) + (hTargetCenter.x - hCurCenter.x),
+      top: (Number(helper.top) || 0) + (hTargetCenter.y - hCurCenter.y),
+    });
+    if (typeof helper.setCoords === 'function') helper.setCoords();
+  }
+
+  return next;
+}
+
 const STANDALONE_SHAPE_ROLES = new Set(['footer-bg', 'news-badge-bg']);
 
 let layerIdCounter = 0;

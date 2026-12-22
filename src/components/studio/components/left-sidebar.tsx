@@ -74,7 +74,9 @@ export function LeftSidebar() {
     toggleLayerVisibility,
     toggleLayerLock,
     moveLayer,
+    workbench,
   } = useEditor();
+  const activeBrand = (workbench?.brand || 'AZADI').trim() || 'AZADI';
   const [activeSection, setActiveSection] = useState<Section | null>('templates');
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -92,7 +94,11 @@ export function LeftSidebar() {
         for (const file of Array.from(files)) {
           const form = new FormData();
           form.append('file', file);
-          const resp = await fetch('/api/studio/uploads', { method: 'POST', body: form });
+          form.append('brand', activeBrand);
+          const resp = await fetch(`/api/studio/uploads?brand=${encodeURIComponent(activeBrand)}`, {
+            method: 'POST',
+            body: form,
+          });
           const data = await resp.json();
           if (data.url) addImage(data.url);
         }
@@ -102,7 +108,7 @@ export function LeftSidebar() {
         setUploading(false);
       }
     },
-    [addImage]
+    [addImage, activeBrand]
   );
 
   const handleBgUpload = useCallback(
@@ -110,15 +116,19 @@ export function LeftSidebar() {
       if (!files || files.length === 0) return;
       const form = new FormData();
       form.append('file', files[0]);
+      form.append('brand', activeBrand);
       try {
-        const resp = await fetch('/api/studio/uploads', { method: 'POST', body: form });
+        const resp = await fetch(`/api/studio/uploads?brand=${encodeURIComponent(activeBrand)}`, {
+          method: 'POST',
+          body: form,
+        });
         const data = await resp.json();
         if (data.url) setBackground('image', data.url);
       } catch (e) {
         console.error('Bg upload failed:', e);
       }
     },
-    [setBackground]
+    [setBackground, activeBrand]
   );
 
   const handleDrop = useCallback(

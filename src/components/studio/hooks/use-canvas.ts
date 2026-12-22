@@ -11,11 +11,13 @@ import {
   bindLegacyHelperParents,
   createLayerId,
   ensureLayerId,
-  FitBox,
   getAttachedHelpers,
   isHelperLayer,
   normalizeStudioObjects,
+  readTransformSnapshot,
   StudioImageFit,
+  syncParentTransform,
+  TransformSnapshot,
 } from '@/core/layers/fabric-fit';
 import { fabricTextToMarkup, parseHighlightForFabric } from '@/core/layers/text';
 
@@ -32,24 +34,6 @@ import { fabricTextToMarkup, parseHighlightForFabric } from '@/core/layers/text'
   'borderColor',
   'borderWidth',
 ];
-
-interface TransformSnapshot {
-  left: number;
-  top: number;
-  scaleX: number;
-  scaleY: number;
-  angle: number;
-}
-
-function readTransformSnapshot(obj: fabric.FabricObject): TransformSnapshot {
-  return {
-    left: Number(obj.left) || 0,
-    top: Number(obj.top) || 0,
-    scaleX: Number(obj.scaleX) || 1,
-    scaleY: Number(obj.scaleY) || 1,
-    angle: Number(obj.angle) || 0,
-  };
-}
 
 function isTextObject(obj: fabric.FabricObject | undefined | null): obj is fabric.Textbox | fabric.IText {
   return Boolean(obj && (obj instanceof fabric.Textbox || obj instanceof fabric.IText));
@@ -141,6 +125,10 @@ export function useCanvasState() {
     setLayers(buildLayers(id ? canvasMapRef.current.get(id) ?? null : null));
   }, []);
 
+  const syncFadeBaked = useCallback((canvas: fabric.Canvas | null) => {
+    setFadeBaked(Boolean(canvas && canvas.getObjects().some((obj) => (obj as any).role === 'fade-baked')));
+  }, []);
+
   const captureObjectSnapshot = useCallback((obj: fabric.FabricObject | undefined | null) => {
     if (!obj) return;
     transformSnapshotsRef.current.set(obj, readTransformSnapshot(obj));
@@ -158,49 +146,16 @@ export function useCanvasState() {
       const objects = canvas.getObjects();
       bindLegacyHelperParents(objects);
       const prev = transformSnapshotsRef.current.get(target);
-      const next = readTransformSnapshot(target);
       if (!prev) {
-        transformSnapshotsRef.current.set(target, next);
+        transformSnapshotsRef.current.set(target, readTransformSnapshot(target));
         return;
       }
 
-      const dx = next.left - prev.left;
-      const dy = next.top - prev.top;
-      const sx = prev.scaleX ? next.scaleX / prev.scaleX : 1;
-      const sy = prev.scaleY ? next.scaleY / prev.scaleY : 1;
-      const dAngle = next.angle - prev.angle;
-
-      const moved = Math.abs(dx) > 0.001 || Math.abs(dy) > 0.001;
-      const scaled = Math.abs(sx - 1) > 0.0001 || Math.abs(sy - 1) > 0.0001;
-      const rotated = Math.abs(dAngle) > 0.001;
-
-      if (moved || scaled || rotated) {
-        const targetAny = target as any;
-        if (targetAny.fitBox) {
-          const box = targetAny.fitBox as FitBox;
-          targetAny.fitBox = {
-            left: box.left + dx,
-            top: box.top + dy,
-            width: Math.max(1, box.width * sx),
-            height: Math.max(1, box.height * sy),
-          };
-        }
-
-        const helpers = getAttachedHelpers(target, objects);
-        for (const helper of helpers) {
-          const hPrev = readTransformSnapshot(helper);
-          helper.set({
-            left: hPrev.left + dx,
-            top: hPrev.top + dy,
-            scaleX: hPrev.scaleX * sx,
-            scaleY: hPrev.scaleY * sy,
-            angle: hPrev.angle + dAngle,
-          } as any);
-          helper.setCoords();
-          transformSnapshotsRef.current.set(helper, readTransformSnapshot(helper));
-        }
+      const helpers = getAttachedHelpers(target, objects);
+      const next = syncParentTransform(target, prev, helpers);
+      for (const helper of helpers) {
+        transformSnapshotsRef.current.set(helper, readTransformSnapshot(helper));
       }
-
       transformSnapshotsRef.current.set(target, next);
     },
     []
@@ -297,6 +252,7 @@ export function useCanvasState() {
     // Text inline edit sync events
     canvas.on('text:changed', (e) => {
       syncTextMarkup(e.target);
+      captureObjectSnapshot(e.target);
       if (activeCanvasIdRef.current === pageId && e.target && canvas.getActiveObject() === e.target) {
         setSelectedObject(
           Object.assign(Object.create(Object.getPrototypeOf(e.target)), e.target) as fabric.FabricObject
@@ -305,6 +261,7 @@ export function useCanvasState() {
     });
     canvas.on('text:editing:exited', (e) => {
       syncTextMarkup(e.target);
+      captureObjectSnapshot(e.target);
       saveHistory(pageId);
       if (activeCanvasIdRef.current === pageId && e.target && canvas.getActiveObject() === e.target) {
         setSelectedObject(
@@ -337,9 +294,12 @@ export function useCanvasState() {
       const json = JSON.stringify(canvas.toJSON());
       historyMapRef.current.set(pageId, { entries: [json], index: 0 });
       updateUndoRedoState(pageId);
-      if (activeCanvasIdRef.current === pageId) bumpLayers();
+      if (activeCanvasIdRef.current === pageId) {
+        syncFadeBaked(canvas);
+        bumpLayers();
+      }
     }, 100);
-  }, [captureCanvasSnapshots, captureObjectSnapshot, syncTransformDerivedState, saveHistory, updateUndoRedoState, bumpLayers]);
+  }, [captureCanvasSnapshots, captureObjectSnapshot, syncTransformDerivedState, syncFadeBaked, saveHistory, updateUndoRedoState, bumpLayers]);
 
   const unregisterCanvas = useCallback((pageId: string) => {
     canvasMapRef.current.delete(pageId);
@@ -362,9 +322,10 @@ export function useCanvasState() {
     activeCanvasIdRef.current = pageId;
     setActiveCanvasId(pageId);
     setSelectedObject(null);
+    syncFadeBaked(canvasMapRef.current.get(pageId) ?? null);
     updateUndoRedoState(pageId);
     bumpLayers();
-  }, [updateUndoRedoState, bumpLayers]);
+  }, [syncFadeBaked, updateUndoRedoState, bumpLayers]);
 
   // ── Text ────────────────────────────────────────────────────────────
 
@@ -523,9 +484,7 @@ export function useCanvasState() {
           helper.set({ opacity: props.opacity } as any);
         }
       }
-      if ('fitBox' in props || 'left' in props || 'top' in props || 'scaleX' in props || 'scaleY' in props) {
-        captureObjectSnapshot(active);
-      }
+      captureObjectSnapshot(active);
       canvas.requestRenderAll();
       saveHistory(pageId);
       const clone = Object.assign(
@@ -692,6 +651,7 @@ export function useCanvasState() {
         });
       } catch (e) {
         console.error('Failed to replace image:', e);
+        throw e;
       }
     },
     [getActiveCanvas, captureObjectSnapshot, runInHistoryTransaction]
@@ -798,6 +758,7 @@ export function useCanvasState() {
       activeAny.highlightColor = highlightColor;
       if (typeof activeAny.initDimensions === 'function') activeAny.initDimensions();
       active.setCoords();
+      captureObjectSnapshot(active);
       canvas.requestRenderAll();
       saveHistory(pageId);
       setSelectedObject(
@@ -805,7 +766,7 @@ export function useCanvasState() {
       );
       bumpLayers();
     },
-    [getActiveCanvas, saveHistory, bumpLayers]
+    [getActiveCanvas, captureObjectSnapshot, saveHistory, bumpLayers]
   );
 
   // ── Layers ─────────────────────────────────────────────────────────
@@ -943,6 +904,9 @@ export function useCanvasState() {
           canvas.requestRenderAll();
           isRestoringRef.current.delete(pageId);
           updateUndoRedoState(pageId);
+          if (activeCanvasIdRef.current === pageId) {
+            syncFadeBaked(canvas);
+          }
           bumpLayers();
           void loadCanvasFontFamilies(canvas);
         })
@@ -950,7 +914,7 @@ export function useCanvasState() {
           isRestoringRef.current.delete(pageId);
         });
     },
-    [getActiveCanvas, captureCanvasSnapshots, updateUndoRedoState, bumpLayers]
+    [getActiveCanvas, captureCanvasSnapshots, syncFadeBaked, updateUndoRedoState, bumpLayers]
   );
 
   const undo = useCallback(() => {
@@ -1127,6 +1091,9 @@ export function useCanvasState() {
               index: 0,
             });
             updateUndoRedoState(pageId);
+            if (activeCanvasIdRef.current === pageId) {
+              syncFadeBaked(canvas);
+            }
             bumpLayers();
             void loadCanvasFontFamilies(canvas);
           })
@@ -1135,7 +1102,7 @@ export function useCanvasState() {
           });
       }
     },
-    [getActiveCanvas, updateUndoRedoState, bumpLayers]
+    [getActiveCanvas, captureCanvasSnapshots, syncFadeBaked, updateUndoRedoState, bumpLayers]
   );
 
   // ── Keyboard shortcuts ──────────────────────────────────────────────

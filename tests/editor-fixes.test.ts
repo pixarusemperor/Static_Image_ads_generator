@@ -10,8 +10,11 @@ import {
   applyImageFitToObject,
   bindLegacyHelperParents,
   getAttachedHelpers,
+  getObjectCenter,
   isHelperLayer,
   normalizeStudioObjects,
+  readTransformSnapshot,
+  syncParentTransform,
 } from '@/core/layers/fabric-fit';
 import { getSandhaPresetById, listSandhaPresets } from '@/core/presets/sandha-ladbible-237';
 
@@ -199,6 +202,170 @@ test('applyImageFitToObject keeps circular clip truly circular in fill mode for 
   assert.equal(clip.scaleY, 1);
   assert.equal(clip.radius * img.scaleX, 130);
   assert.equal(clip.radius * img.scaleY, 130);
+});
+
+test('syncParentTransform keeps non-square cover fitBox and border concentric on scale', () => {
+  const clip: Record<string, any> = {
+    type: 'circle',
+    left: 0,
+    top: 0,
+    radius: 200,
+    scaleX: 1,
+    scaleY: 1,
+    set(update: Record<string, any>) {
+      Object.assign(this, update);
+    },
+  };
+  const border: Record<string, any> = {
+    role: 'insetImage-border',
+    left: 56,
+    top: 56,
+    width: 260,
+    height: 260,
+    radius: 130,
+    scaleX: 1,
+    scaleY: 1,
+    angle: 0,
+    set(update: Record<string, any>) {
+      Object.assign(this, update);
+    },
+  };
+  const img: Record<string, any> = {
+    role: 'insetImage',
+    left: -74,
+    top: 56,
+    width: 800,
+    height: 400,
+    scaleX: 0.65,
+    scaleY: 0.65,
+    angle: 0,
+    clipPath: clip,
+    fitBox: { left: 56, top: 56, width: 260, height: 260 },
+    getElement: () => ({ naturalWidth: 800, naturalHeight: 400 }),
+    set(update: Record<string, any>) {
+      Object.assign(this, update);
+    },
+  };
+
+  const prev = readTransformSnapshot(img);
+  img.scaleX = 1.3;
+  img.scaleY = 1.3;
+  syncParentTransform(img, prev, [border]);
+
+  assert.deepEqual(img.fitBox, { left: 186, top: 56, width: 520, height: 520 });
+  const imgCenter = getObjectCenter(img);
+  const borderCenter = getObjectCenter(border);
+  assert.equal(borderCenter.x, imgCenter.x);
+  assert.equal(borderCenter.y, imgCenter.y);
+  assert.equal(border.scaleX, 2);
+  assert.equal(border.scaleY, 2);
+  assert.equal(clip.radius * clip.scaleX * img.scaleX, 260);
+  assert.equal(clip.radius * clip.scaleY * img.scaleY, 260);
+
+  applyImageFitToObject(img, img.fitBox, 'cover');
+  assert.equal(img.left, -74);
+  assert.equal(img.top, 56);
+});
+
+test('syncParentTransform keeps fill-mode circular clip and border truly circular on non-uniform scale', () => {
+  const clip: Record<string, any> = {
+    type: 'circle',
+    left: 0,
+    top: 0,
+    radius: 130,
+    scaleX: 1 / 0.325,
+    scaleY: 1 / 0.65,
+    set(update: Record<string, any>) {
+      Object.assign(this, update);
+    },
+  };
+  const border: Record<string, any> = {
+    role: 'insetImage-border',
+    left: 56,
+    top: 56,
+    width: 260,
+    height: 260,
+    radius: 130,
+    scaleX: 1,
+    scaleY: 1,
+    angle: 0,
+    set(update: Record<string, any>) {
+      Object.assign(this, update);
+    },
+  };
+  const img: Record<string, any> = {
+    role: 'insetImage',
+    left: 56,
+    top: 56,
+    width: 800,
+    height: 400,
+    scaleX: 0.325,
+    scaleY: 0.65,
+    angle: 0,
+    clipPath: clip,
+    fitBox: { left: 56, top: 56, width: 260, height: 260 },
+    set(update: Record<string, any>) {
+      Object.assign(this, update);
+    },
+  };
+
+  const prev = readTransformSnapshot(img);
+  img.scaleX = 0.65;
+  syncParentTransform(img, prev, [border]);
+
+  assert.equal(border.scaleX, 1);
+  assert.equal(border.scaleY, 1);
+  assert.deepEqual(getObjectCenter(border), getObjectCenter(img));
+  assert.equal(clip.radius * clip.scaleX * img.scaleX, 130);
+  assert.equal(clip.radius * clip.scaleY * img.scaleY, 130);
+});
+
+test('syncParentTransform keeps badgeText-bg aligned when badgeText with originY center scales or rotates', () => {
+  const bg: Record<string, any> = {
+    role: 'badgeText-bg',
+    left: 60,
+    top: 80,
+    width: 200,
+    height: 50,
+    scaleX: 1,
+    scaleY: 1,
+    angle: 0,
+    originX: 'left',
+    originY: 'top',
+    set(update: Record<string, any>) {
+      Object.assign(this, update);
+    },
+  };
+  const text: Record<string, any> = {
+    role: 'badgeText',
+    left: 60,
+    top: 105,
+    width: 200,
+    height: 30,
+    scaleX: 1,
+    scaleY: 1,
+    angle: 0,
+    originX: 'left',
+    originY: 'center',
+    set(update: Record<string, any>) {
+      Object.assign(this, update);
+    },
+  };
+
+  const prevScale = readTransformSnapshot(text);
+  text.scaleY = 2;
+  const afterScale = syncParentTransform(text, prevScale, [bg]);
+  assert.equal(bg.scaleY, 2);
+  assert.equal(bg.top, 55);
+  assert.ok(Math.abs(getObjectCenter(bg).y - getObjectCenter(text).y) < 1e-6);
+
+  text.angle = 45;
+  text.left = 60;
+  text.top = 105;
+  syncParentTransform(text, afterScale, [bg]);
+  assert.equal(bg.angle, 45);
+  assert.ok(Math.abs(getObjectCenter(bg).x - getObjectCenter(text).x) < 1e-6);
+  assert.ok(Math.abs(getObjectCenter(bg).y - getObjectCenter(text).y) < 1e-6);
 });
 
 test('preset fallbacks are visually diverse when the Sandha plate volume is absent', () => {

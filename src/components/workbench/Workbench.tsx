@@ -455,12 +455,14 @@ export function Workbench() {
               id: template.id,
               name: template.name,
             })),
-            presets: presets.map((preset) => ({
-              id: preset.id,
-              label: preset.label,
-              templateId: preset.templateId,
-              variables: preset.variables,
-            })),
+            presets: brand.toLowerCase().includes('safari')
+              ? []
+              : presets.map((preset) => ({
+                  id: preset.id,
+                  label: preset.label,
+                  templateId: preset.templateId,
+                  variables: preset.variables,
+                })),
             onBackToGallery: () => setStudioOpen(false),
           }}
         />

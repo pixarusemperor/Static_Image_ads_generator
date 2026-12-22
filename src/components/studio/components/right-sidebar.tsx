@@ -37,6 +37,7 @@ export function RightSidebar() {
     updateSelectedText,
     duplicateSelected,
     deleteSelected,
+    activeCanvasId,
     canvas,
     setBackground,
     canvasWidth,
@@ -55,6 +56,27 @@ export function RightSidebar() {
   const [imageError, setImageError] = useState<string | null>(null);
   const [highlightHexDraft, setHighlightHexDraft] = useState('#E50914');
   const uploadInputRef = useRef<HTMLInputElement>(null);
+  const latestSelectionRef = useRef({ canvas, activeCanvasId });
+  latestSelectionRef.current = { canvas, activeCanvasId };
+
+  const captureTarget = () => ({
+    canvas,
+    pageId: activeCanvasId,
+    object: canvas?.getActiveObject() ?? null,
+  });
+
+  const isCurrentTarget = (target: {
+    canvas: fabric.Canvas | null;
+    pageId: string | null;
+    object: fabric.FabricObject | null;
+  }) =>
+    Boolean(
+      target.canvas &&
+        target.object &&
+        latestSelectionRef.current.canvas === target.canvas &&
+        latestSelectionRef.current.activeCanvasId === target.pageId &&
+        target.canvas.getActiveObject() === target.object
+    );
 
   const selectedRole = selectedObject ? String((selectedObject as any).role || '') : '';
 
@@ -108,8 +130,30 @@ export function RightSidebar() {
     };
   }, [assetPickerOpen, activeBrand, isSafariBrand]);
 
+  const applyReplacementUrl = async (
+    url: string,
+    options?: { clearUrl?: boolean; closePicker?: boolean }
+  ) => {
+    const trimmed = url.trim();
+    if (!trimmed) return;
+    const target = captureTarget();
+    if (!target.canvas || !target.object) return;
+    setImageError(null);
+    try {
+      await replaceSelectedImage(trimmed);
+      if (!isCurrentTarget(target)) return;
+      if (options?.clearUrl) setUrlInput('');
+      if (options?.closePicker) setAssetPickerOpen(false);
+    } catch (e) {
+      if (!isCurrentTarget(target)) return;
+      setImageError(e instanceof Error ? e.message : 'Failed to load image');
+    }
+  };
+
   const handleImageUpload = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
+    const target = captureTarget();
+    if (!target.canvas || !target.object) return;
     setImageUploading(true);
     setImageError(null);
     try {
@@ -122,9 +166,12 @@ export function RightSidebar() {
       });
       const data = await resp.json();
       if (!resp.ok || !data.url) throw new Error(data.error || 'Upload failed');
+      if (!isCurrentTarget(target)) return;
       await replaceSelectedImage(data.url);
     } catch (e) {
-      setImageError(e instanceof Error ? e.message : 'Upload failed');
+      if (isCurrentTarget(target)) {
+        setImageError(e instanceof Error ? e.message : 'Upload failed');
+      }
     } finally {
       setImageUploading(false);
       if (uploadInputRef.current) uploadInputRef.current.value = '';
@@ -316,8 +363,11 @@ export function RightSidebar() {
                 value={(selectedObject as any).fontFamily || 'Inter'}
                 onChange={(e) => {
                   const family = e.target.value;
+                  const target = captureTarget();
+                  if (!target.canvas || !target.object) return;
                   void loadBrowserFontFamily(family).then(() => {
-                    const active = canvas?.getActiveObject();
+                    if (!isCurrentTarget(target)) return;
+                    const active = target.canvas!.getActiveObject();
                     if (active && typeof (active as unknown as { initDimensions?: () => void }).initDimensions === 'function') {
                       (active as unknown as { set: (props: Record<string, unknown>) => void }).set({
                         fontFamily: family,
@@ -327,7 +377,7 @@ export function RightSidebar() {
                       active.setCoords();
                     }
                     updateSelectedObject({ fontFamily: family });
-                    canvas?.requestRenderAll();
+                    target.canvas!.requestRenderAll();
                   });
                 }}
               >
@@ -630,8 +680,7 @@ export function RightSidebar() {
                           aria-label={`Use ${option.label}`}
                           className="group rounded-md border border-zinc-200 bg-white overflow-hidden text-left cursor-pointer hover:border-indigo-500 transition-all"
                           onClick={() => {
-                            void replaceSelectedImage(option.url);
-                            setAssetPickerOpen(false);
+                            void applyReplacementUrl(option.url, { closePicker: true });
                           }}
                         >
                           <div className="w-full aspect-[4/5] bg-zinc-100 overflow-hidden">
@@ -683,8 +732,7 @@ export function RightSidebar() {
                   onChange={(e) => setUrlInput(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && urlInput.trim()) {
-                      void replaceSelectedImage(urlInput.trim());
-                      setUrlInput('');
+                      void applyReplacementUrl(urlInput, { clearUrl: true });
                     }
                   }}
                 />
@@ -693,8 +741,7 @@ export function RightSidebar() {
                   className="px-2 py-1.5 rounded-md text-[11px] font-semibold border border-zinc-300 bg-white text-zinc-700 hover:border-indigo-500 hover:text-indigo-600 cursor-pointer"
                   onClick={() => {
                     if (!urlInput.trim()) return;
-                    void replaceSelectedImage(urlInput.trim());
-                    setUrlInput('');
+                    void applyReplacementUrl(urlInput, { clearUrl: true });
                   }}
                 >
                   Use URL
