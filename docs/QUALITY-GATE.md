@@ -83,10 +83,10 @@ and fix what they find:
 
 1. **Ponytail review** (`ponytail-review` skill): logic correctness, safety,
    load behavior, test coverage of risky paths, and no avoidable bloat.
-2. **Impeccable audit** (`/root/.agents/skills/impeccable/reference/audit.md`):
+2. **Impeccable audit** (`impeccable` skill, `reference/audit.md`):
    accessibility, performance, theming, responsive/touch behavior, and
    implementation integrity. Report P0–P3 findings and fix P0/P1 before ship.
-3. **Web Interface Guidelines** (`/root/.agents/skills/web-design-guidelines/SKILL.md`):
+3. **Web Interface Guidelines** (`web-design-guidelines` skill):
    icon-only buttons have `aria-label`, form controls have labels, visible
    focus states, semantic buttons, image dimensions/alt text, no
    `transition: all`, and no `outline-none` without a focus replacement.
