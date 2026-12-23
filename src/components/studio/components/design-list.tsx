@@ -38,6 +38,8 @@ export function DesignList() {
       {designs.map((d) => (
         <div
           key={d.id}
+          data-testid="design-row"
+          data-design-id={d.id}
           className={`flex items-center px-2.5 py-2 rounded-lg border transition-all group cursor-pointer ${
             activeDesign?.id === d.id
               ? 'border-indigo-500 bg-indigo-50'

@@ -27,15 +27,16 @@ export function CanvasArea() {
   const [renameValue, setRenameValue] = useState('');
   const renameRef = useRef<HTMLInputElement>(null);
 
-  // Calculate fit scale on mount & resize
+  // Calculate fit scale (both axes) on mount & resize
   useEffect(() => {
     const wrapper = wrapperRef.current;
     if (!wrapper) return;
     const padding = 120;
-    const availW = wrapper.clientWidth - padding;
-    const fit = Math.min(availW / canvasWidth, 1);
+    const availW = Math.max(wrapper.clientWidth - padding, 100);
+    const availH = Math.max(wrapper.clientHeight - padding, 100);
+    const fit = Math.min(availW / canvasWidth, availH / canvasHeight, 1);
     setFitScale(fit);
-    setZoomRaw(Math.max(fit * 0.9, 0.4));
+    setZoomRaw(fit);
   }, [canvasWidth, canvasHeight, setFitScale, setZoomRaw]);
 
   useEffect(() => {
@@ -43,8 +44,9 @@ export function CanvasArea() {
     if (!wrapper) return;
     const obs = new ResizeObserver(() => {
       const padding = 120;
-      const availW = wrapper.clientWidth - padding;
-      const fit = Math.min(availW / canvasWidth, 1);
+      const availW = Math.max(wrapper.clientWidth - padding, 100);
+      const availH = Math.max(wrapper.clientHeight - padding, 100);
+      const fit = Math.min(availW / canvasWidth, availH / canvasHeight, 1);
       setFitScale(fit);
     });
     obs.observe(wrapper);

@@ -11,15 +11,23 @@ import {
   Palette,
   LayoutGrid,
   Sparkles,
+  Layers,
+  Eye,
+  EyeOff,
+  Lock,
+  Unlock,
+  ChevronUp,
+  ChevronDown,
 } from 'lucide-react';
 import { useEditor } from '../context';
 import { TemplateCard } from './template-card';
 import { DesignList } from './design-list';
 
-type Section = 'templates' | 'text' | 'shapes' | 'images' | 'background' | 'designs';
+type Section = 'templates' | 'layers' | 'text' | 'shapes' | 'images' | 'background' | 'designs';
 
 const SECTIONS: { key: Section; icon: any; label: string }[] = [
   { key: 'templates', icon: Sparkles, label: 'Templates' },
+  { key: 'layers', icon: Layers, label: 'Layers' },
   { key: 'shapes', icon: Square, label: 'Elements' },
   { key: 'text', icon: Type, label: 'Text' },
   { key: 'images', icon: Upload, label: 'Uploads' },
@@ -29,6 +37,7 @@ const SECTIONS: { key: Section; icon: any; label: string }[] = [
 
 const SECTION_TITLES: Record<Section, string> = {
   templates: 'Templates',
+  layers: 'Layers',
   shapes: 'Elements',
   text: 'Text',
   images: 'Uploads',
@@ -53,9 +62,25 @@ const BG_COLORS = [
 ];
 
 export function LeftSidebar() {
-  const { addText, addShape, addImage, setBackground, templates, loadTemplate } = useEditor();
+  const {
+    addText,
+    addShape,
+    addImage,
+    setBackground,
+    templates,
+    loadTemplate,
+    layers,
+    selectLayer,
+    toggleLayerVisibility,
+    toggleLayerLock,
+    moveLayer,
+    workbench,
+  } = useEditor();
+  const activeBrand = (workbench?.brand || 'AZADI').trim() || 'AZADI';
   const [activeSection, setActiveSection] = useState<Section | null>('templates');
   const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [bgUploadError, setBgUploadError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const bgFileRef = useRef<HTMLInputElement>(null);
 
@@ -67,37 +92,59 @@ export function LeftSidebar() {
     async (files: FileList | null) => {
       if (!files || files.length === 0) return;
       setUploading(true);
+      setUploadError(null);
       try {
+        const failures: string[] = [];
         for (const file of Array.from(files)) {
           const form = new FormData();
           form.append('file', file);
-          const resp = await fetch('/api/studio/uploads', { method: 'POST', body: form });
-          const data = await resp.json();
-          if (data.url) addImage(data.url);
+          form.append('brand', activeBrand);
+          const resp = await fetch(`/api/studio/uploads?brand=${encodeURIComponent(activeBrand)}`, {
+            method: 'POST',
+            body: form,
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok || !data?.url) {
+            failures.push(data?.error || `Failed to upload ${file.name}`);
+            continue;
+          }
+          addImage(data.url);
         }
+        if (failures.length > 0) setUploadError(failures[0]);
       } catch (e) {
-        console.error('Upload failed:', e);
+        setUploadError(e instanceof Error ? e.message : 'Upload failed');
       } finally {
         setUploading(false);
+        if (fileInputRef.current) fileInputRef.current.value = '';
       }
     },
-    [addImage]
+    [addImage, activeBrand]
   );
 
   const handleBgUpload = useCallback(
     async (files: FileList | null) => {
       if (!files || files.length === 0) return;
+      setBgUploadError(null);
       const form = new FormData();
       form.append('file', files[0]);
+      form.append('brand', activeBrand);
       try {
-        const resp = await fetch('/api/studio/uploads', { method: 'POST', body: form });
-        const data = await resp.json();
-        if (data.url) setBackground('image', data.url);
+        const resp = await fetch(`/api/studio/uploads?brand=${encodeURIComponent(activeBrand)}`, {
+          method: 'POST',
+          body: form,
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || !data?.url) {
+          throw new Error(data?.error || 'Upload failed');
+        }
+        setBackground('image', data.url);
       } catch (e) {
-        console.error('Bg upload failed:', e);
+        setBgUploadError(e instanceof Error ? e.message : 'Upload failed');
+      } finally {
+        if (bgFileRef.current) bgFileRef.current.value = '';
       }
     },
-    [setBackground]
+    [setBackground, activeBrand]
   );
 
   const handleDrop = useCallback(
@@ -158,6 +205,80 @@ export function LeftSidebar() {
                         <TemplateCard key={t.id} template={t} onClick={() => loadTemplate(t)} />
                       ))}
                     </div>
+                  </div>
+                )}
+
+                {activeSection === 'layers' && (
+                  <div className="flex flex-col gap-1">
+                    <p className="text-zinc-400 text-[11px] mb-1">Top layers first · select, hide, lock, reorder</p>
+                    {layers.length === 0 && (
+                      <p className="text-zinc-400 text-[11px] text-center py-4">No layers yet</p>
+                    )}
+                    {layers.map((layer) => (
+                      <div
+                        key={`${layer.index}-${layer.role}-${layer.name}`}
+                        data-testid="layer-row"
+                        data-layer-role={layer.role}
+                        className={`flex items-center gap-1 rounded-lg border px-1.5 py-1 transition-colors ${
+                          layer.active
+                            ? 'border-indigo-500 bg-indigo-50'
+                            : 'border-zinc-200 bg-white hover:border-zinc-300'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          aria-label={`Select ${layer.name}`}
+                          disabled={layer.locked || layer.isFade || !layer.visible}
+                          className="flex-1 min-w-0 text-left bg-transparent border-none cursor-pointer px-1 py-0.5 disabled:cursor-not-allowed"
+                          onClick={() => selectLayer(layer.index)}
+                        >
+                          <span
+                            className={`block truncate text-[11px] font-medium ${
+                              layer.visible ? 'text-zinc-700' : 'text-zinc-400 line-through'
+                            }`}
+                          >
+                            {layer.name}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`${layer.visible ? 'Hide' : 'Show'} ${layer.name}`}
+                          title={layer.visible ? 'Hide layer' : 'Show layer'}
+                          className="p-1 rounded bg-transparent border-none cursor-pointer text-zinc-400 hover:text-zinc-800 hover:bg-zinc-100"
+                          onClick={() => toggleLayerVisibility(layer.index)}
+                        >
+                          {layer.visible ? <Eye size={12} /> : <EyeOff size={12} />}
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={layer.isFade ? `${layer.name} is non-interactive` : `${layer.locked ? 'Unlock' : 'Lock'} ${layer.name}`}
+                          title={layer.isFade ? 'Fade overlay stays non-interactive' : layer.locked ? 'Unlock layer' : 'Lock layer'}
+                          disabled={layer.isFade}
+                          className="p-1 rounded bg-transparent border-none cursor-pointer text-zinc-400 hover:text-zinc-800 hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-60"
+                          onClick={() => toggleLayerLock(layer.index)}
+                        >
+                          {layer.locked ? <Lock size={12} /> : <Unlock size={12} />}
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Bring ${layer.name} forward`}
+                          title="Bring forward"
+                          className="p-1 rounded bg-transparent border-none cursor-pointer text-zinc-400 hover:text-indigo-600 hover:bg-indigo-50"
+                          onClick={() => moveLayer(layer.index, 1)}
+                        >
+                          <ChevronUp size={12} />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Send ${layer.name} backward`}
+                          title="Send backward"
+                          className="p-1 rounded bg-transparent border-none cursor-pointer text-zinc-400 hover:text-indigo-600 hover:bg-indigo-50"
+                          onClick={() => moveLayer(layer.index, -1)}
+                        >
+                          <ChevronDown size={12} />
+                        </button>
+                      </div>
+                    ))}
                   </div>
                 )}
 
@@ -253,6 +374,11 @@ export function LeftSidebar() {
                       className="hidden"
                       onChange={(e) => handleImageUpload(e.target.files)}
                     />
+                    {uploadError && (
+                      <p role="alert" className="mt-1.5 text-[10px] text-red-500">
+                        {uploadError}
+                      </p>
+                    )}
                   </div>
                 )}
 
@@ -310,6 +436,11 @@ export function LeftSidebar() {
                       className="hidden"
                       onChange={(e) => handleBgUpload(e.target.files)}
                     />
+                    {bgUploadError && (
+                      <p role="alert" className="mt-1.5 text-[10px] text-red-500">
+                        {bgUploadError}
+                      </p>
+                    )}
                   </div>
                 )}
 

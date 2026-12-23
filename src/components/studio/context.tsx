@@ -17,14 +17,26 @@ export const CANVAS_SIZES: CanvasSize[] = [
   { label: 'Instagram Story', width: 1080, height: 1920 },
 ];
 
+export interface EditorLayer {
+  index: number;
+  name: string;
+  role: string;
+  type: string;
+  visible: boolean;
+  locked: boolean;
+  isFade: boolean;
+  active: boolean;
+}
+
 export interface EditorContextValue {
   // Canvas (multi-canvas)
-  registerCanvas: (pageId: string, canvas: fabric.Canvas) => void;
+  registerCanvas: (pageId: string, canvas: fabric.Canvas, initialJson?: string) => void;
   unregisterCanvas: (pageId: string) => void;
   setActiveCanvas: (pageId: string) => void;
   activeCanvasId: string | null;
   canvas: fabric.Canvas | null;
   selectedObject: fabric.FabricObject | null;
+  layers: EditorLayer[];
   canvasWidth: number;
   canvasHeight: number;
   zoom: number;
@@ -38,6 +50,15 @@ export interface EditorContextValue {
   addImage: (url: string) => void;
   setBackground: (type: 'color' | 'gradient' | 'image', value: string) => void;
   updateSelectedObject: (props: Record<string, unknown>) => void;
+  replaceSelectedImage: (url: string) => Promise<void>;
+  setSelectedImageFit: (mode: 'cover' | 'contain' | 'fill') => void;
+  setSelectedImageBorder: (props: { color?: string; width?: number }) => void;
+  updateSelectedText: (rawText: string, highlightColor?: string) => void;
+  selectLayer: (index: number) => void;
+  toggleLayerVisibility: (index: number) => void;
+  toggleLayerLock: (index: number) => void;
+  moveLayer: (index: number, direction: 1 | -1) => void;
+  duplicateSelected: () => Promise<void>;
   deleteSelected: () => void;
   undo: () => void;
   redo: () => void;
@@ -91,6 +112,7 @@ export interface EditorContextValue {
 }
 
 export interface WorkbenchStudioConfig {
+  brand?: string;
   templates: Array<{ id: string; name: string }>;
   presets: Array<{
     id: string;

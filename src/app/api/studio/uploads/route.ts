@@ -5,6 +5,8 @@ export async function POST(req: NextRequest) {
   try {
     const formData = await req.formData();
     const file = formData.get('file');
+    const rawBrand = String(formData.get('brand') || req.nextUrl.searchParams.get('brand') || 'azadi');
+    const brandSlug = rawBrand.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'azadi';
 
     if (!file || typeof file === 'string') {
       return NextResponse.json({ error: 'No file provided' }, { status: 400 });
@@ -34,7 +36,7 @@ export async function POST(req: NextRequest) {
 
     // If R2 is configured, upload to Cloudflare R2
     if (isR2Configured()) {
-      const key = `studio/uploads/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      const key = `studio/uploads/${brandSlug}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
       try {
         const url = await uploadToR2({
           key,

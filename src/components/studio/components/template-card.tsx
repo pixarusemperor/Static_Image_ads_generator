@@ -35,6 +35,8 @@ export function TemplateCard({ template, onClick }: Props) {
         });
         setPreview(dataUrl);
         tempCanvas.dispose();
+      }).catch(() => {
+        tempCanvas.dispose();
       });
     } catch {
       tempCanvas.dispose();

@@ -237,8 +237,14 @@ export function Toolbar() {
             >
               <ZoomOut size={14} />
             </button>
-            <span className="text-[11px] text-zinc-500 font-mono w-9 text-center">
-              {Math.round((zoom / (fitScale || 1)) * 100)}%
+            <span
+              className="text-[11px] text-zinc-500 font-mono w-9 text-center"
+              data-testid="zoom-label"
+              title="Current zoom"
+            >
+              {Math.abs(zoom - fitScale) < 0.005
+                ? 'Fit'
+                : `${Math.round((zoom / (fitScale || 1)) * 100)}%`}
             </span>
             <button
               type="button"
@@ -279,13 +285,15 @@ export function Toolbar() {
                       </option>
                     ))}
                   </optgroup>
-                  <optgroup label="Sandha Presets (24)">
-                    {workbench.presets.map((preset) => (
-                      <option key={preset.id} value={`preset:${preset.id}`}>
-                        {preset.id} · {preset.label}
-                      </option>
-                    ))}
-                  </optgroup>
+                  {workbench.presets.length > 0 && (
+                    <optgroup label={`Sandha Presets (${workbench.presets.length})`}>
+                      {workbench.presets.map((preset) => (
+                        <option key={preset.id} value={`preset:${preset.id}`}>
+                          {preset.id} · {preset.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
                 </select>
               </div>
 
@@ -322,7 +330,7 @@ export function Toolbar() {
             type="button"
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 transition-all cursor-pointer shadow-sm"
             onClick={exportPNG}
-            title="Export as high-res PNG (2x)"
+            title="Export as PNG (1080×1350)"
           >
             <Download size={13} />
             Export PNG
