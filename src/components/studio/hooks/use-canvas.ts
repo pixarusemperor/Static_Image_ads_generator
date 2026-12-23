@@ -104,7 +104,7 @@ function buildLayers(canvas: fabric.Canvas | null): EditorLayer[] {
 interface CanvasLoadTask {
   canvas: fabric.Canvas;
   parsed: unknown;
-  options?: { applyImageFits?: boolean; resetHistory?: boolean };
+  options?: { applyImageFits?: boolean; resetHistory?: boolean; historyIndex?: number };
   seq: number;
 }
 
@@ -126,6 +126,7 @@ export function useCanvasState() {
   const canvasLoadSeqRef = useRef<Map<string, number>>(new Map());
   const activeCanvasLoadsRef = useRef<Set<string>>(new Set());
   const pendingCanvasLoadsRef = useRef<Map<string, CanvasLoadTask>>(new Map());
+  const committedHistoryIndexRef = useRef<Map<string, number>>(new Map());
   const transformSnapshotsRef = useRef<WeakMap<object, TransformSnapshot>>(new WeakMap());
 
   // Helper to get the active canvas
@@ -207,6 +208,7 @@ export function useCanvasState() {
     } else {
       hist.index = hist.entries.length - 1;
     }
+    committedHistoryIndexRef.current.set(pageId, hist.index);
     updateUndoRedoState(pageId);
   }, [updateUndoRedoState]);
 
@@ -235,6 +237,7 @@ export function useCanvasState() {
       captureCanvasSnapshots(canvas);
       const json = JSON.stringify(canvas.toJSON());
       historyMapRef.current.set(pageId, { entries: [json], index: 0 });
+      committedHistoryIndexRef.current.set(pageId, 0);
       updateUndoRedoState(pageId);
       if (activeCanvasIdRef.current === pageId) {
         syncFadeBaked(canvas);
@@ -249,7 +252,7 @@ export function useCanvasState() {
       pageId: string,
       canvas: fabric.Canvas,
       json: string,
-      options?: { applyImageFits?: boolean; resetHistory?: boolean }
+      options?: { applyImageFits?: boolean; resetHistory?: boolean; historyIndex?: number }
     ): boolean => {
       let parsed: unknown;
       try {
@@ -301,6 +304,13 @@ export function useCanvasState() {
                 entries: [JSON.stringify(task.canvas.toJSON())],
                 index: 0,
               });
+              committedHistoryIndexRef.current.set(pageId, 0);
+            } else if (typeof task.options?.historyIndex === 'number') {
+              const hist = historyMapRef.current.get(pageId);
+              if (hist && task.options.historyIndex >= 0 && task.options.historyIndex < hist.entries.length) {
+                hist.index = task.options.historyIndex;
+                committedHistoryIndexRef.current.set(pageId, task.options.historyIndex);
+              }
             }
             updateUndoRedoState(pageId);
             if (activeCanvasIdRef.current === pageId) {
@@ -315,13 +325,27 @@ export function useCanvasState() {
             if (advancePending()) return;
             if (canvasLoadSeqRef.current.get(pageId) !== task.seq) return;
             isRestoringRef.current.delete(pageId);
+            const hist = historyMapRef.current.get(pageId);
+            if (task.options?.resetHistory && !hist) {
+              seedInitialHistory(pageId, task.canvas);
+              return;
+            }
+            const committed = committedHistoryIndexRef.current.get(pageId);
+            if (hist && typeof committed === 'number' && committed >= 0 && committed < hist.entries.length) {
+              hist.index = committed;
+            }
+            updateUndoRedoState(pageId);
+            if (activeCanvasIdRef.current === pageId) {
+              syncFadeBaked(task.canvas);
+              bumpLayers();
+            }
           });
       };
 
       start({ canvas, parsed, options, seq });
       return true;
     },
-    [captureCanvasSnapshots, syncFadeBaked, updateUndoRedoState, bumpLayers]
+    [captureCanvasSnapshots, syncFadeBaked, updateUndoRedoState, bumpLayers, seedInitialHistory]
   );
 
   const registerCanvas = useCallback((pageId: string, canvas: fabric.Canvas, initialJson?: string) => {
@@ -419,6 +443,7 @@ export function useCanvasState() {
   const unregisterCanvas = useCallback((pageId: string) => {
     canvasMapRef.current.delete(pageId);
     historyMapRef.current.delete(pageId);
+    committedHistoryIndexRef.current.delete(pageId);
     canvasLoadSeqRef.current.delete(pageId);
     activeCanvasLoadsRef.current.delete(pageId);
     pendingCanvasLoadsRef.current.delete(pageId);
@@ -1022,7 +1047,7 @@ export function useCanvasState() {
       if (!canvas || !pageId) return;
       const hist = historyMapRef.current.get(pageId);
       if (!hist || index < 0 || index >= hist.entries.length) return;
-      if (runCanvasLoad(pageId, canvas, hist.entries[index])) {
+      if (runCanvasLoad(pageId, canvas, hist.entries[index], { historyIndex: index })) {
         hist.index = index;
       }
     },
