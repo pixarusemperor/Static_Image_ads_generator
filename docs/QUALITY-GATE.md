@@ -45,8 +45,9 @@ E2E_BASE_URL=http://127.0.0.1:3000 npm run test:e2e
     or the top-right `ACTU 237` / `CHOC 237` badge.
   - **b.** `Edit` opens Studio at **Fit** zoom with the complete `1080×1350`
     card visible inside `1440×900` (footer tag included).
-  - **c.** **Layers** → **Background Image** → **Replace from Assets** changes
-    the Fabric background image `src`.
+  - **c.** **Layers** → hide/show, lock/unlock, and reorder controls mutate the
+    live Fabric canvas, then **Background Image** → **Replace from Assets**
+    changes the Fabric background image `src`.
   - **d.** **Layers** → **Circle Inset** → **Replace from Assets** changes the
     inset image `src` and keeps its circular clip path.
   - **e.** **Layers** → **Headline Text** → changes font to `Bebas Neue`, edits
@@ -58,11 +59,9 @@ E2E_BASE_URL=http://127.0.0.1:3000 npm run test:e2e
   - **g.** **Save** → reload → reopen the saved design from the **Designs** list
     → all edits persisted.
   - **h.** **Export PNG** downloads a valid `1080×1350` PNG.
-  - **i.** Saves visual evidence to `/tmp/e2e-editor-gallery.png`,
-    `/tmp/e2e-editor-before.png`, `/tmp/e2e-editor-after.png`,
-    `/tmp/e2e-editor-reloaded.png`, and `/tmp/e2e-editor-export.png`.
-- Also exercise Layers hide/show, lock/unlock, and reorder controls in the E2E
-  journey before any change that touches the Layers panel.
+  - **i.** Saves visual evidence to `/tmp` (or `E2E_SCREENSHOT_DIR`):
+    `e2e-editor-gallery.png`, `e2e-editor-before.png`, `e2e-editor-after.png`,
+    `e2e-editor-reloaded.png`, and `e2e-editor-export.png`.
 
 ## 4. Visual inspection at `1440×900` is mandatory
 

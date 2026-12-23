@@ -41,7 +41,7 @@ Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/bui
 
 The preset pack lives at `src/data/presets/sandha-ladbible-237.json` (24 ready-to-edit 4:5 ads, all news-framing badges and angles).
 
-Drive JPEG plates are **not** committed to Git. Point `SANDHA_PLATE_DIR` at the local export folder to load the raw plates; if the env var is unset or a plate is missing, the preset loader falls back to the lightweight public sample fixture.
+Drive JPEG plates are **not** committed to Git. Point `SANDHA_PLATE_DIR` at the local export folder to load the raw plates; if the env var is unset or a plate is missing, preset background plates rotate across 6 bundled public studio fixtures (`LOCAL_PLATE_FALLBACKS`) for card diversity, while missing inset or direct plate-route references fall back to `SANDHA_FALLBACK_PLATE` (`/templates/assets/subject_couple.png`).
 
 ```bash
 # List available presets
