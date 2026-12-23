@@ -40,8 +40,17 @@ export async function loadCanvasFontFamilies(canvas: {
   if (families.size === 0) return;
   await Promise.all([...families].map((family) => loadBrowserFontFamily(family)));
   for (const raw of objects) {
-    const obj = raw as { fontFamily?: unknown; dirty?: boolean };
-    if (typeof obj.fontFamily === 'string') obj.dirty = true;
+    const obj = raw as {
+      fontFamily?: unknown;
+      dirty?: boolean;
+      initDimensions?: () => void;
+      setCoords?: () => void;
+    };
+    if (typeof obj.fontFamily === 'string') {
+      obj.dirty = true;
+      if (typeof obj.initDimensions === 'function') obj.initDimensions();
+      if (typeof obj.setCoords === 'function') obj.setCoords();
+    }
   }
   if (typeof canvas.requestRenderAll === 'function') canvas.requestRenderAll();
 }

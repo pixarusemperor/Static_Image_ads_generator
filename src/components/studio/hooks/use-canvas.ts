@@ -104,7 +104,12 @@ function buildLayers(canvas: fabric.Canvas | null): EditorLayer[] {
 interface CanvasLoadTask {
   canvas: fabric.Canvas;
   parsed: unknown;
-  options?: { applyImageFits?: boolean; resetHistory?: boolean; historyIndex?: number };
+  options?: {
+    applyImageFits?: boolean;
+    resetHistory?: boolean;
+    historyIndex?: number;
+    onLoaded?: () => void;
+  };
   seq: number;
 }
 
@@ -252,7 +257,12 @@ export function useCanvasState() {
       pageId: string,
       canvas: fabric.Canvas,
       json: string,
-      options?: { applyImageFits?: boolean; resetHistory?: boolean; historyIndex?: number }
+      options?: {
+        applyImageFits?: boolean;
+        resetHistory?: boolean;
+        historyIndex?: number;
+        onLoaded?: () => void;
+      }
     ): boolean => {
       let parsed: unknown;
       try {
@@ -290,28 +300,53 @@ export function useCanvasState() {
           .then(() => {
             if (canvasMapRef.current.get(pageId) !== task.canvas) return;
             activeCanvasLoadsRef.current.delete(pageId);
-            if (advancePending()) return;
-            if (canvasLoadSeqRef.current.get(pageId) !== task.seq) return;
+            if (!task.options?.resetHistory && pendingCanvasLoadsRef.current.has(pageId)) {
+              if (typeof task.options?.historyIndex === 'number') {
+                const hist = historyMapRef.current.get(pageId);
+                if (
+                  hist &&
+                  task.options.historyIndex >= 0 &&
+                  task.options.historyIndex < hist.entries.length
+                ) {
+                  committedHistoryIndexRef.current.set(pageId, task.options.historyIndex);
+                }
+              }
+              if (advancePending()) return;
+            }
+            if (!task.options?.resetHistory && canvasLoadSeqRef.current.get(pageId) !== task.seq) {
+              return;
+            }
             normalizeStudioObjects(task.canvas);
             if (task.options?.applyImageFits) {
               applyStudioImageFits(task.canvas);
             }
             captureCanvasSnapshots(task.canvas);
-            task.canvas.requestRenderAll();
-            isRestoringRef.current.delete(pageId);
+            task.options?.onLoaded?.();
             if (task.options?.resetHistory) {
               historyMapRef.current.set(pageId, {
                 entries: [JSON.stringify(task.canvas.toJSON())],
                 index: 0,
               });
               committedHistoryIndexRef.current.set(pageId, 0);
+              const pending = pendingCanvasLoadsRef.current.get(pageId);
+              if (pending && typeof pending.options?.historyIndex === 'number') {
+                pendingCanvasLoadsRef.current.delete(pageId);
+              } else if (advancePending()) {
+                return;
+              }
             } else if (typeof task.options?.historyIndex === 'number') {
               const hist = historyMapRef.current.get(pageId);
-              if (hist && task.options.historyIndex >= 0 && task.options.historyIndex < hist.entries.length) {
+              if (
+                hist &&
+                task.options.historyIndex >= 0 &&
+                task.options.historyIndex < hist.entries.length
+              ) {
                 hist.index = task.options.historyIndex;
                 committedHistoryIndexRef.current.set(pageId, task.options.historyIndex);
               }
             }
+            task.canvas.requestRenderAll();
+            isRestoringRef.current.delete(pageId);
             updateUndoRedoState(pageId);
             if (activeCanvasIdRef.current === pageId) {
               syncFadeBaked(task.canvas);
@@ -489,7 +524,12 @@ export function useCanvasState() {
         textAlign: 'center',
         editable: true,
       });
-      void loadBrowserFontFamily(cfg.fontFamily).then(() => canvas.requestRenderAll());
+      void loadBrowserFontFamily(cfg.fontFamily).then(() => {
+        text.set({ dirty: true });
+        if (typeof text.initDimensions === 'function') text.initDimensions();
+        text.setCoords();
+        canvas.requestRenderAll();
+      });
       canvas.add(text);
       canvas.setActiveObject(text);
       canvas.requestRenderAll();
@@ -1202,27 +1242,19 @@ export function useCanvasState() {
 
   const loadTemplate = useCallback(
     (template: Template) => {
-      setCanvasWidth(template.width);
-      setCanvasHeight(template.height);
-      const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-      for (const canvas of canvasMapRef.current.values()) {
-        canvas.setDimensions(
-          { width: template.width * dpr, height: template.height * dpr },
-          { cssOnly: false }
-        );
-        canvas.setDimensions({ width: template.width, height: template.height }, { cssOnly: true });
-        canvas.setViewportTransform([dpr, 0, 0, dpr, 0, 0]);
-      }
       const canvas = getActiveCanvas();
       const pageId = activeCanvasIdRef.current;
       if (canvas && pageId) {
         runCanvasLoad(pageId, canvas, template.canvas_json, {
           applyImageFits: true,
           resetHistory: true,
+          onLoaded: () => setCanvasSize(template.width, template.height),
         });
+        return;
       }
+      setCanvasSize(template.width, template.height);
     },
-    [getActiveCanvas, runCanvasLoad]
+    [getActiveCanvas, runCanvasLoad, setCanvasSize]
   );
 
   // ── Keyboard shortcuts ──────────────────────────────────────────────
