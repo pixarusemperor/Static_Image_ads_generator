@@ -4,8 +4,6 @@ import React, { useRef, useEffect } from 'react';
 import * as fabric from 'fabric';
 import { useEditor } from '../context';
 import type { Page } from '../types';
-import { applyStudioImageFits, normalizeStudioObjects } from '@/core/layers/fabric-fit';
-import { loadCanvasFontFamilies } from '@/utils/browser-fonts';
 
 interface PageCanvasProps {
   page: Page;
@@ -28,7 +26,6 @@ export function PageCanvas({ page, isActive, width, height, onActivate }: PageCa
   useEffect(() => {
     const canvasEl = canvasElRef.current;
     if (!canvasEl || fabricRef.current) return;
-    let disposed = false;
 
     const c = new fabric.Canvas(canvasEl, {
       width,
@@ -128,33 +125,14 @@ export function PageCanvas({ page, isActive, width, height, onActivate }: PageCa
       if (e.target) applyCustomControls(e.target);
     });
 
-    if (page.canvas_json && page.canvas_json !== '{}') {
-      try {
-        c.loadFromJSON(JSON.parse(page.canvas_json))
-          .then(() => {
-            if (disposed) return;
-            normalizeStudioObjects(c);
-            applyStudioImageFits(c);
-            c.requestRenderAll();
-            void loadCanvasFontFamilies(c);
-          })
-          .catch(() => {
-            // canvas may have been disposed while assets were still loading
-          });
-      } catch {
-        // ignore parse error
-      }
-    }
-
     c.on('mouse:down', () => onActivateRef.current());
 
     // Expose the live Fabric canvas for debugging and end-to-end user-journey assertions.
     (canvasEl as unknown as { __fabricCanvas?: fabric.Canvas }).__fabricCanvas = c;
     fabricRef.current = c;
-    registerCanvas(page.id, c);
+    registerCanvas(page.id, c, page.canvas_json);
 
     return () => {
-      disposed = true;
       unregisterCanvas(page.id);
       delete (canvasEl as unknown as { __fabricCanvas?: fabric.Canvas }).__fabricCanvas;
       c.dispose();

@@ -71,6 +71,11 @@ interface CanvasHistory {
   index: number;
 }
 
+function isLayerLocked(obj: fabric.FabricObject): boolean {
+  const objAny = obj as any;
+  return objAny.locked === true || obj.selectable === false || obj.evented === false;
+}
+
 function buildLayers(canvas: fabric.Canvas | null): EditorLayer[] {
   if (!canvas) return [];
   const objects = canvas.getObjects();
@@ -87,13 +92,20 @@ function buildLayers(canvas: fabric.Canvas | null): EditorLayer[] {
         role,
         type: String(obj.type || 'object'),
         visible: obj.visible !== false,
-        locked: objAny.locked === true || obj.selectable === false || obj.evented === false,
+        locked: isLayerLocked(obj),
         isFade: role === 'fade-baked',
         active: obj === activeObject,
       };
     })
     .filter((layer): layer is EditorLayer => Boolean(layer))
     .reverse();
+}
+
+interface CanvasLoadTask {
+  canvas: fabric.Canvas;
+  parsed: unknown;
+  options?: { applyImageFits?: boolean; resetHistory?: boolean };
+  seq: number;
 }
 
 export function useCanvasState() {
@@ -111,6 +123,9 @@ export function useCanvasState() {
   const [fadeBaked, setFadeBaked] = useState(false);
   const [layers, setLayers] = useState<EditorLayer[]>([]);
   const isRestoringRef = useRef<Set<string>>(new Set());
+  const canvasLoadSeqRef = useRef<Map<string, number>>(new Map());
+  const activeCanvasLoadsRef = useRef<Set<string>>(new Set());
+  const pendingCanvasLoadsRef = useRef<Map<string, CanvasLoadTask>>(new Map());
   const transformSnapshotsRef = useRef<WeakMap<object, TransformSnapshot>>(new WeakMap());
 
   // Helper to get the active canvas
@@ -213,21 +228,121 @@ export function useCanvasState() {
     [saveHistory, bumpLayers]
   );
 
-  const registerCanvas = useCallback((pageId: string, canvas: fabric.Canvas) => {
+  const seedInitialHistory = useCallback(
+    (pageId: string, canvas: fabric.Canvas) => {
+      if (canvasMapRef.current.get(pageId) !== canvas) return;
+      if (historyMapRef.current.has(pageId)) return;
+      captureCanvasSnapshots(canvas);
+      const json = JSON.stringify(canvas.toJSON());
+      historyMapRef.current.set(pageId, { entries: [json], index: 0 });
+      updateUndoRedoState(pageId);
+      if (activeCanvasIdRef.current === pageId) {
+        syncFadeBaked(canvas);
+        bumpLayers();
+      }
+    },
+    [captureCanvasSnapshots, updateUndoRedoState, syncFadeBaked, bumpLayers]
+  );
+
+  const runCanvasLoad = useCallback(
+    (
+      pageId: string,
+      canvas: fabric.Canvas,
+      json: string,
+      options?: { applyImageFits?: boolean; resetHistory?: boolean }
+    ): boolean => {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(json);
+      } catch {
+        return false;
+      }
+
+      const seq = (canvasLoadSeqRef.current.get(pageId) ?? 0) + 1;
+      canvasLoadSeqRef.current.set(pageId, seq);
+      isRestoringRef.current.add(pageId);
+
+      if (activeCanvasLoadsRef.current.has(pageId)) {
+        pendingCanvasLoadsRef.current.set(pageId, { canvas, parsed, options, seq });
+        return true;
+      }
+
+      const start = (task: CanvasLoadTask) => {
+        activeCanvasLoadsRef.current.add(pageId);
+        const advancePending = (): boolean => {
+          const pending = pendingCanvasLoadsRef.current.get(pageId);
+          if (!pending) return false;
+          pendingCanvasLoadsRef.current.delete(pageId);
+          if (
+            canvasLoadSeqRef.current.get(pageId) === pending.seq &&
+            canvasMapRef.current.get(pageId) === pending.canvas
+          ) {
+            start(pending);
+          }
+          return true;
+        };
+
+        task.canvas
+          .loadFromJSON(task.parsed as Record<string, unknown>)
+          .then(() => {
+            if (canvasMapRef.current.get(pageId) !== task.canvas) return;
+            activeCanvasLoadsRef.current.delete(pageId);
+            if (advancePending()) return;
+            if (canvasLoadSeqRef.current.get(pageId) !== task.seq) return;
+            normalizeStudioObjects(task.canvas);
+            if (task.options?.applyImageFits) {
+              applyStudioImageFits(task.canvas);
+            }
+            captureCanvasSnapshots(task.canvas);
+            task.canvas.requestRenderAll();
+            isRestoringRef.current.delete(pageId);
+            if (task.options?.resetHistory) {
+              historyMapRef.current.set(pageId, {
+                entries: [JSON.stringify(task.canvas.toJSON())],
+                index: 0,
+              });
+            }
+            updateUndoRedoState(pageId);
+            if (activeCanvasIdRef.current === pageId) {
+              syncFadeBaked(task.canvas);
+            }
+            bumpLayers();
+            void loadCanvasFontFamilies(task.canvas);
+          })
+          .catch(() => {
+            if (canvasMapRef.current.get(pageId) !== task.canvas) return;
+            activeCanvasLoadsRef.current.delete(pageId);
+            if (advancePending()) return;
+            if (canvasLoadSeqRef.current.get(pageId) !== task.seq) return;
+            isRestoringRef.current.delete(pageId);
+          });
+      };
+
+      start({ canvas, parsed, options, seq });
+      return true;
+    },
+    [captureCanvasSnapshots, syncFadeBaked, updateUndoRedoState, bumpLayers]
+  );
+
+  const registerCanvas = useCallback((pageId: string, canvas: fabric.Canvas, initialJson?: string) => {
     canvasMapRef.current.set(pageId, canvas);
 
     // Selection events
     canvas.on('selection:created', (e) => {
       if (activeCanvasIdRef.current === pageId) {
-        captureObjectSnapshot(e.selected?.[0]);
-        setSelectedObject(e.selected?.[0] ?? null);
+        const selected = e.selected?.[0] ?? null;
+        if (selected) ensureLayerId(selected);
+        captureObjectSnapshot(selected);
+        setSelectedObject(selected);
         bumpLayers();
       }
     });
     canvas.on('selection:updated', (e) => {
       if (activeCanvasIdRef.current === pageId) {
-        captureObjectSnapshot(e.selected?.[0]);
-        setSelectedObject(e.selected?.[0] ?? null);
+        const selected = e.selected?.[0] ?? null;
+        if (selected) ensureLayerId(selected);
+        captureObjectSnapshot(selected);
+        setSelectedObject(selected);
         bumpLayers();
       }
     });
@@ -288,22 +403,26 @@ export function useCanvasState() {
       bumpLayers();
     });
 
-    // Initial history snapshot
-    setTimeout(() => {
-      captureCanvasSnapshots(canvas);
-      const json = JSON.stringify(canvas.toJSON());
-      historyMapRef.current.set(pageId, { entries: [json], index: 0 });
-      updateUndoRedoState(pageId);
-      if (activeCanvasIdRef.current === pageId) {
-        syncFadeBaked(canvas);
-        bumpLayers();
+    if (initialJson && initialJson !== '{}') {
+      const started = runCanvasLoad(pageId, canvas, initialJson, {
+        applyImageFits: true,
+        resetHistory: true,
+      });
+      if (!started) {
+        seedInitialHistory(pageId, canvas);
       }
-    }, 100);
-  }, [captureCanvasSnapshots, captureObjectSnapshot, syncTransformDerivedState, syncFadeBaked, saveHistory, updateUndoRedoState, bumpLayers]);
+    } else {
+      seedInitialHistory(pageId, canvas);
+    }
+  }, [captureObjectSnapshot, syncTransformDerivedState, saveHistory, bumpLayers, runCanvasLoad, seedInitialHistory]);
 
   const unregisterCanvas = useCallback((pageId: string) => {
     canvasMapRef.current.delete(pageId);
     historyMapRef.current.delete(pageId);
+    canvasLoadSeqRef.current.delete(pageId);
+    activeCanvasLoadsRef.current.delete(pageId);
+    pendingCanvasLoadsRef.current.delete(pageId);
+    isRestoringRef.current.delete(pageId);
   }, []);
 
   const setActiveCanvas = useCallback((pageId: string) => {
@@ -780,7 +899,16 @@ export function useCanvasState() {
     (index: number) => {
       const canvas = getActiveCanvas();
       const obj = layerObjects()[index];
-      if (!canvas || !obj || obj.visible === false) return;
+      if (
+        !canvas ||
+        !obj ||
+        obj.visible === false ||
+        isLayerLocked(obj) ||
+        (obj as any).role === 'fade-baked'
+      ) {
+        return;
+      }
+      ensureLayerId(obj);
       canvas.setActiveObject(obj);
       setSelectedObject(obj);
       canvas.requestRenderAll();
@@ -820,7 +948,7 @@ export function useCanvasState() {
       const obj = layerObjects()[index];
       if (!canvas || !pageId || !obj) return;
       if ((obj as any).role === 'fade-baked') return;
-      const currentlyLocked = (obj as any).locked === true || obj.selectable === false || obj.evented === false;
+      const currentlyLocked = isLayerLocked(obj);
       const nextLocked = !currentlyLocked;
       obj.set({
         selectable: !nextLocked,
@@ -894,27 +1022,11 @@ export function useCanvasState() {
       if (!canvas || !pageId) return;
       const hist = historyMapRef.current.get(pageId);
       if (!hist || index < 0 || index >= hist.entries.length) return;
-      isRestoringRef.current.add(pageId);
-      hist.index = index;
-      const json = hist.entries[index];
-      canvas.loadFromJSON(JSON.parse(json))
-        .then(() => {
-          normalizeStudioObjects(canvas);
-          captureCanvasSnapshots(canvas);
-          canvas.requestRenderAll();
-          isRestoringRef.current.delete(pageId);
-          updateUndoRedoState(pageId);
-          if (activeCanvasIdRef.current === pageId) {
-            syncFadeBaked(canvas);
-          }
-          bumpLayers();
-          void loadCanvasFontFamilies(canvas);
-        })
-        .catch(() => {
-          isRestoringRef.current.delete(pageId);
-        });
+      if (runCanvasLoad(pageId, canvas, hist.entries[index])) {
+        hist.index = index;
+      }
     },
-    [getActiveCanvas, captureCanvasSnapshots, syncFadeBaked, updateUndoRedoState, bumpLayers]
+    [getActiveCanvas, runCanvasLoad]
   );
 
   const undo = useCallback(() => {
@@ -994,13 +1106,14 @@ export function useCanvasState() {
     (rect as any).role = 'fade-baked';
     (rect as any).name = 'Dark Fade Overlay';
     (rect as any).locked = true;
-    canvas.add(rect);
-    const objects = canvas.getObjects();
-    if (objects.length > 1 && typeof (canvas as any).moveObjectTo === 'function') {
-      (canvas as any).moveObjectTo(rect, Math.min(1, objects.length - 1));
-    }
-    canvas.requestRenderAll();
-  }, [getActiveCanvas, canvasWidth, canvasHeight]);
+    runInHistoryTransaction(pageId, canvas, () => {
+      canvas.add(rect);
+      const objects = canvas.getObjects();
+      if (objects.length > 1 && typeof (canvas as any).moveObjectTo === 'function') {
+        (canvas as any).moveObjectTo(rect, Math.min(1, objects.length - 1));
+      }
+    });
+  }, [getActiveCanvas, canvasWidth, canvasHeight, runInHistoryTransaction]);
 
   const toggleFadeBaked = useCallback(() => {
     const canvas = getActiveCanvas();
@@ -1078,31 +1191,13 @@ export function useCanvasState() {
       const canvas = getActiveCanvas();
       const pageId = activeCanvasIdRef.current;
       if (canvas && pageId) {
-        isRestoringRef.current.add(pageId);
-        canvas.loadFromJSON(JSON.parse(template.canvas_json))
-          .then(() => {
-            normalizeStudioObjects(canvas);
-            applyStudioImageFits(canvas);
-            captureCanvasSnapshots(canvas);
-            canvas.requestRenderAll();
-            isRestoringRef.current.delete(pageId);
-            historyMapRef.current.set(pageId, {
-              entries: [JSON.stringify(canvas.toJSON())],
-              index: 0,
-            });
-            updateUndoRedoState(pageId);
-            if (activeCanvasIdRef.current === pageId) {
-              syncFadeBaked(canvas);
-            }
-            bumpLayers();
-            void loadCanvasFontFamilies(canvas);
-          })
-          .catch(() => {
-            isRestoringRef.current.delete(pageId);
-          });
+        runCanvasLoad(pageId, canvas, template.canvas_json, {
+          applyImageFits: true,
+          resetHistory: true,
+        });
       }
     },
-    [getActiveCanvas, captureCanvasSnapshots, syncFadeBaked, updateUndoRedoState, bumpLayers]
+    [getActiveCanvas, runCanvasLoad]
   );
 
   // ── Keyboard shortcuts ──────────────────────────────────────────────

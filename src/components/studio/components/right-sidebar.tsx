@@ -56,6 +56,9 @@ export function RightSidebar() {
   const [imageError, setImageError] = useState<string | null>(null);
   const [highlightHexDraft, setHighlightHexDraft] = useState('#E50914');
   const uploadInputRef = useRef<HTMLInputElement>(null);
+  const fontRequestSeqRef = useRef(0);
+  const imageRequestSeqRef = useRef(0);
+  const uploadRequestSeqRef = useRef(0);
   const latestSelectionRef = useRef({ canvas, activeCanvasId });
   latestSelectionRef.current = { canvas, activeCanvasId };
 
@@ -79,12 +82,17 @@ export function RightSidebar() {
     );
 
   const selectedRole = selectedObject ? String((selectedObject as any).role || '') : '';
+  const selectedLayerId = selectedObject ? String((selectedObject as any).layerId || '') : '';
 
   useEffect(() => {
+    fontRequestSeqRef.current += 1;
+    imageRequestSeqRef.current += 1;
+    uploadRequestSeqRef.current += 1;
     setAssetPickerOpen(false);
     setUrlInput('');
     setImageError(null);
-  }, [selectedRole, selectedObject?.type, activeBrand]);
+    setImageUploading(false);
+  }, [selectedLayerId, selectedRole, selectedObject?.type, activeBrand]);
 
   useEffect(() => {
     if (!assetPickerOpen) return;
@@ -138,14 +146,15 @@ export function RightSidebar() {
     if (!trimmed) return;
     const target = captureTarget();
     if (!target.canvas || !target.object) return;
+    const reqId = ++imageRequestSeqRef.current;
     setImageError(null);
     try {
       await replaceSelectedImage(trimmed);
-      if (!isCurrentTarget(target)) return;
+      if (imageRequestSeqRef.current !== reqId || !isCurrentTarget(target)) return;
       if (options?.clearUrl) setUrlInput('');
       if (options?.closePicker) setAssetPickerOpen(false);
     } catch (e) {
-      if (!isCurrentTarget(target)) return;
+      if (imageRequestSeqRef.current !== reqId || !isCurrentTarget(target)) return;
       setImageError(e instanceof Error ? e.message : 'Failed to load image');
     }
   };
@@ -154,6 +163,8 @@ export function RightSidebar() {
     if (!files || files.length === 0) return;
     const target = captureTarget();
     if (!target.canvas || !target.object) return;
+    const reqId = ++imageRequestSeqRef.current;
+    const uploadId = ++uploadRequestSeqRef.current;
     setImageUploading(true);
     setImageError(null);
     try {
@@ -164,17 +175,19 @@ export function RightSidebar() {
         method: 'POST',
         body: form,
       });
-      const data = await resp.json();
-      if (!resp.ok || !data.url) throw new Error(data.error || 'Upload failed');
-      if (!isCurrentTarget(target)) return;
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data?.url) throw new Error(data?.error || 'Upload failed');
+      if (imageRequestSeqRef.current !== reqId || !isCurrentTarget(target)) return;
       await replaceSelectedImage(data.url);
     } catch (e) {
-      if (isCurrentTarget(target)) {
+      if (imageRequestSeqRef.current === reqId && isCurrentTarget(target)) {
         setImageError(e instanceof Error ? e.message : 'Upload failed');
       }
     } finally {
-      setImageUploading(false);
-      if (uploadInputRef.current) uploadInputRef.current.value = '';
+      if (uploadRequestSeqRef.current === uploadId) {
+        setImageUploading(false);
+        if (uploadInputRef.current) uploadInputRef.current.value = '';
+      }
     }
   };
 
@@ -365,8 +378,9 @@ export function RightSidebar() {
                   const family = e.target.value;
                   const target = captureTarget();
                   if (!target.canvas || !target.object) return;
+                  const reqId = ++fontRequestSeqRef.current;
                   void loadBrowserFontFamily(family).then(() => {
-                    if (!isCurrentTarget(target)) return;
+                    if (fontRequestSeqRef.current !== reqId || !isCurrentTarget(target)) return;
                     const active = target.canvas!.getActiveObject();
                     if (active && typeof (active as unknown as { initDimensions?: () => void }).initDimensions === 'function') {
                       (active as unknown as { set: (props: Record<string, unknown>) => void }).set({

@@ -79,6 +79,8 @@ export function LeftSidebar() {
   const activeBrand = (workbench?.brand || 'AZADI').trim() || 'AZADI';
   const [activeSection, setActiveSection] = useState<Section | null>('templates');
   const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [bgUploadError, setBgUploadError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const bgFileRef = useRef<HTMLInputElement>(null);
 
@@ -90,7 +92,9 @@ export function LeftSidebar() {
     async (files: FileList | null) => {
       if (!files || files.length === 0) return;
       setUploading(true);
+      setUploadError(null);
       try {
+        const failures: string[] = [];
         for (const file of Array.from(files)) {
           const form = new FormData();
           form.append('file', file);
@@ -99,13 +103,19 @@ export function LeftSidebar() {
             method: 'POST',
             body: form,
           });
-          const data = await resp.json();
-          if (data.url) addImage(data.url);
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok || !data?.url) {
+            failures.push(data?.error || `Failed to upload ${file.name}`);
+            continue;
+          }
+          addImage(data.url);
         }
+        if (failures.length > 0) setUploadError(failures[0]);
       } catch (e) {
-        console.error('Upload failed:', e);
+        setUploadError(e instanceof Error ? e.message : 'Upload failed');
       } finally {
         setUploading(false);
+        if (fileInputRef.current) fileInputRef.current.value = '';
       }
     },
     [addImage, activeBrand]
@@ -114,6 +124,7 @@ export function LeftSidebar() {
   const handleBgUpload = useCallback(
     async (files: FileList | null) => {
       if (!files || files.length === 0) return;
+      setBgUploadError(null);
       const form = new FormData();
       form.append('file', files[0]);
       form.append('brand', activeBrand);
@@ -122,10 +133,15 @@ export function LeftSidebar() {
           method: 'POST',
           body: form,
         });
-        const data = await resp.json();
-        if (data.url) setBackground('image', data.url);
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || !data?.url) {
+          throw new Error(data?.error || 'Upload failed');
+        }
+        setBackground('image', data.url);
       } catch (e) {
-        console.error('Bg upload failed:', e);
+        setBgUploadError(e instanceof Error ? e.message : 'Upload failed');
+      } finally {
+        if (bgFileRef.current) bgFileRef.current.value = '';
       }
     },
     [setBackground, activeBrand]
@@ -212,7 +228,8 @@ export function LeftSidebar() {
                         <button
                           type="button"
                           aria-label={`Select ${layer.name}`}
-                          className="flex-1 min-w-0 text-left bg-transparent border-none cursor-pointer px-1 py-0.5"
+                          disabled={layer.locked || layer.isFade || !layer.visible}
+                          className="flex-1 min-w-0 text-left bg-transparent border-none cursor-pointer px-1 py-0.5 disabled:cursor-not-allowed"
                           onClick={() => selectLayer(layer.index)}
                         >
                           <span
@@ -357,6 +374,11 @@ export function LeftSidebar() {
                       className="hidden"
                       onChange={(e) => handleImageUpload(e.target.files)}
                     />
+                    {uploadError && (
+                      <p role="alert" className="mt-1.5 text-[10px] text-red-500">
+                        {uploadError}
+                      </p>
+                    )}
                   </div>
                 )}
 
@@ -414,6 +436,11 @@ export function LeftSidebar() {
                       className="hidden"
                       onChange={(e) => handleBgUpload(e.target.files)}
                     />
+                    {bgUploadError && (
+                      <p role="alert" className="mt-1.5 text-[10px] text-red-500">
+                        {bgUploadError}
+                      </p>
+                    )}
                   </div>
                 )}
 

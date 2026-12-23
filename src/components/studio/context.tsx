@@ -30,7 +30,7 @@ export interface EditorLayer {
 
 export interface EditorContextValue {
   // Canvas (multi-canvas)
-  registerCanvas: (pageId: string, canvas: fabric.Canvas) => void;
+  registerCanvas: (pageId: string, canvas: fabric.Canvas, initialJson?: string) => void;
   unregisterCanvas: (pageId: string) => void;
   setActiveCanvas: (pageId: string) => void;
   activeCanvasId: string | null;
