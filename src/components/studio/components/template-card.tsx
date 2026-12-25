@@ -26,15 +26,21 @@ function getPreviewCacheKey(template: Template): string {
   return `tpl-preview:${template.id}:${template.width}x${template.height}:${template.canvas_json.length}:${hashString(template.canvas_json)}`;
 }
 
+function getCachedPreview(cacheKey: string): string | null {
+  const mem = memoryPreviewCache.get(cacheKey);
+  if (mem) return mem;
+  const stored = readCache<string | null>(cacheKey, null);
+  if (stored) memoryPreviewCache.set(cacheKey, stored);
+  return stored;
+}
+
 export function TemplateCard({ template, onClick }: Props) {
   const cacheKey = getPreviewCacheKey(template);
-  const [preview, setPreview] = useState<string | null>(() => {
-    const mem = memoryPreviewCache.get(cacheKey);
-    if (mem) return mem;
-    const stored = readCache<string | null>(cacheKey, null);
-    if (stored) memoryPreviewCache.set(cacheKey, stored);
-    return stored;
-  });
+  const [previewState, setPreviewState] = useState<{ key: string; url: string | null }>(() => ({
+    key: cacheKey,
+    url: getCachedPreview(cacheKey),
+  }));
+  const preview = previewState.key === cacheKey ? previewState.url : getCachedPreview(cacheKey);
   const [visible, setVisible] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
 
@@ -86,7 +92,7 @@ export function TemplateCard({ template, onClick }: Props) {
           });
           memoryPreviewCache.set(cacheKey, dataUrl);
           writeCache(cacheKey, dataUrl);
-          setPreview(dataUrl);
+          setPreviewState({ key: cacheKey, url: dataUrl });
         })
         .catch(() => {
           // Non-fatal preview error

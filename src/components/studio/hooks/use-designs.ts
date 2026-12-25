@@ -98,6 +98,7 @@ export function useDesigns(getCanvasJSONForPage: (pageId: string) => string) {
     if (flushingRef.current) return;
     if (readQueue().length === 0) {
       setPendingSyncCount(0);
+      setSyncStatus((prev) => (prev === 'offline-saved' ? 'saved' : prev));
       return;
     }
     flushingRef.current = true;
@@ -130,20 +131,21 @@ export function useDesigns(getCanvasJSONForPage: (pageId: string) => string) {
     };
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
-    if (navigator.onLine && readQueue().length > 0) {
-      void retrySync();
-    }
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
   }, [retrySync]);
 
-  // Stale-while-revalidate load: instant cache render, background retry refresh
+  // Sequence initial outbox flush before refresh so stale GETs cannot revert flushed edits
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
+        if (typeof navigator !== 'undefined' && navigator.onLine && readQueue().length > 0) {
+          await retrySync();
+        }
+        if (cancelled) return;
         const [d, t] = await Promise.all([
           fetchWithRetry<Design[]>('/api/studio/designs', { retries: 2, timeoutMs: 8000 }),
           fetchWithRetry<Template[]>('/api/studio/templates', { retries: 2, timeoutMs: 8000 }),
@@ -164,7 +166,7 @@ export function useDesigns(getCanvasJSONForPage: (pageId: string) => string) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [retrySync]);
 
   const saveDesign = useCallback(async () => {
     const designId = activeIdRef.current;
@@ -216,7 +218,8 @@ export function useDesigns(getCanvasJSONForPage: (pageId: string) => string) {
             timeoutMs: 7000,
           });
           dequeueIfNotNewer(`page:PUT:${page.id}`, pageSentAt);
-          setPages((prev) => prev.map((p) => (p.id === updatedPage.id ? updatedPage : p)));
+          const mergedPage = overlayQueuedPages([updatedPage], readQueue())[0];
+          setPages((prev) => prev.map((p) => (p.id === mergedPage.id ? mergedPage : p)));
         } catch (err) {
           if (!isRetryableError(err)) {
             console.error(`Failed to save page ${page.id}:`, err);
@@ -243,13 +246,16 @@ export function useDesigns(getCanvasJSONForPage: (pageId: string) => string) {
           timeoutMs: 7000,
         });
         dequeueIfNotNewer(`design:PUT:${designId}`, designSentAt);
+        const liveQueue = readQueue();
+        const mergedDesign = overlayQueuedDesign(updated, liveQueue);
+        const mergedPages = overlayQueuedPages(updatedPagesLocal, liveQueue);
         setDesigns((prev) => {
-          const next = prev.map((d) => (d.id === updated.id ? updated : d));
+          const next = prev.map((d) => (d.id === mergedDesign.id ? mergedDesign : d));
           writeCache(DESIGNS_CACHE_KEY, next);
           return next;
         });
-        setActiveDesign(updated);
-        writeCache(designDetailKey(designId), { ...updated, pages: updatedPagesLocal });
+        setActiveDesign((prev) => (prev?.id === mergedDesign.id ? mergedDesign : prev));
+        writeCache(designDetailKey(designId), { ...mergedDesign, pages: mergedPages });
       } catch (err) {
         if (!isRetryableError(err)) {
           console.error(`Failed to save design ${designId}:`, err);
@@ -409,9 +415,7 @@ export function useDesigns(getCanvasJSONForPage: (pageId: string) => string) {
         return next;
       });
       updateCachedDesignDetail(id, (d) => ({ ...d, name }));
-      if (activeDesign?.id === id) {
-        setActiveDesign({ ...activeDesign, name });
-      }
+      setActiveDesign((prev) => (prev?.id === id ? { ...prev, name } : prev));
       const sentAt = Date.now();
       try {
         const updated = await fetchWithRetry<Design>(`/api/studio/designs/${id}`, {
@@ -421,15 +425,16 @@ export function useDesigns(getCanvasJSONForPage: (pageId: string) => string) {
           timeoutMs: 6000,
         });
         dequeueIfNotNewer(`design:rename:${id}`, sentAt);
+        const merged = overlayQueuedDesign(updated, readQueue());
         const pending = refreshQueueState();
         setSyncStatus((prev) => (prev === 'offline-saved' && pending === 0 ? 'saved' : prev));
         setDesigns((prev) => {
-          const next = prev.map((d) => (d.id === id ? updated : d));
+          const next = prev.map((d) => (d.id === id ? merged : d));
           writeCache(DESIGNS_CACHE_KEY, next);
           return next;
         });
-        updateCachedDesignDetail(id, (d) => ({ ...d, ...updated }));
-        if (activeDesign?.id === id) setActiveDesign(updated);
+        updateCachedDesignDetail(id, (d) => ({ ...d, ...merged }));
+        setActiveDesign((prev) => (prev?.id === id ? merged : prev));
       } catch (err) {
         if (!isRetryableError(err)) {
           console.error(`Failed to rename design ${id}:`, err);
@@ -446,7 +451,7 @@ export function useDesigns(getCanvasJSONForPage: (pageId: string) => string) {
         setSyncStatus(persisted ? 'offline-saved' : 'error');
       }
     },
-    [activeDesign, refreshQueueState]
+    [refreshQueueState]
   );
 
   const addPage = useCallback(
@@ -542,13 +547,14 @@ export function useDesigns(getCanvasJSONForPage: (pageId: string) => string) {
           retries: 1,
         });
         dequeueIfNotNewer(`page:rename:${pageId}`, sentAt);
+        const mergedPage = overlayQueuedPages([updated], readQueue())[0];
         const pending = refreshQueueState();
         setSyncStatus((prev) => (prev === 'offline-saved' && pending === 0 ? 'saved' : prev));
-        setPages((prev) => prev.map((p) => (p.id === pageId ? updated : p)));
+        setPages((prev) => prev.map((p) => (p.id === pageId ? mergedPage : p)));
         if (designId) {
           updateCachedDesignDetail(designId, (d) => ({
             ...d,
-            pages: (d.pages || []).map((p) => (p.id === pageId ? updated : p)),
+            pages: (d.pages || []).map((p) => (p.id === pageId ? mergedPage : p)),
           }));
         }
       } catch (err) {
