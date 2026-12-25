@@ -22,14 +22,36 @@ function makeMemoryStorage() {
 
 test('enqueueMutation deduplicates repeated offline saves per key keeping latest payload', () => {
   const storage = makeMemoryStorage();
-  store.enqueueMutation({ key: 'page:PUT:p1', method: 'PUT', url: '/api/studio/pages/p1', body: { canvas_json: '{"v":1}' } }, storage);
-  store.enqueueMutation({ key: 'page:PUT:p2', method: 'PUT', url: '/api/studio/pages/p2', body: { canvas_json: '{"v":1}' } }, storage);
-  store.enqueueMutation({ key: 'page:PUT:p1', method: 'PUT', url: '/api/studio/pages/p1', body: { canvas_json: '{"v":2}' } }, storage);
+  const r1 = store.enqueueMutation({ key: 'page:PUT:p1', method: 'PUT', url: '/api/studio/pages/p1', body: { canvas_json: '{"v":1}' } }, storage);
+  const r2 = store.enqueueMutation({ key: 'page:PUT:p2', method: 'PUT', url: '/api/studio/pages/p2', body: { canvas_json: '{"v":1}' } }, storage);
+  const r3 = store.enqueueMutation({ key: 'page:PUT:p1', method: 'PUT', url: '/api/studio/pages/p1', body: { canvas_json: '{"v":2}' } }, storage);
 
+  assert.equal(r1.persisted, true);
+  assert.equal(r2.persisted, true);
+  assert.equal(r3.persisted, true);
   const q = store.readQueue(storage);
   assert.equal(q.length, 2);
   const p1 = q.find((m) => m.key === 'page:PUT:p1');
   assert.equal(p1.body.canvas_json, '{"v":2}');
+});
+
+test('enqueueMutation returns persisted=false when storage throws QuotaExceededError', () => {
+  const storage = makeMemoryStorage();
+  store.enqueueMutation({ key: 'page:PUT:p1', method: 'PUT', url: '/p1', body: { v: 1 } }, storage);
+  const quotaStorage = {
+    getItem: (k) => storage.getItem(k),
+    setItem: () => {
+      const err = new Error('Quota exceeded');
+      err.name = 'QuotaExceededError';
+      throw err;
+    },
+    removeItem: (k) => storage.removeItem(k),
+  };
+  const res = store.enqueueMutation({ key: 'page:PUT:p2', method: 'PUT', url: '/p2', body: { v: 2 } }, quotaStorage);
+  assert.equal(res.persisted, false);
+  const live = store.readQueue(storage);
+  assert.equal(live.length, 1);
+  assert.equal(live[0].key, 'page:PUT:p1');
 });
 
 test('fetchWithRetry retries transient 503 and returns parsed JSON on recovery', async () => {
@@ -77,6 +99,51 @@ test('fetchWithRetry does not retry non-retryable 400 client errors', async () =
   assert.equal(calls, 1);
 });
 
+test('fetchWithRetry does not replay mutations on 204 No Content or non-JSON 200', async () => {
+  let calls204 = 0;
+  const fake204 = async () => {
+    calls204++;
+    return new Response(null, { status: 204 });
+  };
+  const res204 = await store.fetchWithRetry('https://example.test/api', {
+    method: 'DELETE',
+    retries: 3,
+    baseDelayMs: 5,
+    fetchImpl: fake204,
+    isOnline: () => true,
+  });
+  assert.equal(calls204, 1);
+  assert.equal(res204, undefined);
+
+  let callsHtml = 0;
+  const fakeHtml = async () => {
+    callsHtml++;
+    return new Response('<html>ok</html>', { status: 200 });
+  };
+  await assert.rejects(
+    () => store.fetchWithRetry('https://example.test/api', {
+      method: 'POST',
+      body: { a: 1 },
+      retries: 3,
+      baseDelayMs: 5,
+      fetchImpl: fakeHtml,
+      isOnline: () => true,
+    }),
+    SyntaxError
+  );
+  assert.equal(callsHtml, 1);
+});
+
+test('isRetryableError rejects non-retryable 4xx and accepts offline/timeout/408/429/5xx', () => {
+  assert.equal(store.isRetryableError(Object.assign(new Error('not found'), { status: 404 })), false);
+  assert.equal(store.isRetryableError(Object.assign(new Error('bad request'), { status: 400 })), false);
+  assert.equal(store.isRetryableError(Object.assign(new Error('timeout'), { status: 408 })), true);
+  assert.equal(store.isRetryableError(Object.assign(new Error('rate limited'), { status: 429 })), true);
+  assert.equal(store.isRetryableError(Object.assign(new Error('server error'), { status: 503 })), true);
+  assert.equal(store.isRetryableError(new store.OfflineError()), true);
+  assert.equal(store.isRetryableError(new TypeError('Failed to fetch')), true);
+});
+
 test('flushQueue replays mutations in order and keeps un-synced tail on mid-flush failure', async () => {
   const storage = makeMemoryStorage();
   store.enqueueMutation({ key: 'page:PUT:p1', method: 'PUT', url: '/p1', body: { a: 1 } }, storage);
@@ -92,10 +159,51 @@ test('flushQueue replays mutations in order and keeps un-synced tail on mid-flus
 
   const result = await store.flushQueue({ storage, fetchImpl: fakeFetch, isOnline: () => true, timeoutMs: 2000 });
   assert.equal(result.flushed, 1);
+  assert.equal(result.dropped.length, 0);
   assert.equal(result.remaining.length, 2);
   assert.equal(result.remaining[0].key, 'page:PUT:p2');
   assert.equal(result.remaining[1].key, 'page:PUT:p3');
   assert.equal(seen[0], '/p1');
+});
+
+test('flushQueue preserves mutations enqueued or superseded during an in-flight flush', async () => {
+  const storage = makeMemoryStorage();
+  store.enqueueMutation({ key: 'page:PUT:p1', method: 'PUT', url: '/p1', body: { v: 1 } }, storage);
+
+  const fakeFetch = async (url) => {
+    if (url === '/p1') {
+      store.enqueueMutation({ key: 'page:PUT:p1', method: 'PUT', url: '/p1', body: { v: 2 } }, storage);
+      store.enqueueMutation({ key: 'page:PUT:p2', method: 'PUT', url: '/p2', body: { v: 1 } }, storage);
+    }
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  };
+
+  const result = await store.flushQueue({ storage, fetchImpl: fakeFetch, isOnline: () => true, timeoutMs: 2000 });
+  assert.equal(result.flushed, 1);
+  assert.equal(result.remaining.length, 2);
+  assert.deepEqual(result.remaining.find((m) => m.key === 'page:PUT:p1')?.body, { v: 2 });
+  assert.deepEqual(result.remaining.find((m) => m.key === 'page:PUT:p2')?.body, { v: 1 });
+  assert.equal(store.readQueue(storage).length, 2);
+});
+
+test('flushQueue drops non-retryable 4xx entries without blocking later queued edits', async () => {
+  const storage = makeMemoryStorage();
+  store.enqueueMutation({ key: 'page:PUT:missing', method: 'PUT', url: '/missing', body: { v: 1 } }, storage);
+  store.enqueueMutation({ key: 'page:PUT:ok', method: 'PUT', url: '/ok', body: { v: 2 } }, storage);
+
+  const fakeFetch = async (url) => {
+    if (url === '/missing') {
+      return new Response(JSON.stringify({ error: 'Not found' }), { status: 404 });
+    }
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  };
+
+  const result = await store.flushQueue({ storage, fetchImpl: fakeFetch, isOnline: () => true, timeoutMs: 2000 });
+  assert.equal(result.flushed, 1);
+  assert.equal(result.dropped.length, 1);
+  assert.equal(result.dropped[0].key, 'page:PUT:missing');
+  assert.equal(result.remaining.length, 0);
+  assert.equal(store.readQueue(storage).length, 0);
 });
 
 test('next.config.ts configures immutable cache for /templates and no-cache for /sw.js', async () => {
@@ -112,7 +220,7 @@ test('next.config.ts configures immutable cache for /templates and no-cache for 
 
 test('public/templates/thumbnails WebP assets exist and are >=10x smaller than PNG counterparts', () => {
   const dir = path.join(repoRoot, 'public/templates/thumbnails');
-  const expected = ['1-a', '1-b', '2-a', '3-a', '3-b', '4-a', '5-a', 'custom'];
+  const expected = ['1-a', '1-b', '2-a', '3-a', '3-b', '4-a', '5-a', 'custom', 'ladbible-237'];
   let pngSum = 0;
   let webpSum = 0;
   for (const id of expected) {

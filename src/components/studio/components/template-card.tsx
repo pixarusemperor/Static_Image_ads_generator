@@ -13,8 +13,17 @@ interface Props {
   onClick: () => void;
 }
 
+function hashString(input: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(36);
+}
+
 function getPreviewCacheKey(template: Template): string {
-  return `tpl-preview:${template.id}:${template.width}x${template.height}:${template.canvas_json.length}`;
+  return `tpl-preview:${template.id}:${template.width}x${template.height}:${template.canvas_json.length}:${hashString(template.canvas_json)}`;
 }
 
 export function TemplateCard({ template, onClick }: Props) {
@@ -28,7 +37,6 @@ export function TemplateCard({ template, onClick }: Props) {
   });
   const [visible, setVisible] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
-  const rendered = useRef(false);
 
   // Defer Fabric StaticCanvas preview rendering until card nears viewport
   useEffect(() => {
@@ -52,8 +60,7 @@ export function TemplateCard({ template, onClick }: Props) {
   }, [preview]);
 
   useEffect(() => {
-    if (!visible || preview || rendered.current) return;
-    rendered.current = true;
+    if (!visible || preview) return;
 
     const el = document.createElement('canvas');
     const tempCanvas = new fabric.StaticCanvas(el, {

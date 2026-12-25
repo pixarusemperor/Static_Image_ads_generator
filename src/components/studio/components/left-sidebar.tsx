@@ -62,6 +62,58 @@ const BG_COLORS = [
   '#0891b2', '#d97706', '#e11d48', '#4f46e5',
 ];
 
+async function uploadWithOfflineFallback(
+  file: File,
+  brand: string
+): Promise<{ url?: string; error?: string }> {
+  let payloadBlob: Blob = file;
+  let payloadName = file.name;
+  let fallbackDataUrl: string | null = null;
+  try {
+    const compressed = await compressImageForNetwork(file);
+    payloadBlob = compressed.blob;
+    payloadName = compressed.filename;
+    fallbackDataUrl = compressed.dataUrl;
+  } catch {
+    // Fall back to raw file
+  }
+
+  if (typeof navigator !== 'undefined' && !navigator.onLine && fallbackDataUrl) {
+    return { url: fallbackDataUrl };
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+  try {
+    const form = new FormData();
+    form.append('file', payloadBlob, payloadName);
+    form.append('brand', brand);
+    const resp = await fetch(`/api/studio/uploads?brand=${encodeURIComponent(brand)}`, {
+      method: 'POST',
+      body: form,
+      signal: controller.signal,
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (resp.ok && data?.url) {
+      return { url: data.url };
+    }
+    if (!resp.ok && resp.status >= 400 && resp.status < 500) {
+      return { error: data?.error || `Failed to upload ${file.name}` };
+    }
+    if (fallbackDataUrl) {
+      return { url: fallbackDataUrl };
+    }
+    return { error: data?.error || `Failed to upload ${file.name}` };
+  } catch (e) {
+    if (fallbackDataUrl) {
+      return { url: fallbackDataUrl };
+    }
+    return { error: e instanceof Error ? e.message : `Failed to upload ${file.name}` };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function LeftSidebar() {
   const {
     addText,
@@ -97,59 +149,9 @@ export function LeftSidebar() {
       try {
         const failures: string[] = [];
         for (const file of Array.from(files)) {
-          // Compress client-side (WebP <= 1280px) to speed up slow 2G/3G uploads 5-10x
-          let payloadBlob: Blob = file;
-          let payloadName = file.name;
-          let fallbackDataUrl: string | null = null;
-          try {
-            const compressed = await compressImageForNetwork(file);
-            payloadBlob = compressed.blob;
-            payloadName = compressed.filename;
-            fallbackDataUrl = compressed.dataUrl;
-          } catch {
-            // Fall back to raw file
-          }
-
-          if (typeof navigator !== 'undefined' && !navigator.onLine && fallbackDataUrl) {
-            addImage(fallbackDataUrl);
-            continue;
-          }
-
-          const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 12000);
-          try {
-            const form = new FormData();
-            form.append('file', payloadBlob, payloadName);
-            form.append('brand', activeBrand);
-            const resp = await fetch(`/api/studio/uploads?brand=${encodeURIComponent(activeBrand)}`, {
-              method: 'POST',
-              body: form,
-              signal: controller.signal,
-            });
-            const data = await resp.json().catch(() => ({}));
-            if (resp.ok && data?.url) {
-              addImage(data.url);
-              continue;
-            }
-            if (!resp.ok && resp.status >= 400 && resp.status < 500) {
-              failures.push(data?.error || `Failed to upload ${file.name}`);
-              continue;
-            }
-            if (fallbackDataUrl) {
-              addImage(fallbackDataUrl);
-              continue;
-            }
-            failures.push(data?.error || `Failed to upload ${file.name}`);
-          } catch {
-            // Unstable/offline fallback: keep editing immediately with compressed local image
-            if (fallbackDataUrl) {
-              addImage(fallbackDataUrl);
-            } else {
-              failures.push(`Failed to upload ${file.name}`);
-            }
-          } finally {
-            clearTimeout(timer);
-          }
+          const result = await uploadWithOfflineFallback(file, activeBrand);
+          if (result.url) addImage(result.url);
+          else if (result.error) failures.push(result.error);
         }
         if (failures.length > 0) setUploadError(failures[0]);
       } catch (e) {
@@ -166,56 +168,11 @@ export function LeftSidebar() {
     async (files: FileList | null) => {
       if (!files || files.length === 0) return;
       setBgUploadError(null);
-      const file = files[0];
-      let payloadBlob: Blob = file;
-      let payloadName = file.name;
-      let fallbackDataUrl: string | null = null;
       try {
-        const compressed = await compressImageForNetwork(file);
-        payloadBlob = compressed.blob;
-        payloadName = compressed.filename;
-        fallbackDataUrl = compressed.dataUrl;
-      } catch {
-        // Fall back to raw file
-      }
-      if (typeof navigator !== 'undefined' && !navigator.onLine && fallbackDataUrl) {
-        setBackground('image', fallbackDataUrl);
-        if (bgFileRef.current) bgFileRef.current.value = '';
-        return;
-      }
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 12000);
-      try {
-        const form = new FormData();
-        form.append('file', payloadBlob, payloadName);
-        form.append('brand', activeBrand);
-        const resp = await fetch(`/api/studio/uploads?brand=${encodeURIComponent(activeBrand)}`, {
-          method: 'POST',
-          body: form,
-          signal: controller.signal,
-        });
-        const data = await resp.json().catch(() => ({}));
-        if (resp.ok && data?.url) {
-          setBackground('image', data.url);
-          return;
-        }
-        if (!resp.ok && resp.status >= 400 && resp.status < 500) {
-          setBgUploadError(data?.error || 'Upload failed');
-          return;
-        }
-        if (fallbackDataUrl) {
-          setBackground('image', fallbackDataUrl);
-          return;
-        }
-        setBgUploadError(data?.error || 'Upload failed');
-      } catch (e) {
-        if (fallbackDataUrl) {
-          setBackground('image', fallbackDataUrl);
-        } else {
-          setBgUploadError(e instanceof Error ? e.message : 'Upload failed');
-        }
+        const result = await uploadWithOfflineFallback(files[0], activeBrand);
+        if (result.url) setBackground('image', result.url);
+        else if (result.error) setBgUploadError(result.error);
       } finally {
-        clearTimeout(timer);
         if (bgFileRef.current) bgFileRef.current.value = '';
       }
     },

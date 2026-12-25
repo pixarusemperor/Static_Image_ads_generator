@@ -5,12 +5,7 @@ const IMMUTABLE_CACHE = "public, max-age=31536000, immutable";
 const nextConfig: NextConfig = {
   output: "standalone",
   compress: true,
-  poweredByHeader: false,
   serverExternalPackages: ["@resvg/resvg-js"],
-  images: {
-    formats: ["image/avif", "image/webp"],
-    minimumCacheTTL: 31536000,
-  },
   outputFileTracingExcludes: {
     "*": [
       "./Ad_bible/**",

@@ -53,43 +53,41 @@ export function writeCache<T>(key: string, value: T, storage?: StorageLike): boo
   }
 }
 
-export function removeCache(key: string, storage?: StorageLike): void {
-  const s = getStorage(storage);
-  if (!s) return;
-  try {
-    s.removeItem(PREFIX + key);
-  } catch {
-    // Ignore storage removal errors
-  }
-}
-
 /**
  * Collapses repeated writes to the same dedup key so reconnecting after
  * editing offline replays only the latest snapshot per page/design.
  */
+export interface EnqueueResult {
+  queue: QueuedMutation[];
+  persisted: boolean;
+}
+
 export function enqueueMutation(
   mutation: Omit<QueuedMutation, 'updatedAt'> & { updatedAt?: number },
   storage?: StorageLike
-): QueuedMutation[] {
+): EnqueueResult {
   const current = readQueue(storage);
+  const prev = current.find((m) => m.key === mutation.key);
+  const rawUpdatedAt = mutation.updatedAt ?? Date.now();
   const entry: QueuedMutation = {
     key: mutation.key,
     method: mutation.method,
     url: mutation.url,
     body: mutation.body,
-    updatedAt: mutation.updatedAt ?? Date.now(),
+    updatedAt: prev && rawUpdatedAt <= prev.updatedAt ? prev.updatedAt + 1 : rawUpdatedAt,
   };
   const filtered = current.filter((m) => m.key !== entry.key);
   const next = [...filtered, entry];
   const s = getStorage(storage);
-  if (s) {
-    try {
-      s.setItem(QUEUE_KEY, JSON.stringify(next));
-    } catch {
-      // Storage full; return in-memory representation
-    }
+  if (!s) {
+    return { queue: current, persisted: false };
   }
-  return next;
+  try {
+    s.setItem(QUEUE_KEY, JSON.stringify(next));
+    return { queue: next, persisted: true };
+  } catch {
+    return { queue: current, persisted: false };
+  }
 }
 
 export function readQueue(storage?: StorageLike): QueuedMutation[] {
@@ -142,6 +140,12 @@ function isRetryableStatus(status: number): boolean {
   return status === 408 || status === 429 || status >= 500;
 }
 
+export function isRetryableError(err: unknown): boolean {
+  const status = (err as { status?: number })?.status;
+  if (typeof status !== 'number') return true;
+  return isRetryableStatus(status);
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -165,6 +169,7 @@ export async function fetchWithRetry<T>(
   }
 
   let lastErr: unknown;
+  let okResponse: Response | undefined;
   for (let attempt = 0; attempt <= retries; attempt++) {
     if (!isOnline()) {
       throw new OfflineError();
@@ -192,12 +197,12 @@ export async function fetchWithRetry<T>(
         err.status = res.status;
         throw err;
       }
-      return (await res.json()) as T;
+      okResponse = res;
+      break;
     } catch (err) {
       clearTimeout(timer);
       lastErr = err;
-      const status = (err as { status?: number })?.status;
-      if (status && !isRetryableStatus(status)) {
+      if (!isRetryableError(err)) {
         throw err;
       }
       if (attempt < retries) {
@@ -206,12 +211,23 @@ export async function fetchWithRetry<T>(
       }
     }
   }
-  throw lastErr ?? new Error('Network request failed');
+  if (!okResponse) {
+    throw lastErr ?? new Error('Network request failed');
+  }
+  if (okResponse.status === 204) {
+    return undefined as T;
+  }
+  const text = await okResponse.text();
+  if (!text) {
+    return undefined as T;
+  }
+  return JSON.parse(text) as T;
 }
 
 export interface FlushResult {
   flushed: number;
   remaining: QueuedMutation[];
+  dropped: QueuedMutation[];
   failedError?: string;
 }
 
@@ -224,14 +240,15 @@ export async function flushQueue(
   } = {}
 ): Promise<FlushResult> {
   const queue = readQueue(opts.storage);
-  if (queue.length === 0) return { flushed: 0, remaining: [] };
+  if (queue.length === 0) return { flushed: 0, remaining: [], dropped: [] };
 
   const onlineFn = opts.isOnline ?? defaultIsOnline;
   if (!onlineFn()) {
-    return { flushed: 0, remaining: queue, failedError: 'Offline' };
+    return { flushed: 0, remaining: queue, dropped: [], failedError: 'Offline' };
   }
 
-  const remaining: QueuedMutation[] = [];
+  const removed: QueuedMutation[] = [];
+  const dropped: QueuedMutation[] = [];
   let flushed = 0;
   let failedError: string | undefined;
 
@@ -247,16 +264,23 @@ export async function flushQueue(
         isOnline: onlineFn,
       });
       flushed++;
+      removed.push(item);
     } catch (err) {
       failedError = err instanceof Error ? err.message : 'Sync failed';
-      // Keep this item and all later items in order so nothing is dropped
-      remaining.push(...queue.slice(i));
+      if (!isRetryableError(err)) {
+        dropped.push(item);
+        removed.push(item);
+        continue;
+      }
       break;
     }
   }
 
+  const removedSet = new Set(removed.map((m) => `${m.key}\0${m.updatedAt}`));
+  const live = readQueue(opts.storage);
+  const remaining = live.filter((m) => !removedSet.has(`${m.key}\0${m.updatedAt}`));
   saveQueue(remaining, opts.storage);
-  return { flushed, remaining, failedError };
+  return { flushed, remaining, dropped, failedError };
 }
 
 /**
@@ -308,6 +332,22 @@ export async function compressImageForNetwork(
   const blob = await new Promise<Blob>((resolve) => {
     canvas.toBlob((b) => resolve(b || file), mime, quality);
   });
+  if (blob === file) {
+    return { blob, dataUrl, filename: file.name };
+  }
   const baseName = file.name.replace(/\.[^.]+$/, '') || 'upload';
-  return { blob, dataUrl, filename: `${baseName}.webp` };
+  const ext =
+    blob.type === 'image/webp'
+      ? 'webp'
+      : blob.type === 'image/png'
+      ? 'png'
+      : blob.type === 'image/jpeg'
+      ? 'jpg'
+      : blob.type === 'image/gif'
+      ? 'gif'
+      : blob.type === 'image/svg+xml'
+      ? 'svg'
+      : '';
+  const filename = ext ? `${baseName}.${ext}` : file.name;
+  return { blob, dataUrl, filename };
 }

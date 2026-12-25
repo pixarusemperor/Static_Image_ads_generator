@@ -165,7 +165,7 @@ export const TEMPLATES_REGISTRY: TemplateMetadata[] = [
     category: 'publisher',
     categoryLabel: 'LADbible 237',
     description: 'Full-bleed 4:5 tabloid news card with top-right white 237 badge, top-left white-bordered circle inset, dark bottom scrim, condensed white/red all-caps headline, red underline bar, and italic location tag.',
-    thumbnailUrl: '/templates/thumbnails/ladbible-237.png',
+    thumbnailUrl: '/templates/thumbnails/ladbible-237.webp',
     badge: '4:5 Tabloid',
     dimensions: { width: 1080, height: 1350 },
     tags: ['4:5', 'LADbible 237', 'Tabloid', 'News Card', 'Condensed'],
