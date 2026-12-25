@@ -87,6 +87,10 @@ export interface EditorContextValue {
   deleteDesign: (id: string) => Promise<void>;
   renameDesign: (id: string, name: string) => Promise<void>;
   saving: boolean;
+  isOnline: boolean;
+  syncStatus: 'idle' | 'saving' | 'saved' | 'offline-saved' | 'syncing' | 'error';
+  pendingSyncCount: number;
+  retrySync: () => Promise<void>;
 
   // Pages
   pages: Page[];

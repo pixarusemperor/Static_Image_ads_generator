@@ -76,10 +76,12 @@ export const TemplateSelector: React.FC<TemplateSelectorProps> = ({
                 <img
                   src={`${template.thumbnailUrl}?v=2`}
                   alt={template.name}
+                  loading="lazy"
+                  decoding="async"
                   onError={(e) => {
                     const target = e.currentTarget;
-                    if (!target.src.includes('.webp')) {
-                      target.src = `/templates/thumbnails/${template.id}.webp?v=2`;
+                    if (!target.src.includes('.png')) {
+                      target.src = `/templates/thumbnails/${template.id}.png?v=2`;
                     }
                   }}
                   className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
@@ -175,10 +177,11 @@ export const TemplateSelector: React.FC<TemplateSelectorProps> = ({
               <img
                 src={`${previewModalTemplate.thumbnailUrl}?v=2`}
                 alt={previewModalTemplate.name}
+                decoding="async"
                 onError={(e) => {
                   const target = e.currentTarget;
-                  if (!target.src.includes('.webp')) {
-                    target.src = `/templates/thumbnails/${previewModalTemplate.id}.webp?v=2`;
+                  if (!target.src.includes('.png')) {
+                    target.src = `/templates/thumbnails/${previewModalTemplate.id}.png?v=2`;
                   }
                 }}
                 className="w-full h-full object-contain rounded-lg shadow-xl"

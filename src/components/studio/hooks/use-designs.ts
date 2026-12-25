@@ -2,134 +2,310 @@
 
 import { useState, useCallback, useRef, useEffect } from 'react';
 import type { Design, Template, Page } from '../types';
+import {
+  readCache,
+  writeCache,
+  readQueue,
+  enqueueMutation,
+  flushQueue,
+  fetchWithRetry,
+} from '../lib/offline-store';
 
-async function apiFetch<T>(method: string, url: string, body?: unknown): Promise<T> {
-  const options: RequestInit = {
-    method,
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
-  };
-  const res = await fetch(url, options);
-  if (!res.ok) {
-    const errData = await res.json().catch(() => ({}));
-    throw new Error(errData.error || `Request failed with status ${res.status}`);
-  }
-  return res.json();
-}
+export type SyncStatus = 'idle' | 'saving' | 'saved' | 'offline-saved' | 'syncing' | 'error';
+
+const DESIGNS_CACHE_KEY = 'designs';
+const TEMPLATES_CACHE_KEY = 'templates';
+const designDetailKey = (id: string) => `design:${id}`;
 
 export function useDesigns(getCanvasJSONForPage: (pageId: string) => string) {
-  const [designs, setDesigns] = useState<Design[]>([]);
-  const [templates, setTemplates] = useState<Template[]>([]);
+  const [designs, setDesigns] = useState<Design[]>(() =>
+    readCache<Design[]>(DESIGNS_CACHE_KEY, [])
+  );
+  const [templates, setTemplates] = useState<Template[]>(() =>
+    readCache<Template[]>(TEMPLATES_CACHE_KEY, [])
+  );
   const [activeDesign, setActiveDesign] = useState<Design | null>(null);
   const [pages, setPages] = useState<Page[]>([]);
   const [activePageId, setActivePageId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => {
+    const cachedD = readCache<Design[]>(DESIGNS_CACHE_KEY, []);
+    const cachedT = readCache<Template[]>(TEMPLATES_CACHE_KEY, []);
+    return cachedD.length === 0 && cachedT.length === 0;
+  });
   const [saving, setSaving] = useState(false);
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>(() =>
+    readQueue().length > 0 ? 'offline-saved' : 'idle'
+  );
+  const [pendingSyncCount, setPendingSyncCount] = useState<number>(() => readQueue().length);
+
   const activeIdRef = useRef<string | null>(null);
   const activePageIdRef = useRef<string | null>(null);
+  const flushingRef = useRef(false);
 
   useEffect(() => {
     activePageIdRef.current = activePageId;
   }, [activePageId]);
 
-  // Load designs + templates on mount
+  const refreshQueueState = useCallback(() => {
+    const count = readQueue().length;
+    setPendingSyncCount(count);
+    return count;
+  }, []);
+
+  const retrySync = useCallback(async () => {
+    if (flushingRef.current) return;
+    if (readQueue().length === 0) {
+      setPendingSyncCount(0);
+      return;
+    }
+    flushingRef.current = true;
+    setSyncStatus('syncing');
+    try {
+      const result = await flushQueue();
+      setPendingSyncCount(result.remaining.length);
+      if (result.remaining.length === 0) {
+        setSyncStatus('saved');
+      } else {
+        setSyncStatus('offline-saved');
+      }
+    } finally {
+      flushingRef.current = false;
+    }
+  }, []);
+
+  // Track browser connectivity & replay offline outbox automatically
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleOnline = () => {
+      setIsOnline(true);
+      void retrySync();
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+      setSyncStatus((prev) => (prev === 'saving' || readQueue().length > 0 ? 'offline-saved' : prev));
+    };
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    if (navigator.onLine && readQueue().length > 0) {
+      void retrySync();
+    }
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [retrySync]);
+
+  // Stale-while-revalidate load: instant cache render, background retry refresh
+  useEffect(() => {
+    let cancelled = false;
     (async () => {
       try {
         const [d, t] = await Promise.all([
-          apiFetch<Design[]>('GET', '/api/studio/designs'),
-          apiFetch<Template[]>('GET', '/api/studio/templates'),
+          fetchWithRetry<Design[]>('/api/studio/designs', { retries: 2, timeoutMs: 8000 }),
+          fetchWithRetry<Template[]>('/api/studio/templates', { retries: 2, timeoutMs: 8000 }),
         ]);
+        if (cancelled) return;
         setDesigns(d);
         setTemplates(t);
+        writeCache(DESIGNS_CACHE_KEY, d);
+        writeCache(TEMPLATES_CACHE_KEY, t);
       } catch (e) {
-        console.error('Failed to load studio data:', e);
+        console.warn('Studio refresh fell back to local cache:', e);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const saveDesign = useCallback(async () => {
-    if (!activeIdRef.current) return;
+    const designId = activeIdRef.current;
+    if (!designId) return;
     setSaving(true);
+    setSyncStatus('saving');
+
+    const nowIso = new Date().toISOString();
+    const updatedPagesLocal: Page[] = pages.map((page) => {
+      const json = getCanvasJSONForPage(page.id);
+      if (json && json !== '{}') {
+        return { ...page, canvas_json: json, updated_at: nowIso };
+      }
+      return page;
+    });
+    const firstPageJson =
+      updatedPagesLocal.length > 0 ? updatedPagesLocal[0].canvas_json : '{}';
+
+    // Always persist locally FIRST so unstable/offline networks never lose work
+    setPages(updatedPagesLocal);
+    if (activeDesign) {
+      const localDesign: Design & { pages?: Page[] } = {
+        ...activeDesign,
+        canvas_json: firstPageJson,
+        updated_at: nowIso,
+        pages: updatedPagesLocal,
+      };
+      setActiveDesign(localDesign);
+      writeCache(designDetailKey(designId), localDesign);
+      setDesigns((prev) => {
+        const next = prev.map((d) => (d.id === designId ? { ...d, canvas_json: firstPageJson, updated_at: nowIso } : d));
+        writeCache(DESIGNS_CACHE_KEY, next);
+        return next;
+      });
+    }
+
+    let queuedAny = false;
     try {
-      const currentPages = pages;
-      for (const page of currentPages) {
-        const json = getCanvasJSONForPage(page.id);
-        if (json && json !== '{}') {
-          const updatedPage = await apiFetch<Page>('PUT', `/api/studio/pages/${page.id}`, {
-            canvas_json: json,
+      for (const page of updatedPagesLocal) {
+        if (!page.canvas_json || page.canvas_json === '{}') continue;
+        try {
+          const updatedPage = await fetchWithRetry<Page>(`/api/studio/pages/${page.id}`, {
+            method: 'PUT',
+            body: { canvas_json: page.canvas_json },
+            retries: 1,
+            timeoutMs: 7000,
           });
           setPages((prev) => prev.map((p) => (p.id === updatedPage.id ? updatedPage : p)));
+        } catch {
+          queuedAny = true;
+          enqueueMutation({
+            key: `page:PUT:${page.id}`,
+            method: 'PUT',
+            url: `/api/studio/pages/${page.id}`,
+            body: { canvas_json: page.canvas_json },
+          });
         }
       }
-      const firstPageJson = currentPages.length > 0 ? getCanvasJSONForPage(currentPages[0].id) : '{}';
-      const updated = await apiFetch<Design>('PUT', `/api/studio/designs/${activeIdRef.current}`, {
-        canvas_json: firstPageJson,
-      });
-      setDesigns((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
-      setActiveDesign(updated);
-    } catch (e) {
-      console.error('Failed to save design:', e);
+
+      try {
+        const updated = await fetchWithRetry<Design>(`/api/studio/designs/${designId}`, {
+          method: 'PUT',
+          body: { canvas_json: firstPageJson },
+          retries: 1,
+          timeoutMs: 7000,
+        });
+        setDesigns((prev) => {
+          const next = prev.map((d) => (d.id === updated.id ? updated : d));
+          writeCache(DESIGNS_CACHE_KEY, next);
+          return next;
+        });
+        setActiveDesign(updated);
+        writeCache(designDetailKey(designId), { ...updated, pages: updatedPagesLocal });
+      } catch {
+        queuedAny = true;
+        enqueueMutation({
+          key: `design:PUT:${designId}`,
+          method: 'PUT',
+          url: `/api/studio/designs/${designId}`,
+          body: { canvas_json: firstPageJson },
+        });
+      }
+
+      const pending = refreshQueueState();
+      setSyncStatus(queuedAny || pending > 0 ? 'offline-saved' : 'saved');
     } finally {
       setSaving(false);
     }
-  }, [getCanvasJSONForPage, pages]);
+  }, [getCanvasJSONForPage, pages, activeDesign, refreshQueueState]);
 
   const createDesign = useCallback(async (): Promise<string | undefined> => {
     try {
-      const d = await apiFetch<Design>('POST', '/api/studio/designs', {
-        name: 'Untitled Design',
-        canvas_json: '{}',
+      const d = await fetchWithRetry<Design>('/api/studio/designs', {
+        method: 'POST',
+        body: { name: 'Untitled Design', canvas_json: '{}' },
+        retries: 1,
+        timeoutMs: 8000,
       });
-      setDesigns((prev) => [d, ...prev]);
+      setDesigns((prev) => {
+        const next = [d, ...prev];
+        writeCache(DESIGNS_CACHE_KEY, next);
+        return next;
+      });
       setActiveDesign(d);
       activeIdRef.current = d.id;
       return d.id;
     } catch (e) {
       console.error('Failed to create design:', e);
+      setSyncStatus('error');
     }
   }, []);
 
   const createFromTemplate = useCallback(async (template: Template): Promise<string | undefined> => {
     try {
-      const d = await apiFetch<Design>('POST', '/api/studio/designs', {
-        name: template.name,
-        canvas_json: template.canvas_json,
-        width: template.width,
-        height: template.height,
+      const d = await fetchWithRetry<Design>('/api/studio/designs', {
+        method: 'POST',
+        body: {
+          name: template.name,
+          canvas_json: template.canvas_json,
+          width: template.width,
+          height: template.height,
+        },
+        retries: 1,
+        timeoutMs: 8000,
       });
-      setDesigns((prev) => [d, ...prev]);
+      setDesigns((prev) => {
+        const next = [d, ...prev];
+        writeCache(DESIGNS_CACHE_KEY, next);
+        return next;
+      });
       return d.id;
     } catch (e) {
       console.error('Failed to create from template:', e);
+      setSyncStatus('error');
     }
   }, []);
 
-  const loadDesign = useCallback(
-    async (id: string) => {
-      try {
-        const data = await apiFetch<Design & { pages?: Page[] }>('GET', `/api/studio/designs/${id}`);
+  const loadDesign = useCallback(async (id: string) => {
+    // Hydrate instantly from cache if available
+    const cached = readCache<(Design & { pages?: Page[] }) | null>(designDetailKey(id), null);
+    if (cached) {
+      setActiveDesign(cached);
+      activeIdRef.current = id;
+      const cachedPages = cached.pages && cached.pages.length > 0 ? cached.pages : [];
+      setPages(cachedPages);
+      if (cachedPages.length > 0) setActivePageId(cachedPages[0].id);
+    }
+
+    try {
+      const data = await fetchWithRetry<Design & { pages?: Page[] }>(`/api/studio/designs/${id}`, {
+        retries: 2,
+        timeoutMs: 8000,
+      });
+      // Don't overwrite locally queued unsaved edits for this design
+      const hasPending = readQueue().some(
+        (m) => m.key === `design:PUT:${id}` || (data.pages || []).some((p) => m.key === `page:PUT:${p.id}`)
+      );
+      if (!hasPending) {
         setActiveDesign(data);
         activeIdRef.current = id;
         const pList = data.pages && data.pages.length > 0 ? data.pages : [];
         setPages(pList);
-        if (pList.length > 0) {
-          setActivePageId(pList[0].id);
-        }
-      } catch (e) {
-        console.error('Failed to load design:', e);
+        if (pList.length > 0) setActivePageId(pList[0].id);
+        writeCache(designDetailKey(id), data);
+      } else {
+        setSyncStatus('offline-saved');
       }
-    },
-    []
-  );
+    } catch (e) {
+      if (!cached) {
+        console.error('Failed to load design:', e);
+        setSyncStatus('error');
+      }
+    }
+  }, []);
 
   const deleteDesign = useCallback(
     async (id: string) => {
       try {
-        await apiFetch('DELETE', `/api/studio/designs/${id}`);
-        setDesigns((prev) => prev.filter((d) => d.id !== id));
+        await fetchWithRetry(`/api/studio/designs/${id}`, { method: 'DELETE', retries: 1 });
+        setDesigns((prev) => {
+          const next = prev.filter((d) => d.id !== id);
+          writeCache(DESIGNS_CACHE_KEY, next);
+          return next;
+        });
         if (activeDesign?.id === id) {
           setActiveDesign(null);
           activeIdRef.current = null;
@@ -138,6 +314,7 @@ export function useDesigns(getCanvasJSONForPage: (pageId: string) => string) {
         }
       } catch (e) {
         console.error('Failed to delete design:', e);
+        setSyncStatus('error');
       }
     },
     [activeDesign]
@@ -145,15 +322,40 @@ export function useDesigns(getCanvasJSONForPage: (pageId: string) => string) {
 
   const renameDesign = useCallback(
     async (id: string, name: string) => {
+      // Optimistic local update + cache + offline fallback
+      setDesigns((prev) => {
+        const next = prev.map((d) => (d.id === id ? { ...d, name } : d));
+        writeCache(DESIGNS_CACHE_KEY, next);
+        return next;
+      });
+      if (activeDesign?.id === id) {
+        setActiveDesign({ ...activeDesign, name });
+      }
       try {
-        const updated = await apiFetch<Design>('PUT', `/api/studio/designs/${id}`, { name });
-        setDesigns((prev) => prev.map((d) => (d.id === id ? updated : d)));
+        const updated = await fetchWithRetry<Design>(`/api/studio/designs/${id}`, {
+          method: 'PUT',
+          body: { name },
+          retries: 1,
+          timeoutMs: 6000,
+        });
+        setDesigns((prev) => {
+          const next = prev.map((d) => (d.id === id ? updated : d));
+          writeCache(DESIGNS_CACHE_KEY, next);
+          return next;
+        });
         if (activeDesign?.id === id) setActiveDesign(updated);
-      } catch (e) {
-        console.error('Failed to rename design:', e);
+      } catch {
+        enqueueMutation({
+          key: `design:rename:${id}`,
+          method: 'PUT',
+          url: `/api/studio/designs/${id}`,
+          body: { name },
+        });
+        refreshQueueState();
+        setSyncStatus('offline-saved');
       }
     },
-    [activeDesign]
+    [activeDesign, refreshQueueState]
   );
 
   const addPage = useCallback(
@@ -165,8 +367,10 @@ export function useDesigns(getCanvasJSONForPage: (pageId: string) => string) {
           const refPage = pages.find((p) => p.id === afterId);
           if (refPage) afterSortOrder = refPage.sort_order;
         }
-        const page = await apiFetch<Page>('POST', `/api/studio/designs/${activeIdRef.current}/pages`, {
-          after_sort_order: afterSortOrder,
+        const page = await fetchWithRetry<Page>(`/api/studio/designs/${activeIdRef.current}/pages`, {
+          method: 'POST',
+          body: { after_sort_order: afterSortOrder },
+          retries: 1,
         });
         setPages((prev) => {
           const next = [...prev];
@@ -181,39 +385,41 @@ export function useDesigns(getCanvasJSONForPage: (pageId: string) => string) {
         setActivePageId(page.id);
       } catch (e) {
         console.error('Failed to add page:', e);
+        setSyncStatus('error');
       }
     },
     [pages]
   );
 
-  const duplicatePage = useCallback(
-    async (pageId: string) => {
-      try {
-        const page = await apiFetch<Page>('POST', `/api/studio/pages/${pageId}/duplicate`);
-        setPages((prev) => {
-          const next = [...prev];
-          const orig = prev.find((p) => p.id === pageId);
-          if (orig) {
-            next.forEach((p) => {
-              if (p.sort_order > orig.sort_order) p.sort_order += 1;
-            });
-          }
-          next.push(page);
-          return next.sort((a, b) => a.sort_order - b.sort_order);
-        });
-        setActivePageId(page.id);
-      } catch (e) {
-        console.error('Failed to duplicate page:', e);
-      }
-    },
-    []
-  );
+  const duplicatePage = useCallback(async (pageId: string) => {
+    try {
+      const page = await fetchWithRetry<Page>(`/api/studio/pages/${pageId}/duplicate`, {
+        method: 'POST',
+        retries: 1,
+      });
+      setPages((prev) => {
+        const next = [...prev];
+        const orig = prev.find((p) => p.id === pageId);
+        if (orig) {
+          next.forEach((p) => {
+            if (p.sort_order > orig.sort_order) p.sort_order += 1;
+          });
+        }
+        next.push(page);
+        return next.sort((a, b) => a.sort_order - b.sort_order);
+      });
+      setActivePageId(page.id);
+    } catch (e) {
+      console.error('Failed to duplicate page:', e);
+      setSyncStatus('error');
+    }
+  }, []);
 
   const deletePage = useCallback(
     async (pageId: string) => {
       if (pages.length <= 1) return;
       try {
-        await apiFetch('DELETE', `/api/studio/pages/${pageId}`);
+        await fetchWithRetry(`/api/studio/pages/${pageId}`, { method: 'DELETE', retries: 1 });
         const remaining = pages.filter((p) => p.id !== pageId);
         setPages(remaining);
         if (activePageIdRef.current === pageId && remaining.length > 0) {
@@ -221,6 +427,7 @@ export function useDesigns(getCanvasJSONForPage: (pageId: string) => string) {
         }
       } catch (e) {
         console.error('Failed to delete page:', e);
+        setSyncStatus('error');
       }
     },
     [pages]
@@ -228,14 +435,26 @@ export function useDesigns(getCanvasJSONForPage: (pageId: string) => string) {
 
   const renamePage = useCallback(
     async (pageId: string, title: string) => {
+      setPages((prev) => prev.map((p) => (p.id === pageId ? { ...p, title } : p)));
       try {
-        const updated = await apiFetch<Page>('PUT', `/api/studio/pages/${pageId}`, { title });
+        const updated = await fetchWithRetry<Page>(`/api/studio/pages/${pageId}`, {
+          method: 'PUT',
+          body: { title },
+          retries: 1,
+        });
         setPages((prev) => prev.map((p) => (p.id === pageId ? updated : p)));
-      } catch (e) {
-        console.error('Failed to rename page:', e);
+      } catch {
+        enqueueMutation({
+          key: `page:rename:${pageId}`,
+          method: 'PUT',
+          url: `/api/studio/pages/${pageId}`,
+          body: { title },
+        });
+        refreshQueueState();
+        setSyncStatus('offline-saved');
       }
     },
-    []
+    [refreshQueueState]
   );
 
   const switchToPage = useCallback((pageId: string) => {
@@ -253,6 +472,10 @@ export function useDesigns(getCanvasJSONForPage: (pageId: string) => string) {
     activePage,
     loading,
     saving,
+    isOnline,
+    syncStatus,
+    pendingSyncCount,
+    retrySync,
     createDesign,
     createFromTemplate,
     loadDesign,
