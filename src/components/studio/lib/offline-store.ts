@@ -53,15 +53,15 @@ export function writeCache<T>(key: string, value: T, storage?: StorageLike): boo
   }
 }
 
-/**
- * Collapses repeated writes to the same dedup key so reconnecting after
- * editing offline replays only the latest snapshot per page/design.
- */
 export interface EnqueueResult {
   queue: QueuedMutation[];
   persisted: boolean;
 }
 
+/**
+ * Collapses repeated writes to the same dedup key so reconnecting after
+ * editing offline replays only the latest snapshot per page/design.
+ */
 export function enqueueMutation(
   mutation: Omit<QueuedMutation, 'updatedAt'> & { updatedAt?: number },
   storage?: StorageLike
