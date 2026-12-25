@@ -22,7 +22,7 @@ import {
 import { useEditor } from '../context';
 import { TemplateCard } from './template-card';
 import { DesignList } from './design-list';
-import { compressImageForNetwork } from '../lib/offline-store';
+import { compressImageForNetwork, isRetryableStatus } from '../lib/offline-store';
 
 type Section = 'templates' | 'layers' | 'text' | 'shapes' | 'images' | 'background' | 'designs';
 
@@ -97,7 +97,7 @@ async function uploadWithOfflineFallback(
     if (resp.ok && data?.url) {
       return { url: data.url };
     }
-    if (!resp.ok && resp.status >= 400 && resp.status < 500) {
+    if (!resp.ok && !isRetryableStatus(resp.status)) {
       return { error: data?.error || `Failed to upload ${file.name}` };
     }
     if (fallbackDataUrl) {

@@ -78,7 +78,7 @@ function isNetworkFirstApi(pathname) {
   return NETWORK_FIRST_API_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(prefix + "/"));
 }
 
-async function cacheFirst(request) {
+async function cacheFirst(request, event) {
   const cache = await caches.open(STATIC_CACHE);
   const url = new URL(request.url);
   const hit = await cache.match(request, {
@@ -88,7 +88,7 @@ async function cacheFirst(request) {
   try {
     const res = await fetch(request);
     if (res && res.ok && res.type === "basic") {
-      cache.put(request, res.clone()).catch(() => undefined);
+      event.waitUntil(cache.put(request, res.clone()).catch(() => undefined));
     }
     return res;
   } catch {
@@ -120,7 +120,7 @@ async function staleWhileRevalidate(request, event) {
   });
 }
 
-async function networkFirstApi(request) {
+async function networkFirstApi(request, event) {
   const cache = await caches.open(API_CACHE);
   try {
     const controller = new AbortController();
@@ -128,7 +128,7 @@ async function networkFirstApi(request) {
     const res = await fetch(request, { signal: controller.signal });
     clearTimeout(timer);
     if (res && res.ok) {
-      cache.put(request, res.clone()).catch(() => undefined);
+      event.waitUntil(cache.put(request, res.clone()).catch(() => undefined));
     }
     return res;
   } catch {
@@ -141,7 +141,7 @@ async function networkFirstApi(request) {
   }
 }
 
-async function networkFirstNavigation(request) {
+async function networkFirstNavigation(request, event) {
   const cache = await caches.open(STATIC_CACHE);
   try {
     const controller = new AbortController();
@@ -149,7 +149,7 @@ async function networkFirstNavigation(request) {
     const res = await fetch(request, { signal: controller.signal });
     clearTimeout(timer);
     if (res && res.ok) {
-      cache.put(request, res.clone()).catch(() => undefined);
+      event.waitUntil(cache.put(request, res.clone()).catch(() => undefined));
     }
     return res;
   } catch {
@@ -170,15 +170,15 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
 
   if (request.mode === "navigate") {
-    event.respondWith(networkFirstNavigation(request));
+    event.respondWith(networkFirstNavigation(request, event));
     return;
   }
   if (isStaticAsset(url.pathname)) {
-    event.respondWith(cacheFirst(request));
+    event.respondWith(cacheFirst(request, event));
     return;
   }
   if (isNetworkFirstApi(url.pathname)) {
-    event.respondWith(networkFirstApi(request));
+    event.respondWith(networkFirstApi(request, event));
     return;
   }
   if (isSwrApi(url.pathname)) {

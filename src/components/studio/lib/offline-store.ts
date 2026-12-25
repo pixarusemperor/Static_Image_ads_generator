@@ -103,6 +103,19 @@ export function readQueue(storage?: StorageLike): QueuedMutation[] {
   }
 }
 
+export function dequeueIfNotNewer(
+  key: string,
+  sentUpdatedAt: number,
+  storage?: StorageLike
+): QueuedMutation[] {
+  const current = readQueue(storage);
+  const next = current.filter((m) => !(m.key === key && m.updatedAt <= sentUpdatedAt));
+  if (next.length !== current.length) {
+    saveQueue(next, storage);
+  }
+  return next;
+}
+
 export function saveQueue(items: QueuedMutation[], storage?: StorageLike): void {
   const s = getStorage(storage);
   if (!s) return;
@@ -136,7 +149,7 @@ function defaultIsOnline(): boolean {
   return navigator.onLine;
 }
 
-function isRetryableStatus(status: number): boolean {
+export function isRetryableStatus(status: number): boolean {
   return status === 408 || status === 429 || status >= 500;
 }
 

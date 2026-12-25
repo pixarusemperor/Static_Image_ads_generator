@@ -134,6 +134,40 @@ test('fetchWithRetry does not replay mutations on 204 No Content or non-JSON 200
   assert.equal(callsHtml, 1);
 });
 
+test('isRetryableStatus classifies 408/429/5xx as retryable and other 4xx as fatal', () => {
+  assert.equal(store.isRetryableStatus(408), true);
+  assert.equal(store.isRetryableStatus(429), true);
+  assert.equal(store.isRetryableStatus(500), true);
+  assert.equal(store.isRetryableStatus(503), true);
+  assert.equal(store.isRetryableStatus(400), false);
+  assert.equal(store.isRetryableStatus(401), false);
+  assert.equal(store.isRetryableStatus(403), false);
+  assert.equal(store.isRetryableStatus(404), false);
+  assert.equal(store.isRetryableStatus(422), false);
+});
+
+test('dequeueIfNotNewer removes stale entry while preserving newer mutation and other keys', () => {
+  const storage = makeMemoryStorage();
+  store.enqueueMutation({ key: 'page:PUT:p1', method: 'PUT', url: '/p1', body: { v: 1 }, updatedAt: 100 }, storage);
+  store.enqueueMutation({ key: 'design:rename:d1', method: 'PUT', url: '/d1', body: { name: 'New' }, updatedAt: 250 }, storage);
+  store.enqueueMutation({ key: 'page:PUT:p2', method: 'PUT', url: '/p2', body: { v: 1 }, updatedAt: 150 }, storage);
+
+  const after1 = store.dequeueIfNotNewer('design:rename:d1', 200, storage);
+  assert.equal(after1.length, 3);
+  assert.equal(after1.find((m) => m.key === 'design:rename:d1')?.body.name, 'New');
+
+  const after2 = store.dequeueIfNotNewer('page:PUT:p1', 100, storage);
+  assert.equal(after2.length, 2);
+  assert.equal(after2.find((m) => m.key === 'page:PUT:p1'), undefined);
+  assert.ok(after2.find((m) => m.key === 'page:PUT:p2'));
+
+  store.dequeueIfNotNewer('design:rename:d1', 250, storage);
+  const after4 = store.dequeueIfNotNewer('page:PUT:p2', 200, storage);
+  assert.equal(after4.length, 0);
+  assert.equal(store.readQueue(storage).length, 0);
+  assert.equal(storage.getItem('superads:v1:outbox'), null);
+});
+
 test('isRetryableError rejects non-retryable 4xx and accepts offline/timeout/408/429/5xx', () => {
   assert.equal(store.isRetryableError(Object.assign(new Error('not found'), { status: 404 })), false);
   assert.equal(store.isRetryableError(Object.assign(new Error('bad request'), { status: 400 })), false);
