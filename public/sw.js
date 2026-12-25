@@ -122,11 +122,10 @@ async function staleWhileRevalidate(request, event) {
 
 async function networkFirstApi(request, event) {
   const cache = await caches.open(API_CACHE);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8000);
     const res = await fetch(request, { signal: controller.signal });
-    clearTimeout(timer);
     if (res && res.ok) {
       event.waitUntil(cache.put(request, res.clone()).catch(() => undefined));
     }
@@ -138,16 +137,17 @@ async function networkFirstApi(request, event) {
       status: 503,
       headers: { "Content-Type": "application/json" },
     });
+  } finally {
+    clearTimeout(timer);
   }
 }
 
 async function networkFirstNavigation(request, event) {
   const cache = await caches.open(STATIC_CACHE);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6000);
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 6000);
     const res = await fetch(request, { signal: controller.signal });
-    clearTimeout(timer);
     if (res && res.ok) {
       event.waitUntil(cache.put(request, res.clone()).catch(() => undefined));
     }
@@ -159,6 +159,8 @@ async function networkFirstNavigation(request, event) {
       "<!doctype html><html><body style='font-family:sans-serif;padding:24px;background:#0f172a;color:#f8fafc'><h2>Offline</h2><p>Reconnect briefly once to cache SuperAds Studio for offline editing.</p></body></html>",
       { status: 503, headers: { "Content-Type": "text/html; charset=utf-8" } }
     );
+  } finally {
+    clearTimeout(timer);
   }
 }
 

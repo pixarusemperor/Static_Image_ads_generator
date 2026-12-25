@@ -82,7 +82,7 @@ export function useDesigns(getCanvasJSONForPage: (pageId: string) => string) {
 
   const activeIdRef = useRef<string | null>(null);
   const activePageIdRef = useRef<string | null>(null);
-  const flushingRef = useRef(false);
+  const activeFlushRef = useRef<Promise<void> | null>(null);
 
   useEffect(() => {
     activePageIdRef.current = activePageId;
@@ -95,27 +95,30 @@ export function useDesigns(getCanvasJSONForPage: (pageId: string) => string) {
   }, []);
 
   const retrySync = useCallback(async () => {
-    if (flushingRef.current) return;
+    if (activeFlushRef.current) return activeFlushRef.current;
     if (readQueue().length === 0) {
       setPendingSyncCount(0);
       setSyncStatus((prev) => (prev === 'offline-saved' ? 'saved' : prev));
       return;
     }
-    flushingRef.current = true;
-    setSyncStatus('syncing');
-    try {
-      const result = await flushQueue();
-      setPendingSyncCount(result.remaining.length);
-      if (result.dropped.length > 0) {
-        setSyncStatus('error');
-      } else if (result.remaining.length === 0) {
-        setSyncStatus('saved');
-      } else {
-        setSyncStatus('offline-saved');
+    const run = (async () => {
+      setSyncStatus('syncing');
+      try {
+        const result = await flushQueue();
+        setPendingSyncCount(result.remaining.length);
+        if (result.dropped.length > 0) {
+          setSyncStatus('error');
+        } else if (result.remaining.length === 0) {
+          setSyncStatus('saved');
+        } else {
+          setSyncStatus('offline-saved');
+        }
+      } finally {
+        activeFlushRef.current = null;
       }
-    } finally {
-      flushingRef.current = false;
-    }
+    })();
+    activeFlushRef.current = run;
+    return run;
   }, []);
 
   // Track browser connectivity & replay offline outbox automatically
@@ -220,6 +223,10 @@ export function useDesigns(getCanvasJSONForPage: (pageId: string) => string) {
           dequeueIfNotNewer(`page:PUT:${page.id}`, pageSentAt);
           const mergedPage = overlayQueuedPages([updatedPage], readQueue())[0];
           setPages((prev) => prev.map((p) => (p.id === mergedPage.id ? mergedPage : p)));
+          updateCachedDesignDetail(designId, (d) => ({
+            ...d,
+            pages: (d.pages ?? updatedPagesLocal).map((p) => (p.id === mergedPage.id ? mergedPage : p)),
+          }));
         } catch (err) {
           if (!isRetryableError(err)) {
             console.error(`Failed to save page ${page.id}:`, err);
@@ -248,14 +255,15 @@ export function useDesigns(getCanvasJSONForPage: (pageId: string) => string) {
         dequeueIfNotNewer(`design:PUT:${designId}`, designSentAt);
         const liveQueue = readQueue();
         const mergedDesign = overlayQueuedDesign(updated, liveQueue);
-        const mergedPages = overlayQueuedPages(updatedPagesLocal, liveQueue);
         setDesigns((prev) => {
           const next = prev.map((d) => (d.id === mergedDesign.id ? mergedDesign : d));
           writeCache(DESIGNS_CACHE_KEY, next);
           return next;
         });
         setActiveDesign((prev) => (prev?.id === mergedDesign.id ? mergedDesign : prev));
-        writeCache(designDetailKey(designId), { ...mergedDesign, pages: mergedPages });
+        const existingDetail = readCache<(Design & { pages?: Page[] }) | null>(designDetailKey(designId), null);
+        const nextPages = overlayQueuedPages(existingDetail?.pages ?? updatedPagesLocal, liveQueue);
+        writeCache(designDetailKey(designId), { ...existingDetail, ...mergedDesign, pages: nextPages });
       } catch (err) {
         if (!isRetryableError(err)) {
           console.error(`Failed to save design ${designId}:`, err);
