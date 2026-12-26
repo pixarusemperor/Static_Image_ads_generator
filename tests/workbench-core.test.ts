@@ -417,3 +417,59 @@ test('listAssets does not resurrect MD5-deduped manifest duplicates from disk sc
     fs.rmSync(temp, { recursive: true, force: true });
   }
 });
+
+test('Safari generation is strictly isolated from Sandha copy, assets, pricing, and funnel labels (Q49)', () => {
+  const safariBatch = generateBatch({
+    brand: 'Safari',
+    conceptText: 'Offre decouverte simple et rapide.',
+    count: 12,
+  });
+  assert.equal(safariBatch.variants.length, 12);
+  const leakPattern = /\b(azadi|sandha|bangala|w25|w68)\b|bitter\s+cola|huile\s+indienne|inset-amber-cork|30\s*ml|50\.000\s*F|10\.000\s*F/i;
+  for (const variant of safariBatch.variants) {
+    assert.equal(variant.status, 'Draft');
+    assert.equal(variant.compliance.blocked, false);
+    assert.equal(variant.compliance.ok, true);
+    assert.equal(variant.funnelConfig.workflow, 'SAFARI');
+    const serialized = JSON.stringify({
+      name: variant.name,
+      diversityTag: variant.diversityTag,
+      funnelConfig: variant.funnelConfig,
+      copy: variant.copy,
+      variables: variant.variables,
+    });
+    assert.equal(leakPattern.test(serialized), false, `unexpected Sandha leak in Safari ${variant.templateId}: ${serialized}`);
+  }
+  assert.equal(leakPattern.test(JSON.stringify(safariBatch.prompts)), false);
+
+  const termLeak = generateBatch({
+    brand: 'Safari',
+    conceptText: 'Offre speciale bangala',
+    count: 2,
+  });
+  assert.ok(termLeak.variants.length >= 1);
+  for (const variant of termLeak.variants) {
+    assert.equal(variant.status, 'Blocked');
+    assert.equal(variant.compliance.blocked, true);
+    assert.ok(variant.compliance.issues.some((i) => i.code === 'cross-brand-leak' && i.severity === 'block'));
+  }
+
+  const assetLeak = generateBatch({
+    brand: 'Safari',
+    conceptText: 'Offre neutre',
+    count: 2,
+    platePool: [
+      {
+        plateId: 'injected-sandha',
+        url: '/templates/assets/ladbible-237/inset-amber-cork.jpg',
+        status: 'clean',
+      },
+    ],
+  });
+  assert.ok(assetLeak.variants.length >= 1);
+  for (const variant of assetLeak.variants) {
+    assert.equal(variant.status, 'Blocked');
+    assert.equal(variant.compliance.blocked, true);
+    assert.ok(variant.compliance.issues.some((i) => i.code === 'cross-brand-leak' && i.severity === 'block'));
+  }
+});

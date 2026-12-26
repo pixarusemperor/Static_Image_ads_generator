@@ -1387,8 +1387,15 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         const manifest = readHubJson('manifest.json');
         const rawAssets = Array.isArray(manifest?.assets) ? manifest.assets : [];
         const flagged = new Set(['policy-risk', 'watermark', 'other-brand']);
+        const flaggedTagPattern = /branded-bottle|watermark|nudity/i;
         const filtered = rawAssets.filter((a) => {
-          if (!includeFlagged && (a.hardBlock || flagged.has(a.classification))) return false;
+          const isFlagged = Boolean(
+            a.hardBlock ||
+            a.hard_block ||
+            flagged.has(a.classification) ||
+            (Array.isArray(a.tags) && a.tags.some((t) => flaggedTagPattern.test(String(t))))
+          );
+          if (!includeFlagged && isFlagged) return false;
           if (classification && a.classification !== classification) return false;
           return true;
         });

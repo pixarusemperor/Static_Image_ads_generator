@@ -75,7 +75,7 @@ interface GalleryVariant {
   thumbUrl?: string;
   fadeBaked?: boolean;
   funnelConfig?: {
-    workflow: 'W25' | 'W68';
+    workflow: 'W25' | 'W68' | 'SAFARI';
     priceLabel: string;
   };
   variables: Record<string, unknown>;
@@ -210,8 +210,8 @@ function toWinnersCsv(items: GalleryVariant[], reviews: Record<string, ReviewEnt
         v.angle,
         v.scene,
         v.copy.tone || 'hybrid',
-        v.funnelConfig?.workflow || 'W25',
-        v.funnelConfig?.priceLabel || '50.000F',
+        v.funnelConfig?.workflow || (/safari/i.test(v.brand) ? 'SAFARI' : 'W25'),
+        v.funnelConfig?.priceLabel || (/safari/i.test(v.brand) ? 'Voir offre' : '50.000F'),
         v.copy.headline.replace(/\[|\]/g, ''),
         v.copy.primaryText,
         v.copy.cta || 'Envoyer un message WhatsApp',
@@ -881,7 +881,7 @@ export function Workbench() {
     try {
       const res = await fetch('/api/assemble', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({
           templateId: variant.templateId,
           presetId: variant.presetId && variant.batchId === 'sandha-presets' ? variant.presetId : undefined,
@@ -927,7 +927,11 @@ export function Workbench() {
                 angle: v.angle,
                 scene: v.scene,
                 tone: v.copy.tone || 'hybrid',
-                hiddenFunnel: v.funnelConfig || { workflow: 'W25', priceLabel: '50.000F' },
+                hiddenFunnel:
+                  v.funnelConfig ||
+                  (/safari/i.test(v.brand)
+                    ? { workflow: 'SAFARI', priceLabel: 'Voir offre' }
+                    : { workflow: 'W25', priceLabel: '50.000F' }),
                 headline: v.copy.headline.replace(/\[|\]/g, ''),
                 primaryText: v.copy.primaryText,
                 note: reviews[v.id]?.note || '',
@@ -946,7 +950,7 @@ export function Workbench() {
         try {
           const res = await fetch('/api/assemble', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
             body: JSON.stringify({
               templateId: v.templateId,
               presetId: v.presetId && v.batchId === 'sandha-presets' ? v.presetId : undefined,
@@ -1447,7 +1451,12 @@ export function Workbench() {
               const isRejected = revStatus === 'rejected';
               const isFocused = idx === focusedIndex;
               const isRevisingThis = reviseTargetId === variant.id;
-              const funnelLabel = variant.funnelConfig?.workflow === 'W68' ? 'W68 · 10.000F' : 'W25 · 50.000F';
+              const funnelLabel =
+                variant.funnelConfig?.workflow === 'SAFARI'
+                  ? 'Safari · Voir offre'
+                  : variant.funnelConfig?.workflow === 'W68'
+                    ? 'W68 · 10.000F'
+                    : 'W25 · 50.000F';
 
               return (
                 <article

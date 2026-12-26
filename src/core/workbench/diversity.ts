@@ -127,8 +127,8 @@ export interface VariantCopy {
 }
 
 export interface FunnelConfigMeta {
-  workflow: 'W25' | 'W68';
-  priceLabel: '50.000F' | '10.000F / 30 ml';
+  workflow: 'W25' | 'W68' | 'SAFARI';
+  priceLabel: '50.000F' | '10.000F / 30 ml' | 'Voir offre';
 }
 
 export interface DiversityVariant {
@@ -247,6 +247,64 @@ const ANGLE_COPY: Record<
   },
 };
 
+const SAFARI_ANGLE_COPY: Record<
+  (typeof DIVERSITY_ANGLES)[number],
+  {
+    hook2p: string;
+    hook3p: string;
+    highlight: string;
+    body2p: string;
+    body3p: string;
+    badge: string;
+    visual: string;
+  }
+> = {
+  secret: {
+    hook2p: 'CE QUE TU [MANQUES PEUT-ETRE]',
+    hook3p: 'UNE DECOUVERTE [QUI FAIT PARLER]',
+    highlight: 'A DECOUVRIR',
+    body2p:
+      'Découvre une offre simple pensée pour ton quotidien à Douala et Yaoundé. Clique sur WhatsApp pour poser tes questions.',
+    body3p:
+      'De plus en plus de clients comparent les options disponibles avant de commander. Voici l’essentiel présenté clairement.',
+    badge: 'FOCUS 237',
+    visual: 'clean modern lifestyle scene in Douala under soft natural daylight, neutral props, no text',
+  },
+  warning: {
+    hook2p: 'NE PASSE PAS [A COTE DE CA]',
+    hook3p: 'CE QUE [BEAUCOUP IGNORENT]',
+    highlight: 'A SAVOIR',
+    body2p:
+      'Avant de choisir, vérifie les détails qui comptent vraiment. Écris-nous pour recevoir les informations complètes.',
+    body3p:
+      'Prendre deux minutes pour comparer évite bien des erreurs. Tous les détails sont disponibles sur demande.',
+    badge: 'INFO 237',
+    visual: 'attentive person checking smartphone in bright modern living room, natural light, no text',
+  },
+  testimony: {
+    hook2p: 'PRET A [VOIR LA DIFFERENCE] ?',
+    hook3p: 'ILS PARTAGENT [LEUR EXPERIENCE]',
+    highlight: 'AVIS CLIENT',
+    body2p:
+      'Des retours simples et concrets recueillis sur le terrain. Commande facile et accompagnement réactif sur WhatsApp.',
+    body3p:
+      'Les premiers clients apprécient la simplicité du service et la rapidité de réponse au quotidien.',
+    badge: 'AVIS 237',
+    visual: 'smiling customer in bright African neighborhood courtyard, candid daylight photo, no text',
+  },
+  curiosity: {
+    hook2p: 'POURQUOI ON EN [PARLE AUTANT] ?',
+    hook3p: 'CE QUI [ATTIRE L’ATTENTION]',
+    highlight: 'NOUVEAUTE',
+    body2p:
+      'Un détail change tout quand l’offre est claire. Écris sur WhatsApp pour en savoir plus dès maintenant.',
+    body3p:
+      'Une nouveauté suscite la curiosité dans le quartier grâce à sa simplicité et son approche transparente.',
+    badge: 'ACTU 237',
+    visual: 'two friends chatting near a bright neighborhood shop in Douala, candid daylight photo, no text',
+  },
+};
+
 const PERSONA_CONTEXT: Record<(typeof DIVERSITY_PERSONAS)[number], string> = {
   elder: 'a calm Cameroonian man in his 50s',
   newlywed: 'a young Cameroonian couple in their 30s',
@@ -326,7 +384,9 @@ export function lintCompliance(
   }
 
   // HARD BLOCK 2: Q49 cross-brand isolation (AZADI/Sandha <-> Safari)
-  const forbiddenBrand = /safari/i.test(brand) ? /\b(azadi|sandha)\b/gi : /\bsafari\b/gi;
+  const forbiddenBrand = /safari/i.test(brand)
+    ? /\b(azadi|sandha|bangala|w25|w68)\b|bitter\s+cola|huile\s+indienne|inset-amber-cork/gi
+    : /\bsafari\b/gi;
   let brandMatch: RegExpExecArray | null;
   while ((brandMatch = forbiddenBrand.exec(source)) !== null) {
     const found = brandMatch[0];
@@ -411,7 +471,36 @@ export function lintCompliance(
   };
 }
 
-function defaultPlatePool(): PlateCandidate[] {
+export function neutralSafariPlates(): PlateCandidate[] {
+  const palettes = [
+    ['#1e1b4b', '#4c1d95'],
+    ['#172554', '#0f766e'],
+    ['#3b0764', '#831843'],
+    ['#1f2937', '#4338ca'],
+    ['#0f172a', '#1d4ed8'],
+    ['#14532d', '#0f766e'],
+    ['#312e81', '#0e7490'],
+    ['#1e293b', '#334155'],
+    ['#064e3b', '#115e59'],
+    ['#4a044e', '#701a75'],
+    ['#172554', '#3730a3'],
+    ['#0c4a6e', '#1e3a8a'],
+  ];
+  return palettes.map(([from, to], index) => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient></defs><rect width="1080" height="1350" fill="url(#g)"/></svg>`;
+    const dataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    return {
+      plateId: `safari-neutral-${index + 1}`,
+      filename: `safari-neutral-${index + 1}.svg`,
+      url: dataUrl,
+      thumbUrl: dataUrl,
+      status: 'clean',
+    };
+  });
+}
+
+function defaultPlatePool(isSafari = false): PlateCandidate[] {
+  if (isSafari) return neutralSafariPlates();
   const seen = new Set<string>();
   const pool: PlateCandidate[] = [];
   for (const ad of SANDHA_PRESET_PACK.ads) {
@@ -440,7 +529,7 @@ function buildCopy(params: {
   vocSnippet?: string;
 }): VariantCopy {
   const isSafari = /safari/i.test(params.brand);
-  const angleCopy = ANGLE_COPY[params.angle];
+  const angleCopy = isSafari ? SAFARI_ANGLE_COPY[params.angle] : ANGLE_COPY[params.angle];
   const footerTag = isSafari ? 'DOUALA · SAFARI' : 'DOUALA · YAOUNDE';
   const concept = (params.conceptText || '').trim();
   const baseHook = params.tone === '2p-direct' ? angleCopy.hook2p : angleCopy.hook3p;
@@ -451,14 +540,19 @@ function buildCopy(params: {
       : baseHook;
 
   const baseBody = params.tone === '2p-direct' ? angleCopy.body2p : angleCopy.body3p;
-  const priceLine =
-    params.funnelConfig.workflow === 'W68'
+  const priceLine = isSafari
+    ? 'Demande les détails sur WhatsApp.'
+    : params.funnelConfig.workflow === 'W68'
       ? 'Format 30 ml disponible à 10.000F.'
       : 'Protocole complet : 50.000F (quantité limitée).';
 
   const primaryText = concept
-    ? `${concept}\n\n${baseBody}\n\n${priceLine}\nÉcris sur WhatsApp en privé.`
-    : `${baseBody}\n\n${priceLine}\nÉcris sur WhatsApp en privé.`;
+    ? isSafari
+      ? `${concept}\n\n${baseBody}\n\n${priceLine}`
+      : `${concept}\n\n${baseBody}\n\n${priceLine}\nÉcris sur WhatsApp en privé.`
+    : isSafari
+      ? `${baseBody}\n\n${priceLine}`
+      : `${baseBody}\n\n${priceLine}\nÉcris sur WhatsApp en privé.`;
 
   const badgeText = params.format.templateId === 'ladbible-237' ? angleCopy.badge : params.format.badge;
   return {
@@ -489,11 +583,13 @@ function buildVariables(params: {
   format: DiversityFormatDef;
   fadeBaked: boolean;
   funnelConfig: FunnelConfigMeta;
+  isSafari: boolean;
 }): Record<string, unknown> {
-  const { templateId, plate, copy, angle, format, fadeBaked, funnelConfig } = params;
+  const { templateId, plate, copy, angle, format, fadeBaked, funnelConfig, isSafari } = params;
   const headline = copy.headline;
   const plainHeadline = headline.replace(/\[|\]/g, '');
   const shortLine = copy.primaryText.split('\n')[0].slice(0, 120);
+  const secondaryImage = isSafari ? plate.url : '/templates/assets/ladbible-237/inset-amber-cork.jpg';
 
   if (templateId === 'ladbible-237') {
     return {
@@ -501,8 +597,8 @@ function buildVariables(params: {
       height: 1350,
       backgroundImage: plate.url,
       badgeText: copy.badgeText || format.badge,
-      insetImage: '/templates/assets/ladbible-237/inset-amber-cork.jpg',
-      showInset: true,
+      insetImage: isSafari ? '' : secondaryImage,
+      showInset: !isSafari,
       headline,
       underlineColor: '#E50914',
       accentColor: '#E50914',
@@ -545,10 +641,10 @@ function buildVariables(params: {
       width: 1080,
       height: 1080,
       subjectImage: plate.url,
-      mysteryImage: '/templates/assets/ladbible-237/inset-amber-cork.jpg',
+      mysteryImage: secondaryImage,
       headlineWhite: split.white,
       headlineYellow: split.yellow,
-      footerReassurance: `${funnelConfig.priceLabel} · LIVRAISON DISCRETE`,
+      footerReassurance: isSafari ? 'LIVRAISON DISCRETE' : `${funnelConfig.priceLabel} · LIVRAISON DISCRETE`,
       fadeBaked,
     };
   }
@@ -574,8 +670,8 @@ function buildVariables(params: {
       headerLine1: words.slice(0, 3).join(' ') || plainHeadline,
       headerLine2: words.slice(3).join(' ') || 'DISCRET ET RAPIDE',
       subjectImage: plate.url,
-      productImage: '/templates/assets/ladbible-237/inset-amber-cork.jpg',
-      priceBadgeText: `PRIX ${funnelConfig.priceLabel}`,
+      productImage: secondaryImage,
+      priceBadgeText: isSafari ? funnelConfig.priceLabel.toUpperCase() : `PRIX ${funnelConfig.priceLabel}`,
       footerLine1: 'COMMANDE EN PRIVE SUR WHATSAPP',
       footerLine2: 'PAIEMENT A LA LIVRAISON',
       fadeBaked,
@@ -587,8 +683,8 @@ function buildVariables(params: {
       width: 1080,
       height: 1080,
       topBackgroundImage: plate.url,
-      productImage: '/templates/assets/ladbible-237/inset-amber-cork.jpg',
-      priceBadgeText: `PRIX ${funnelConfig.priceLabel}`,
+      productImage: secondaryImage,
+      priceBadgeText: isSafari ? funnelConfig.priceLabel.toUpperCase() : `PRIX ${funnelConfig.priceLabel}`,
       title: words.slice(0, 3).join(' ') || plainHeadline,
       subtitle: words.slice(3).join(' ') || 'VOUS ME DIREZ MERCI',
       bodyParagraph: shortLine,
@@ -601,9 +697,13 @@ function buildVariables(params: {
       width: 1080,
       height: 1080,
       backgroundImage: plate.url,
-      productImage: '/templates/assets/ladbible-237/inset-amber-cork.jpg',
+      productImage: secondaryImage,
       headline: plainHeadline,
-      badgeText: funnelConfig.workflow === 'W68' ? '10.000F · 30 ML' : 'OFFRE 50.000F',
+      badgeText: isSafari
+        ? 'VOIR OFFRE'
+        : funnelConfig.workflow === 'W68'
+          ? '10.000F · 30 ML'
+          : 'OFFRE 50.000F',
       fadeBaked,
     };
   }
@@ -612,8 +712,8 @@ function buildVariables(params: {
       width: 1080,
       height: 1080,
       backgroundImage: plate.url,
-      postAuthor: 'Quartier 237',
-      postHandle: '@cameroun237',
+      postAuthor: isSafari ? 'Safari Actu' : 'Quartier 237',
+      postHandle: isSafari ? '@safari237' : '@cameroun237',
       postAvatar: '/templates/assets/avatar_profile.jpg',
       postContent: `${plainHeadline} - ${shortLine}`,
       postStats: '1.4k J’aime • 312 Commentaires',
@@ -627,7 +727,7 @@ function buildVariables(params: {
       headerTitle: plainHeadline.slice(0, 40),
       bodyImage: plate.url,
       flagBadgeUrl: '',
-      footerSalary: `PRIX : ${funnelConfig.priceLabel}`,
+      footerSalary: isSafari ? 'INFOS : WHATSAPP' : `PRIX : ${funnelConfig.priceLabel}`,
       footerCommissions: 'LIVRAISON DISCRETE DOUALA / YAOUNDE',
       fadeBaked,
     };
@@ -638,7 +738,9 @@ function buildVariables(params: {
       height: 1080,
       backgroundColor: '#14532d',
       title: plainHeadline,
-      subtitle: `(${funnelConfig.priceLabel} · WhatsApp privé)`,
+      subtitle: isSafari
+        ? `(${funnelConfig.priceLabel} · WhatsApp)`
+        : `(${funnelConfig.priceLabel} · WhatsApp privé)`,
       emoji: '👇',
       fadeBaked: false,
     };
@@ -687,7 +789,7 @@ function buildVariables(params: {
         width: 480,
         height: 64,
         zIndex: 12,
-        text: `${funnelConfig.priceLabel} · WHATSAPP`,
+        text: `${funnelConfig.priceLabel.toUpperCase()} · WHATSAPP`,
         color: '#0f172a',
         textBackgroundColor: '#FFE500',
         fontSize: 24,
@@ -707,13 +809,17 @@ function buildPrompt(params: {
   persona: (typeof DIVERSITY_PERSONAS)[number];
   format: DiversityFormatDef;
 }): string {
-  const angleCopy = ANGLE_COPY[params.angle];
-  const brandLabel = /safari/i.test(params.brand) ? 'Safari' : 'Sandha Oil 4X';
+  const isSafari = /safari/i.test(params.brand);
+  const angleCopy = isSafari ? SAFARI_ANGLE_COPY[params.angle] : ANGLE_COPY[params.angle];
+  const brandLabel = isSafari ? 'Safari' : 'Sandha Oil 4X';
+  const personaText = isSafari && params.persona === 'skeptic'
+    ? 'two curious friends comparing notes at a cafe'
+    : PERSONA_CONTEXT[params.persona];
   const conceptLine = params.conceptText.trim()
     ? ` Concept: ${params.conceptText.trim().replace(/\s+/g, ' ').slice(0, 140)}.`
     : '';
   return (
-    `Photographie 4:5 non retouchée, style téléphone Android à Douala pour ${brandLabel}, ${PERSONA_CONTEXT[params.persona]} dans ${SCENE_CONTEXT[params.scene]}, ` +
+    `Photographie 4:5 non retouchée, style téléphone Android à Douala pour ${brandLabel}, ${personaText} dans ${SCENE_CONTEXT[params.scene]}, ` +
     `angle ${params.angle}: ${angleCopy.visual}.${conceptLine} ` +
     `Vertical 1080x1350, lumière naturelle, ZÉRO texte incrusté, ZÉRO logo, ZÉRO bouteille de marque, ZÉRO filigrane, ` +
     `zone basse libre pour titre. Format ${params.format.id}.`
@@ -820,6 +926,7 @@ function resolveEligibleFormats(input: GenerateInput): DiversityFormatDef[] {
 /** Deterministic 0-token multi-template diversity batch generator with anti-sameness gate. */
 export function generateBatch(input: GenerateInput): GenerateBatchResult {
   const brand = (input.brand || 'AZADI · Sandha Oil').trim() || 'AZADI · Sandha Oil';
+  const isSafari = /safari/i.test(brand);
   const conceptText = typeof input.conceptText === 'string' ? input.conceptText : '';
   const requestedRaw = Number(input.count);
   const requested = Number.isFinite(requestedRaw)
@@ -835,14 +942,15 @@ export function generateBatch(input: GenerateInput): GenerateBatchResult {
   );
 
   const sceneMix = input.sceneMix || 'mixed';
-  const eligibleScenes =
-    sceneMix === 'winner-remix'
+  const eligibleScenes = isSafari
+    ? DIVERSITY_SCENES.filter((s) => !WINNER_REMIX_SCENES.has(s))
+    : sceneMix === 'winner-remix'
       ? DIVERSITY_SCENES.filter((s) => WINNER_REMIX_SCENES.has(s))
       : sceneMix === 'new-scene'
         ? DIVERSITY_SCENES.filter((s) => !WINNER_REMIX_SCENES.has(s))
         : [...DIVERSITY_SCENES];
 
-  let platePool = (input.platePool && input.platePool.length > 0 ? input.platePool : defaultPlatePool()).filter(
+  let platePool = (input.platePool && input.platePool.length > 0 ? input.platePool : defaultPlatePool(isSafari)).filter(
     (plate) => plate && plate.plateId && plate.url
   );
   const uniquePlates: PlateCandidate[] = [];
@@ -868,7 +976,7 @@ export function generateBatch(input: GenerateInput): GenerateBatchResult {
 
   const priceTier = input.priceTier || 'mixed';
   const toneMode = input.toneMode || 'hybrid';
-  const vocPool = (input.vocHighlights || []).filter(Boolean);
+  const vocPool = isSafari ? [] : (input.vocHighlights || []).filter(Boolean);
 
   const maxCandidates = Math.max(256, requested * 24);
   for (let i = 0; i < maxCandidates && variants.length < requested; i += 1) {
@@ -900,8 +1008,9 @@ export function generateBatch(input: GenerateInput): GenerateBatchResult {
           ? '3p-safe'
           : (variants.length % 2 === 0 ? '2p-direct' : '3p-safe');
 
-    const funnelConfig: FunnelConfigMeta =
-      priceTier === '50.000F'
+    const funnelConfig: FunnelConfigMeta = isSafari
+      ? { workflow: 'SAFARI', priceLabel: 'Voir offre' }
+      : priceTier === '50.000F'
         ? { workflow: 'W25', priceLabel: '50.000F' }
         : priceTier === '10.000F'
           ? { workflow: 'W68', priceLabel: '10.000F / 30 ml' }
@@ -923,6 +1032,7 @@ export function generateBatch(input: GenerateInput): GenerateBatchResult {
       format,
       fadeBaked,
       funnelConfig,
+      isSafari,
     });
 
     const renderedTextFields = [
@@ -956,6 +1066,9 @@ export function generateBatch(input: GenerateInput): GenerateBatchResult {
       'postHandle',
       'postContent',
       'postStats',
+      'insetImage',
+      'productImage',
+      'mysteryImage',
     ];
     const layerTexts = Array.isArray(variables.layers)
       ? variables.layers
@@ -972,6 +1085,7 @@ export function generateBatch(input: GenerateInput): GenerateBatchResult {
       copy.primaryText,
       copy.cta,
       copy.badgeText || '',
+      isSafari ? plate.url : '',
       ...renderedTextFields.map((field) => (typeof variables[field] === 'string' ? String(variables[field]) : '')),
       ...layerTexts,
     ].join('\n');
@@ -989,14 +1103,18 @@ export function generateBatch(input: GenerateInput): GenerateBatchResult {
       brand,
       templateId: format.templateId,
       presetId: input.winnerPresetId,
-      name: `${format.label} · ${angle} · ${funnelConfig.workflow}`,
+      name: isSafari
+        ? `${format.label} · ${angle}`
+        : `${format.label} · ${angle} · ${funnelConfig.workflow}`,
       label: `${format.label} (${angle})`,
       angle,
       scene,
       persona,
       format: format.id,
       group: format.group,
-      diversityTag: `${format.tag} · ${tone === '2p-direct' ? '2p' : '3p'} · ${funnelConfig.workflow}`,
+      diversityTag: isSafari
+        ? `${format.tag} · ${tone === '2p-direct' ? '2p' : '3p'}`
+        : `${format.tag} · ${tone === '2p-direct' ? '2p' : '3p'} · ${funnelConfig.workflow}`,
       plateId: plate.plateId,
       plateFilename: plate.filename,
       plateUrl: plate.url,

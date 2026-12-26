@@ -4,33 +4,12 @@ import { readVocDigest } from '@/core/hub';
 import { extractPlateFilename } from '@/core/presets/plate-store';
 import {
   generateBatch,
+  neutralSafariPlates,
 } from '@/core/workbench/diversity';
 import type { DiversityGroupId, PlateCandidate } from '@/core/workbench/diversity';
 import { getTasteSteering } from '@/core/workbench/taste';
 
 export const dynamic = 'force-dynamic';
-
-function neutralSafariPlates(): PlateCandidate[] {
-  const palettes = [
-    ['#1e1b4b', '#4c1d95'],
-    ['#172554', '#0f766e'],
-    ['#3b0764', '#831843'],
-    ['#1f2937', '#4338ca'],
-    ['#0f172a', '#1d4ed8'],
-    ['#14532d', '#0f766e'],
-  ];
-  return palettes.map(([from, to], index) => {
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient></defs><rect width="1080" height="1350" fill="url(#g)"/></svg>`;
-    const dataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-    return {
-      plateId: `safari-neutral-${index + 1}`,
-      filename: `safari-neutral-${index + 1}.svg`,
-      url: dataUrl,
-      thumbUrl: dataUrl,
-      status: 'clean',
-    };
-  });
-}
 
 function parseLocalAssetRef(id: string): {
   pathname: string;
@@ -39,16 +18,30 @@ function parseLocalAssetRef(id: string): {
 } | null {
   try {
     const parsed = new URL(id, 'http://localhost');
+    const pathname = parsed.pathname.replace(/\/+$/, '') || '/';
     const dir = parsed.searchParams.get('dir') || '';
     const file = parsed.searchParams.get('file') || '';
     return {
-      pathname: parsed.pathname,
+      pathname,
       dir: dir === 'root' ? '' : dir,
       file,
     };
   } catch {
     return null;
   }
+}
+
+function normalizedUrlKey(url: string): string | null {
+  if (!/^(\/|https?:\/\/)/i.test(url)) return null;
+  const ref = parseLocalAssetRef(url);
+  if (!ref) return null;
+  if (ref.pathname.startsWith('/api/presets/plate/')) {
+    return `plate:${ref.dir}:${ref.pathname}`;
+  }
+  if (ref.pathname === '/api/assets' && ref.file) {
+    return `asset:${ref.file}`;
+  }
+  return `url:${ref.pathname}`;
 }
 
 function lookupAttachedAsset(
@@ -58,6 +51,11 @@ function lookupAttachedAsset(
   const direct = byId.get(id);
   if (direct) return direct;
   if (/^(\/|https?:\/\/)/i.test(id)) {
+    const normKey = normalizedUrlKey(id);
+    if (normKey) {
+      const normalized = byId.get(normKey);
+      if (normalized) return normalized;
+    }
     const ref = parseLocalAssetRef(id);
     if (!ref) return undefined;
     if (ref.pathname.startsWith('/api/presets/plate/')) {
@@ -93,8 +91,16 @@ function resolvePlatePool(
     indexAsset(asset.id, asset);
     indexAsset(asset.filename, asset);
     if (asset.dir) indexAsset(`${asset.dir}/${asset.filename}`, asset);
-    if (asset.url) indexAsset(asset.url, asset);
-    if (asset.thumbUrl) indexAsset(asset.thumbUrl, asset);
+    if (asset.url) {
+      indexAsset(asset.url, asset);
+      const normKey = normalizedUrlKey(asset.url);
+      if (normKey) indexAsset(normKey, asset);
+    }
+    if (asset.thumbUrl) {
+      indexAsset(asset.thumbUrl, asset);
+      const normKey = normalizedUrlKey(asset.thumbUrl);
+      if (normKey) indexAsset(normKey, asset);
+    }
   }
 
   const userPlates: PlateCandidate[] = [];
@@ -109,6 +115,8 @@ function resolvePlatePool(
       const url = asset.url || asset.thumbUrl || '/templates/assets/subject_couple.png';
       attachedFilenames.add(asset.filename);
       attachedUrls.add(id);
+      const idNorm = normalizedUrlKey(id);
+      if (idNorm) attachedUrls.add(idNorm);
       if (asset.url) attachedUrls.add(asset.url);
       if (asset.thumbUrl) attachedUrls.add(asset.thumbUrl);
       userPlates.push({
@@ -133,8 +141,10 @@ function resolvePlatePool(
           }
         }
       }
-      if (attachedUrls.has(id)) continue;
+      const idNorm = normalizedUrlKey(id);
+      if (attachedUrls.has(id) || (idNorm && attachedUrls.has(idNorm))) continue;
       attachedUrls.add(id);
+      if (idNorm) attachedUrls.add(idNorm);
       const shortId = id.startsWith('data:') ? `data:${id.length}:${id.slice(-24)}` : id;
       userPlates.push({
         plateId: `user:${shortId}`,
