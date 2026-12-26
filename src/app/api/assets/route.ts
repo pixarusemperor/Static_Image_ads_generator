@@ -23,8 +23,10 @@ export async function GET(request: NextRequest) {
 
   const brand = params.get('brand') || 'AZADI';
   const status = params.get('status') || undefined;
-  const assets = listAssets({ brand, status });
-  return NextResponse.json({ assets, total: assets.length, brand });
+  const classification = params.get('classification') || undefined;
+  const includeFlagged = params.get('includeFlagged') === '1' || params.get('includeFlagged') === 'true';
+  const assets = listAssets({ brand, status, classification, includeFlagged });
+  return NextResponse.json({ assets, total: assets.length, brand, includeFlagged });
 }
 
 export async function POST(request: NextRequest) {

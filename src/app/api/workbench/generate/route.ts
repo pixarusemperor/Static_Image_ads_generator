@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { listAssets } from '@/core/assets';
-import { generateBatch, PlateCandidate } from '@/core/workbench/diversity';
+import { readVocDigest } from '@/core/hub';
+import {
+  generateBatch,
+} from '@/core/workbench/diversity';
+import type { DiversityGroupId, PlateCandidate } from '@/core/workbench/diversity';
+import { getTasteSteering } from '@/core/workbench/taste';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,19 +15,23 @@ function neutralSafariPlates(): PlateCandidate[] {
     ['#172554', '#0f766e'],
     ['#3b0764', '#831843'],
     ['#1f2937', '#4338ca'],
+    ['#0f172a', '#1d4ed8'],
+    ['#14532d', '#0f766e'],
   ];
   return palettes.map(([from, to], index) => {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient></defs><rect width="1080" height="1350" fill="url(#g)"/></svg>`;
+    const dataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
     return {
       plateId: `safari-neutral-${index + 1}`,
       filename: `safari-neutral-${index + 1}.svg`,
-      url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`,
+      url: dataUrl,
+      thumbUrl: dataUrl,
+      status: 'clean',
     };
   });
 }
 
 function resolvePlatePool(
-  brand: string,
   imageIds: string[],
   assets: ReturnType<typeof listAssets>
 ): PlateCandidate[] {
@@ -38,23 +47,54 @@ function resolvePlatePool(
     if (!id) continue;
     const asset = byId.get(id);
     if (asset) {
-      const url = asset.url || '/templates/assets/subject_couple.png';
-      userPlates.push({ plateId: `user:${asset.filename}`, filename: asset.filename, url });
+      const url = asset.url || asset.thumbUrl || '/templates/assets/subject_couple.png';
+      userPlates.push({
+        plateId: `user:${asset.filename}`,
+        filename: asset.filename,
+        url,
+        thumbUrl: asset.thumbUrl || url,
+        status: asset.status,
+        classification: asset.classification,
+        flagged: asset.flagged,
+        flagReason: asset.flagReason,
+      });
     } else if (/^(data:image\/|\/|https?:\/\/)/.test(id)) {
       const shortId = id.startsWith('data:') ? `data:${id.length}:${id.slice(-24)}` : id;
-      userPlates.push({ plateId: `user:${shortId}`, filename: shortId.slice(0, 80), url: id });
+      userPlates.push({
+        plateId: `user:${shortId}`,
+        filename: shortId.slice(0, 80),
+        url: id,
+        thumbUrl: id,
+        status: 'clean',
+      });
     }
   }
 
+  // Prefer fresh AGY & clean plates first, then launched/fade-baked reusable plates
+  const rank = (asset: (typeof assets)[number]) => {
+    if (asset.classification === 'fresh-agy') return 0;
+    if (asset.status === 'clean') return 1;
+    if (asset.classification === 'launched-ad') return 2;
+    return 3;
+  };
+
   const reusable = assets
-    .filter((asset) => asset.reusable && asset.status !== 'blocked')
-    .map((asset) => ({
-      plateId: asset.filename,
-      filename: asset.filename,
-      url: asset.available === false && asset.source !== 'upload'
-        ? '/templates/assets/subject_couple.png'
-        : asset.url || '/templates/assets/subject_couple.png',
-    }));
+    .filter((asset) => asset.reusable && asset.status !== 'blocked' && !asset.flagged && Boolean(asset.url || asset.thumbUrl))
+    .sort((a, b) => rank(a) - rank(b))
+    .map((asset) => {
+      const fallback = '/templates/assets/subject_couple.png';
+      const url = asset.available === false && asset.source !== 'upload' ? fallback : asset.url || asset.thumbUrl || fallback;
+      return {
+        plateId: asset.filename,
+        filename: asset.filename,
+        url,
+        thumbUrl: asset.available === false && asset.source !== 'upload' ? fallback : asset.thumbUrl || url,
+        status: asset.status,
+        classification: asset.classification,
+        flagged: asset.flagged,
+        flagReason: asset.flagReason,
+      };
+    });
 
   return [...userPlates, ...reusable];
 }
@@ -75,16 +115,38 @@ export async function POST(request: NextRequest) {
     const approvedPrices = Array.isArray(body.approvedPrices)
       ? body.approvedPrices.map(String)
       : undefined;
-    const brandLower = brand.toLowerCase();
-    const isSafari = brandLower.includes('safari');
+    const templateIds = Array.isArray(body.templateIds)
+      ? body.templateIds.map(String).filter(Boolean)
+      : undefined;
+    const groups = Array.isArray(body.groups)
+      ? (body.groups.map(String).filter(Boolean) as DiversityGroupId[])
+      : undefined;
+    const priceTier =
+      body.priceTier === '50.000F' || body.priceTier === '10.000F' || body.priceTier === 'mixed'
+        ? body.priceTier
+        : 'mixed';
+    const toneMode =
+      body.toneMode === 'direct-2p' || body.toneMode === 'safe-3p' || body.toneMode === 'hybrid'
+        ? body.toneMode
+        : 'hybrid';
+    const sceneMix =
+      body.sceneMix === 'winner-remix' || body.sceneMix === 'new-scene' || body.sceneMix === 'mixed'
+        ? body.sceneMix
+        : 'mixed';
+    const winnerPresetId = typeof body.winnerPresetId === 'string' ? body.winnerPresetId : undefined;
 
-    const assets = listAssets({ brand: isSafari ? 'Safari' : 'AZADI' });
-    let platePool = resolvePlatePool(isSafari ? 'Safari' : 'AZADI', imageIds, assets);
+    const isSafari = brand.toLowerCase().includes('safari');
+    const assets = listAssets({ brand: isSafari ? 'Safari' : 'AZADI', includeFlagged: false });
+    let platePool = resolvePlatePool(imageIds, assets);
     if (platePool.length === 0) {
       platePool = isSafari
         ? neutralSafariPlates()
-        : [{ plateId: 'fallback-plate', url: '/templates/assets/subject_couple.png' }];
+        : [{ plateId: 'fallback-plate', url: '/templates/assets/subject_couple.png', status: 'clean' }];
     }
+
+    const tasteSteering = getTasteSteering(brand);
+    const vocDigest = readVocDigest(isSafari ? 'Safari' : 'AZADI');
+    const vocHighlights = vocDigest.adSafeHooks.map((h) => h.hook).filter(Boolean);
 
     const result = generateBatch({
       brand,
@@ -93,9 +155,26 @@ export async function POST(request: NextRequest) {
       count: Number(count),
       platePool,
       approvedPrices,
+      templateIds,
+      groups,
+      priceTier,
+      toneMode,
+      sceneMix,
+      tasteSteering,
+      vocHighlights,
+      winnerPresetId,
     });
 
-    return NextResponse.json({ success: true, ...result });
+    return NextResponse.json({
+      success: true,
+      ...result,
+      tasteSteering: {
+        topKeptAngles: tasteSteering.topKeptAngles,
+        topKeptTemplates: tasteSteering.topKeptTemplates,
+        topKilledAngles: tasteSteering.topKilledAngles,
+        topKilledTemplates: tasteSteering.topKilledTemplates,
+      },
+    });
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : 'Generation failed' },

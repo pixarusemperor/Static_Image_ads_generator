@@ -18,12 +18,53 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import fs from 'fs';
 import path from 'path';
-import { execFileSync } from 'child_process';
 
 // Primary and fallback endpoints
 const LOCAL_ENDPOINT = process.env.ADS_API_URL || 'http://localhost:3000';
 const REMOTE_ENDPOINT = 'https://superads.orizongroup.online';
 const LOCAL_TEMPLATES_DIR = path.join(process.cwd(), 'data', 'templates');
+const CONTEXT_HUB_DIR = process.env.SANDHA_CONTEXT_HUB_DIR || '/root/Sandha_oil/context_hub';
+const MCP_API_KEY = (process.env.SUPERADS_MCP_API_KEY || '').trim();
+
+function apiHeaders(extra = {}) {
+  const headers = {
+    'X-SuperAds-Source': 'mcp',
+    ...extra,
+  };
+  if (MCP_API_KEY) {
+    headers['Authorization'] = `Bearer ${MCP_API_KEY}`;
+  }
+  return headers;
+}
+
+function readHubJson(filename) {
+  try {
+    const filePath = path.join(CONTEXT_HUB_DIR, filename);
+    if (!fs.existsSync(filePath)) return null;
+    return JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+  } catch {
+    return null;
+  }
+}
+
+function writeHubReviewAtomic({ id, status, note = '', brand = 'AZADI' }) {
+  if (!fs.existsSync(CONTEXT_HUB_DIR)) {
+    fs.mkdirSync(CONTEXT_HUB_DIR, { recursive: true });
+  }
+  const target = path.join(CONTEXT_HUB_DIR, 'reviews.json');
+  const current = readHubJson('reviews.json') || {};
+  const entry = {
+    status,
+    note: String(note || '').slice(0, 1000),
+    updatedAt: new Date().toISOString(),
+    brand,
+  };
+  const next = { ...current, [id]: entry };
+  const tmp = `${target}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(next, null, 2) + '\n', 'utf-8');
+  fs.renameSync(tmp, target);
+  return { id, entry, total: Object.keys(next).length, source: 'host-context-hub' };
+}
 
 // Cache loaded contracts
 let ALL_CONTRACTS = {};
@@ -51,7 +92,8 @@ async function getLiveEndpoint(customEndpoint) {
   const candidates = [LOCAL_ENDPOINT, REMOTE_ENDPOINT];
   for (const ep of candidates) {
     try {
-      const res = await fetch(`${ep.replace(/\/$/, '')}/api/templates`, {
+      const res = await fetch(`${ep.replace(/\/$/, '')}/api/health`, {
+        headers: apiHeaders(),
         signal: AbortSignal.timeout(1200),
       });
       if (res.ok) {
@@ -92,7 +134,7 @@ async function resolveContract(templateId, customEndpoint) {
   if (endpoint) {
     try {
       const res = await fetch(`${endpoint.replace(/\/$/, '')}/api/templates/${cleanId}`, {
-        headers: { 'X-SuperAds-Source': 'mcp' },
+        headers: apiHeaders(),
         signal: AbortSignal.timeout(2500),
       });
       if (res.ok) {
@@ -107,40 +149,12 @@ async function resolveContract(templateId, customEndpoint) {
 }
 
 /**
- * Executes a headless operation via npx tsx scripts/headless-runner.ts
- * Provides resilient offline/local execution when Next.js server is not running.
+ * Host-safe fallback when the Next.js server is unreachable (never runs npx tsx on host).
  */
-function executeHeadlessRunner(options) {
-  const runnerScript = path.join(process.cwd(), 'scripts', 'headless-runner.ts');
-  const args = ['tsx', runnerScript, '--action', options.action];
-
-  if (options.templateId) {
-    args.push('--template', options.templateId);
-  }
-  if (options.presetId) {
-    args.push('--preset', options.presetId);
-  }
-  if (options.variables) {
-    args.push('--vars', JSON.stringify(options.variables));
-  }
-  if (options.payload) {
-    args.push('--payload', JSON.stringify(options.payload));
-  }
-  if (options.outputPath) {
-    args.push('--output', options.outputPath);
-  }
-  if (options.uploadToR2) {
-    args.push('--upload-r2');
-  }
-
-  const output = execFileSync('npx', args, {
-    cwd: process.cwd(),
-    encoding: 'utf-8',
-    maxBuffer: 50 * 1024 * 1024,
-    timeout: 60000,
-  });
-
-  return JSON.parse(output.trim());
+function requireLiveEndpointError(actionName) {
+  return new Error(
+    `Action "${actionName}" requires a running SuperAds HTTP endpoint (set ADS_API_URL or use ${REMOTE_ENDPOINT} with SUPERADS_MCP_API_KEY). Local context_hub fallback is only available for read/review/export operations.`
+  );
 }
 
 /**
@@ -154,11 +168,10 @@ async function executeAssembleRequest(payload, customEndpoint, outputPath) {
       const url = `${endpoint.replace(/\/$/, '')}/api/assemble`;
       const res = await fetch(url, {
         method: 'POST',
-        headers: {
+        headers: apiHeaders({
           'Content-Type': 'application/json',
           'Accept': 'application/json',
-          'X-SuperAds-Source': 'mcp',
-        },
+        }),
         body: JSON.stringify(payload),
         signal: AbortSignal.timeout(25000),
       });
@@ -181,26 +194,13 @@ async function executeAssembleRequest(payload, customEndpoint, outputPath) {
           data: { ...json, localSavedPath },
         };
       }
+      throw new Error(`HTTP ${res.status} from ${url}`);
     } catch (httpErr) {
-      console.error(`[mcp-server] Assemble HTTP failed, attempting headless runner:`, httpErr.message);
+      throw new Error(`Assemble HTTP failed (${endpoint}): ${httpErr.message}`);
     }
   }
 
-  // Resilient offline fallback using headless runner
-  const headlessResult = executeHeadlessRunner({
-    action: 'render',
-    templateId: payload.templateId,
-    presetId: payload.presetId,
-    variables: payload.variables || {},
-    uploadToR2: Boolean(payload.uploadToR2),
-    outputPath,
-  });
-
-  return {
-    success: true,
-    endpoint: 'headless-runner',
-    data: headlessResult,
-  };
+  throw requireLiveEndpointError('render_ad');
 }
 
 // ==============================================================================
@@ -685,6 +685,103 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
           },
         },
       },
+      {
+        name: 'list_launched_ads',
+        description: 'Lists historical launched Sandha Oil Facebook ads (Posts 1-6) with visuals, copy, Meta metrics (spend, impressions, CTR, WA convs, $/conv), and hidden funnel metadata.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            brand: { type: 'string', default: 'AZADI' },
+            endpoint: { type: 'string' },
+          },
+        },
+      },
+      {
+        name: 'iterate_launched_ad',
+        description: 'Generates new diverse variants inspired by a specific launched ad (by id or postNumber) across multiple templates and angles.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            adId: { type: 'string', description: 'Launched ad id (e.g. post_01_original, post_03_guinness_4_ai_copy, post_06_direct_10k).' },
+            count: { type: 'number', default: 10 },
+            groups: { type: 'array', items: { type: 'string' } },
+            templateIds: { type: 'array', items: { type: 'string' } },
+            endpoint: { type: 'string' },
+          },
+          required: ['adId'],
+        },
+      },
+      {
+        name: 'list_raw_plates',
+        description: 'Lists classified plates from SuperAds / context_hub manifest (fresh-agy, clean-plate, launched-ad, baked-render). Hides flagged/other-brand by default.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            classification: { type: 'string', description: 'Optional filter: clean-plate, fresh-agy, launched-ad, baked-render.' },
+            includeFlagged: { type: 'boolean', default: false },
+            brand: { type: 'string', default: 'AZADI' },
+            limit: { type: 'number', default: 50 },
+            endpoint: { type: 'string' },
+          },
+        },
+      },
+      {
+        name: 'search_sandha_context',
+        description: 'Searches Sandha Oil VoC digest (adSafeHooks, objections, FAQ pairs, customerLanguage, topCities) directly from local context_hub/voc-digest.json.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            query: { type: 'string', description: 'Keyword or phrase to search across VoC/FAQ/hooks.' },
+            limit: { type: 'number', default: 15 },
+          },
+          required: ['query'],
+        },
+      },
+      {
+        name: 'generate_diverse_variants',
+        description: 'Generates a diverse multi-template batch of ad variants from one concept idea across all 12 built-in templates with L100/L339 rules.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            brand: { type: 'string', default: 'AZADI · Sandha Oil' },
+            conceptText: { type: 'string' },
+            count: { type: 'number', default: 10 },
+            templateIds: { type: 'array', items: { type: 'string' } },
+            groups: { type: 'array', items: { type: 'string' } },
+            priceTier: { type: 'string', enum: ['mixed', '50.000F', '10.000F'], default: 'mixed' },
+            toneMode: { type: 'string', enum: ['hybrid', 'direct-2p', 'safe-3p'], default: 'hybrid' },
+            sceneMix: { type: 'string', enum: ['mixed', 'winner-remix', 'new-scene'], default: 'mixed' },
+            endpoint: { type: 'string' },
+          },
+          required: ['conceptText'],
+        },
+      },
+      {
+        name: 'record_review',
+        description: 'Persists a founder triage review decision (approved, revise, rejected, pending) and optional note to SuperAds API or local context_hub/reviews.json.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            id: { type: 'string', description: 'Variant or ad ID (e.g. AD_01 or batch-xxx-v1).' },
+            status: { type: 'string', enum: ['approved', 'revise', 'rejected', 'pending'] },
+            note: { type: 'string', default: '' },
+            brand: { type: 'string', default: 'AZADI' },
+            endpoint: { type: 'string' },
+          },
+          required: ['id', 'status'],
+        },
+      },
+      {
+        name: 'export_approved_batch',
+        description: 'Exports all approved/winner review entries merged with launched/hub metadata as structured JSON (and CSV string) for launch handoff.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            brand: { type: 'string', default: 'AZADI' },
+            endpoint: { type: 'string' },
+          },
+        },
+      },
     ],
   };
 });
@@ -702,7 +799,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         if (endpoint) {
           try {
             const res = await fetch(`${endpoint.replace(/\/$/, '')}/api/templates`, {
-              headers: { 'X-SuperAds-Source': 'mcp' },
+              headers: apiHeaders(),
               signal: AbortSignal.timeout(2500),
             });
             if (res.ok) {
@@ -976,7 +1073,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         if (endpoint) {
           const res = await fetch(`${endpoint.replace(/\/$/, '')}/api/templates/extract`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-SuperAds-Source': 'mcp' },
+            headers: apiHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify(args || {}),
             signal: AbortSignal.timeout(15000),
           });
@@ -993,7 +1090,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         if (endpoint) {
           const res = await fetch(`${endpoint.replace(/\/$/, '')}/api/templates/deconstruct`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-SuperAds-Source': 'mcp' },
+            headers: apiHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify(args || {}),
             signal: AbortSignal.timeout(30000),
           });
@@ -1013,7 +1110,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             const url = `${endpoint.replace(/\/$/, '')}/api/orchestrate`;
             const res = await fetch(url, {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'X-SuperAds-Source': 'mcp' },
+              headers: apiHeaders({ 'Content-Type': 'application/json' }),
               body: JSON.stringify(args),
               signal: AbortSignal.timeout(60000),
             });
@@ -1026,15 +1123,8 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           }
         }
 
-        // Headless fallback
-        const result = executeHeadlessRunner({
-          action: 'orchestrate',
-          payload: args,
-        });
-
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
+        // Host-safe fallback: no npx tsx on host
+        throw requireLiveEndpointError('orchestrate_campaign_creatives');
       }
 
       case 'get_mystery_object_recommendation': {
@@ -1054,7 +1144,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             const url = `${endpoint.replace(/\/$/, '')}/api/adapt`;
             const res = await fetch(url, {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'X-SuperAds-Source': 'mcp' },
+              headers: apiHeaders({ 'Content-Type': 'application/json' }),
               body: JSON.stringify({ templateId, rawContent }),
               signal: AbortSignal.timeout(10000),
             });
@@ -1067,16 +1157,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           }
         }
 
-        // Headless runner fallback
-        const result = executeHeadlessRunner({
-          action: 'adapt',
-          templateId,
-          variables: rawContent,
-        });
-
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
+        throw requireLiveEndpointError('adapt_copy_to_template');
       }
 
       case 'create_canvas_design': {
@@ -1087,7 +1168,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             const url = `${endpoint.replace(/\/$/, '')}/api/studio/designs`;
             const res = await fetch(url, {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'X-SuperAds-Source': 'mcp' },
+              headers: apiHeaders({ 'Content-Type': 'application/json' }),
               body: JSON.stringify(args),
               signal: AbortSignal.timeout(10000),
             });
@@ -1100,15 +1181,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           }
         }
 
-        // Headless runner fallback
-        const result = executeHeadlessRunner({
-          action: 'create-design',
-          payload: args,
-        });
-
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
+        throw requireLiveEndpointError('create_canvas_design');
       }
 
       case 'export_canvas_as_template': {
@@ -1119,7 +1192,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             const url = `${endpoint.replace(/\/$/, '')}/api/studio/import-template`;
             const res = await fetch(url, {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'X-SuperAds-Source': 'mcp' },
+              headers: apiHeaders({ 'Content-Type': 'application/json' }),
               body: JSON.stringify({
                 name: args.templateName || args.name,
                 designId: args.designId,
@@ -1139,15 +1212,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           }
         }
 
-        // Headless runner fallback
-        const result = executeHeadlessRunner({
-          action: 'import-template',
-          payload: args,
-        });
-
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
+        throw requireLiveEndpointError('export_canvas_as_template');
       }
 
       case 'list_studio_designs': {
@@ -1157,7 +1222,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           try {
             const url = `${endpoint.replace(/\/$/, '')}/api/studio/designs`;
             const res = await fetch(url, {
-              headers: { 'X-SuperAds-Source': 'mcp' },
+              headers: apiHeaders(),
               signal: AbortSignal.timeout(10000),
             });
             if (res.ok) {
@@ -1169,13 +1234,248 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           }
         }
 
-        // Headless runner fallback
-        const result = executeHeadlessRunner({
-          action: 'list-designs',
-        });
+        throw requireLiveEndpointError('list_studio_designs');
+      }
 
+      case 'list_launched_ads': {
+        const brand = String(args?.brand || 'AZADI');
+        if (/safari/i.test(brand)) {
+          return { content: [{ type: 'text', text: JSON.stringify({ brand, source: 'isolated-q49', total: 0, ads: [] }, null, 2) }] };
+        }
+        const endpoint = await getLiveEndpoint(args?.endpoint);
+        if (endpoint) {
+          try {
+            const res = await fetch(`${endpoint.replace(/\/$/, '')}/api/launched-ads?brand=${encodeURIComponent(brand)}`, {
+              headers: apiHeaders(),
+              signal: AbortSignal.timeout(5000),
+            });
+            if (res.ok) {
+              const data = await res.json();
+              return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
+            }
+          } catch {}
+        }
+        const hubData = readHubJson('launched-ads.json');
+        if (!hubData) {
+          return { content: [{ type: 'text', text: JSON.stringify({ brand, source: 'missing', total: 0, ads: [] }, null, 2) }] };
+        }
         return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+          content: [{ type: 'text', text: JSON.stringify({ brand, source: 'host-context-hub', total: (hubData.ads || []).length, ...hubData }, null, 2) }],
+        };
+      }
+
+      case 'iterate_launched_ad': {
+        const adId = String(args?.adId || '').trim();
+        const hubData = readHubJson('launched-ads.json');
+        const ads = Array.isArray(hubData?.ads) ? hubData.ads : [];
+        const target = ads.find((a) => a.id === adId || String(a.postNumber) === adId || a.adName === adId);
+        if (!target) {
+          throw new Error(`Launched ad "${adId}" not found in context_hub/launched-ads.json.`);
+        }
+        const conceptText = `Variante inspirée de ${target.label}: ${(target.hook || target.copy || '').split('\n').slice(0, 3).join(' ').trim()}`;
+        const priceTier = target.priceXaf === 10000 ? '10.000F' : '50.000F';
+        const endpoint = await getLiveEndpoint(args?.endpoint);
+        if (endpoint) {
+          const res = await fetch(`${endpoint.replace(/\/$/, '')}/api/workbench/generate`, {
+            method: 'POST',
+            headers: apiHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({
+              brand: 'AZADI · Sandha Oil',
+              conceptText,
+              count: Number(args?.count || 10),
+              groups: args?.groups,
+              templateIds: args?.templateIds,
+              priceTier,
+              toneMode: 'hybrid',
+              sceneMix: 'mixed',
+              winnerPresetId: target.id,
+            }),
+            signal: AbortSignal.timeout(15000),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            return { content: [{ type: 'text', text: JSON.stringify({ sourceAd: target.id, ...data }, null, 2) }] };
+          }
+        }
+        return {
+          content: [{
+            type: 'text',
+            text: JSON.stringify({
+              source: 'host-context-hub-brief',
+              sourceAd: { id: target.id, label: target.label, priceTier, funnelType: target.funnelType },
+              conceptText,
+              note: 'Live SuperAds API unreachable; open Workbench and submit this conceptText or start ADS_API_URL to render full variants.',
+            }, null, 2),
+          }],
+        };
+      }
+
+      case 'list_raw_plates': {
+        const brand = String(args?.brand || 'AZADI');
+        const classification = args?.classification ? String(args.classification) : undefined;
+        const includeFlagged = Boolean(args?.includeFlagged);
+        const limit = Math.max(1, Math.min(200, Number(args?.limit || 50)));
+        if (/safari/i.test(brand)) {
+          return { content: [{ type: 'text', text: JSON.stringify({ brand, total: 0, assets: [] }, null, 2) }] };
+        }
+        const endpoint = await getLiveEndpoint(args?.endpoint);
+        if (endpoint) {
+          try {
+            const qs = new URLSearchParams({ brand });
+            if (classification) qs.set('classification', classification);
+            if (includeFlagged) qs.set('includeFlagged', '1');
+            const res = await fetch(`${endpoint.replace(/\/$/, '')}/api/assets?${qs.toString()}`, {
+              headers: apiHeaders(),
+              signal: AbortSignal.timeout(5000),
+            });
+            if (res.ok) {
+              const data = await res.json();
+              const sliced = (data.assets || []).slice(0, limit);
+              return { content: [{ type: 'text', text: JSON.stringify({ source: endpoint, total: data.total, returned: sliced.length, assets: sliced }, null, 2) }] };
+            }
+          } catch {}
+        }
+        const manifest = readHubJson('manifest.json');
+        const rawAssets = Array.isArray(manifest?.assets) ? manifest.assets : [];
+        const flagged = new Set(['policy-risk', 'watermark', 'other-brand']);
+        const filtered = rawAssets.filter((a) => {
+          if (!includeFlagged && (a.hardBlock || flagged.has(a.classification))) return false;
+          if (classification && a.classification !== classification) return false;
+          return true;
+        });
+        const sliced = filtered.slice(0, limit);
+        return {
+          content: [{ type: 'text', text: JSON.stringify({ source: 'host-context-hub', total: filtered.length, returned: sliced.length, assets: sliced }, null, 2) }],
+        };
+      }
+
+      case 'search_sandha_context': {
+        const query = String(args?.query || '').trim().toLowerCase();
+        const limit = Math.max(1, Math.min(50, Number(args?.limit || 15)));
+        const voc = readHubJson('voc-digest.json');
+        if (!voc) {
+          throw new Error('context_hub/voc-digest.json not found on host.');
+        }
+        const matches = [];
+        for (const h of (voc.adSafeHooks || [])) {
+          if (`${h.angle} ${h.hook} ${h.funnel} ${h.tone}`.toLowerCase().includes(query)) {
+            matches.push({ type: 'hook', ...h });
+          }
+        }
+        for (const obj of (voc.objections || [])) {
+          const text = `${obj.category} ${(obj.examples || []).join(' ')}`.toLowerCase();
+          if (text.includes(query)) matches.push({ type: 'objection', ...obj });
+        }
+        for (const faq of (voc.faqCsvPairs || [])) {
+          if (`${faq.question} ${faq.answer} ${faq.tag || ''}`.toLowerCase().includes(query)) {
+            matches.push({ type: 'faq', ...faq });
+          }
+        }
+        for (const lang of (voc.customerLanguage || [])) {
+          if (`${lang.type || ''} ${lang.phrase} ${lang.example || ''}`.toLowerCase().includes(query)) {
+            matches.push({ type: 'customer_language', ...lang });
+          }
+        }
+        for (const city of (voc.topCities || [])) {
+          if (`${city.city} ${city.region || ''} ${city.service || ''}`.toLowerCase().includes(query)) {
+            matches.push({ type: 'city', ...city });
+          }
+        }
+        return {
+          content: [{ type: 'text', text: JSON.stringify({ query, totalMatches: matches.length, matches: matches.slice(0, limit) }, null, 2) }],
+        };
+      }
+
+      case 'generate_diverse_variants': {
+        const endpoint = await getLiveEndpoint(args?.endpoint);
+        if (!endpoint) {
+          throw requireLiveEndpointError('generate_diverse_variants');
+        }
+        const res = await fetch(`${endpoint.replace(/\/$/, '')}/api/workbench/generate`, {
+          method: 'POST',
+          headers: apiHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({
+            brand: args?.brand || 'AZADI · Sandha Oil',
+            conceptText: args?.conceptText || '',
+            count: Number(args?.count || 10),
+            templateIds: args?.templateIds,
+            groups: args?.groups,
+            priceTier: args?.priceTier || 'mixed',
+            toneMode: args?.toneMode || 'hybrid',
+            sceneMix: args?.sceneMix || 'mixed',
+          }),
+          signal: AbortSignal.timeout(20000),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
+      }
+
+      case 'record_review': {
+        const id = String(args?.id || '').trim();
+        const status = String(args?.status || '').toLowerCase();
+        const note = String(args?.note || '');
+        const brand = String(args?.brand || 'AZADI');
+        if (!id || !['approved', 'revise', 'rejected', 'pending'].includes(status)) {
+          throw new Error('record_review requires id and status (approved|revise|rejected|pending).');
+        }
+        const endpoint = await getLiveEndpoint(args?.endpoint);
+        if (endpoint) {
+          try {
+            const res = await fetch(`${endpoint.replace(/\/$/, '')}/api/workbench/reviews`, {
+              method: 'POST',
+              headers: apiHeaders({ 'Content-Type': 'application/json' }),
+              body: JSON.stringify({ id, status, note, brand }),
+              signal: AbortSignal.timeout(5000),
+            });
+            if (res.ok) {
+              const data = await res.json();
+              return { content: [{ type: 'text', text: JSON.stringify({ source: endpoint, ...data }, null, 2) }] };
+            }
+          } catch {}
+        }
+        const localSaved = writeHubReviewAtomic({ id, status, note, brand });
+        return { content: [{ type: 'text', text: JSON.stringify({ success: true, ...localSaved }, null, 2) }] };
+      }
+
+      case 'export_approved_batch': {
+        const brand = String(args?.brand || 'AZADI');
+        const endpoint = await getLiveEndpoint(args?.endpoint);
+        let reviews = null;
+        if (endpoint) {
+          try {
+            const res = await fetch(`${endpoint.replace(/\/$/, '')}/api/workbench/reviews`, {
+              headers: apiHeaders(),
+              signal: AbortSignal.timeout(5000),
+            });
+            if (res.ok) {
+              const data = await res.json();
+              reviews = data.reviews || null;
+            }
+          } catch {}
+        }
+        if (!reviews) {
+          reviews = readHubJson('reviews.json') || {};
+        }
+        const approved = Object.entries(reviews)
+          .filter(([, entry]) => entry && entry.status === 'approved')
+          .map(([id, entry]) => ({ id, ...entry }));
+        const escape = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+        const csvLines = ['id,status,note,updatedAt'];
+        for (const row of approved) {
+          csvLines.push([row.id, row.status, row.note || '', row.updatedAt || ''].map(escape).join(','));
+        }
+        return {
+          content: [{
+            type: 'text',
+            text: JSON.stringify({
+              brand,
+              exportedAt: new Date().toISOString(),
+              approvedCount: approved.length,
+              approved,
+              copyCsv: csvLines.join('\n') + '\n',
+            }, null, 2),
+          }],
         };
       }
 

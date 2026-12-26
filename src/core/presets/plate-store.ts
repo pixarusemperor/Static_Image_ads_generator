@@ -4,46 +4,200 @@ import path from 'path';
 export const PLATE_ROUTE_PREFIX = '/api/presets/plate/';
 export const PLATE_TOKEN_PREFIX = '{{SANDHA_PLATE_DIR}}/';
 
+export type AllowedPlateDir = '' | 'launched' | 'fresh_agy' | 'thumbs';
+const ALLOWED_PLATE_DIRS = new Set<string>(['', 'launched', 'fresh_agy', 'thumbs']);
+
 export function getSandhaPlateDir(): string {
   return (process.env.SANDHA_PLATE_DIR || '').trim();
+}
+
+export function sanitizePlateDir(dir?: string | null): AllowedPlateDir | null {
+  if (dir === undefined || dir === null) return '';
+  if (typeof dir !== 'string') return null;
+  const trimmed = dir.trim();
+  if (trimmed === '' || trimmed === 'root') return '';
+  if (trimmed.includes('..') || trimmed.includes('/') || trimmed.includes('\\') || trimmed.includes('\0')) {
+    return null;
+  }
+  if (!ALLOWED_PLATE_DIRS.has(trimmed)) return null;
+  return trimmed as AllowedPlateDir;
 }
 
 export function sanitizePlateFilename(filename: string): string | null {
   if (typeof filename !== 'string') return null;
   const trimmed = filename.trim();
-  if (!trimmed) return null;
+  if (!trimmed || trimmed.startsWith('.') || trimmed.includes('\0') || trimmed.includes('..')) return null;
   const base = path.basename(trimmed);
   if (base !== trimmed) return null;
-  if (!/^[A-Za-z0-9._-]+$/.test(base)) return null;
+  if (!/^[A-Za-z0-9._() -]+$/.test(base)) return null;
   if (!/\.(jpe?g|png|webp)$/i.test(base)) return null;
   return base;
 }
 
-export function getPlateFilePath(filename: string): string | null {
-  const clean = sanitizePlateFilename(filename);
-  if (!clean) return null;
+export function contentTypeForPlate(filename: string): string {
+  const ext = path.extname(filename).toLowerCase();
+  if (ext === '.png') return 'image/png';
+  if (ext === '.webp') return 'image/webp';
+  return 'image/jpeg';
+}
+
+function isSafeDirInside(rootDir: string, candidate: string): boolean {
+  const resolvedRoot = path.resolve(rootDir);
+  const resolvedCandidate = path.resolve(candidate);
+  if (!resolvedCandidate.startsWith(resolvedRoot + path.sep)) return false;
   try {
-    const dir = path.resolve(getSandhaPlateDir());
-    const candidate = path.resolve(dir, clean);
-    if (!candidate.startsWith(dir + path.sep)) return null;
-    if (!fs.existsSync(candidate) || !fs.statSync(candidate).isFile()) return null;
-    return candidate;
+    return fs.existsSync(resolvedCandidate) && fs.statSync(resolvedCandidate).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function isSafeFileInside(rootDir: string, candidate: string): boolean {
+  const resolvedRoot = path.resolve(rootDir);
+  const resolvedCandidate = path.resolve(candidate);
+  if (!resolvedCandidate.startsWith(resolvedRoot + path.sep)) return false;
+  try {
+    return fs.existsSync(resolvedCandidate) && fs.statSync(resolvedCandidate).isFile();
+  } catch {
+    return false;
+  }
+}
+
+export function getPlateFilePath(filename: string): string | null {
+  const resolved = resolvePlateFile(filename, { dir: '', thumb: false });
+  return resolved ? resolved.filePath : null;
+}
+
+export interface ResolvedPlateFile {
+  filePath: string;
+  contentType: string;
+  isThumb: boolean;
+  size: number;
+  mtimeMs: number;
+  etag: string;
+}
+
+/**
+ * Safely resolves a plate image or its pre-generated WebP thumbnail inside SANDHA_PLATE_DIR.
+ * Subdirectories are strictly allowlisted (`''`, `'launched'`, `'fresh_agy'`).
+ * When `thumb` is true, checks `thumbs/<basename>.webp` first and falls back to the original file.
+ */
+export function resolvePlateFile(
+  filename: string,
+  options: { dir?: string | null; thumb?: boolean } = {}
+): ResolvedPlateFile | null {
+  const cleanName = sanitizePlateFilename(filename);
+  if (!cleanName) return null;
+  const cleanDir = sanitizePlateDir(options.dir);
+  if (cleanDir === null) return null;
+
+  const baseDir = getSandhaPlateDir();
+  if (!baseDir) return null;
+
+  try {
+    const resolvedBase = path.resolve(baseDir);
+    const searchDir = cleanDir ? path.resolve(resolvedBase, cleanDir) : resolvedBase;
+    if (cleanDir && !searchDir.startsWith(resolvedBase + path.sep)) return null;
+
+    const stem = cleanName.replace(/\.[^.]+$/, '');
+    const thumbFilename = `${stem}.webp`;
+
+    let chosenPath: string | null = null;
+    let isThumb = false;
+
+    if (options.thumb) {
+      const thumbCandidates = cleanDir
+        ? [
+            path.resolve(searchDir, 'thumbs', thumbFilename),
+            path.resolve(resolvedBase, 'thumbs', `${cleanDir}__${thumbFilename}`),
+            path.resolve(resolvedBase, 'thumbs', thumbFilename),
+          ]
+        : [path.resolve(resolvedBase, 'thumbs', thumbFilename)];
+
+      for (const candidate of thumbCandidates) {
+        if (isSafeFileInside(resolvedBase, candidate)) {
+          chosenPath = candidate;
+          isThumb = true;
+          break;
+        }
+      }
+
+      // Fallback: match hash-suffixed WebP thumbs generated by Phase 2 (thumbs/<stem>_<hash8>.webp)
+      if (!chosenPath) {
+        const thumbsDir = path.resolve(resolvedBase, 'thumbs');
+        const safeStem = stem.replace(/[^A-Za-z0-9._-]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '');
+        if (isSafeDirInside(resolvedBase, thumbsDir)) {
+          try {
+            const entries = fs.readdirSync(thumbsDir);
+            const match = entries.find((entry) => {
+              if (!entry.toLowerCase().endsWith('.webp')) return false;
+              return (
+                entry.startsWith(`${stem}_`) ||
+                (safeStem.length > 0 && entry.startsWith(`${safeStem}_`))
+              );
+            });
+            if (match) {
+              const candidate = path.resolve(thumbsDir, match);
+              if (isSafeFileInside(resolvedBase, candidate)) {
+                chosenPath = candidate;
+                isThumb = true;
+              }
+            }
+          } catch {
+            // unreadable thumbs dir
+          }
+        }
+      }
+    }
+
+    if (!chosenPath) {
+      const originalCandidate = path.resolve(searchDir, cleanName);
+      if (isSafeFileInside(resolvedBase, originalCandidate)) {
+        chosenPath = originalCandidate;
+        isThumb = false;
+      }
+    }
+
+    if (!chosenPath) return null;
+    const stat = fs.statSync(chosenPath);
+    const etag = `"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}-${isThumb ? 't' : 'o'}"`;
+    return {
+      filePath: chosenPath,
+      contentType: isThumb ? 'image/webp' : contentTypeForPlate(chosenPath),
+      isThumb,
+      size: stat.size,
+      mtimeMs: stat.mtimeMs,
+      etag,
+    };
   } catch {
     return null;
   }
 }
 
+export function buildPlateUrl(
+  filename: string,
+  options: { dir?: string | null; thumb?: boolean } = {}
+): string {
+  const cleanDir = sanitizePlateDir(options.dir);
+  const params = new URLSearchParams();
+  if (cleanDir) params.set('dir', cleanDir);
+  if (options.thumb) params.set('thumb', '1');
+  const query = params.toString();
+  return `${PLATE_ROUTE_PREFIX}${encodeURIComponent(filename)}${query ? `?${query}` : ''}`;
+}
+
 export function extractPlateFilename(imageSrc: string): string | null {
   if (typeof imageSrc !== 'string') return null;
   if (imageSrc.startsWith(PLATE_ROUTE_PREFIX)) {
+    const withoutQuery = imageSrc.slice(PLATE_ROUTE_PREFIX.length).split('?')[0];
     try {
-      return sanitizePlateFilename(decodeURIComponent(imageSrc.slice(PLATE_ROUTE_PREFIX.length)));
+      return sanitizePlateFilename(decodeURIComponent(withoutQuery));
     } catch {
       return null;
     }
   }
   if (imageSrc.startsWith(PLATE_TOKEN_PREFIX)) {
-    return sanitizePlateFilename(imageSrc.slice(PLATE_TOKEN_PREFIX.length));
+    return sanitizePlateFilename(imageSrc.slice(PLATE_TOKEN_PREFIX.length).split('?')[0]);
   }
   return null;
 }

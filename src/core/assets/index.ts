@@ -3,11 +3,14 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { ensureStateSubdir, getStateDir, getUploadsDir } from '@/lib/state-dir';
 import {
+  buildPlateUrl,
   extractPlateFilename,
   getSandhaPlateDir,
   sanitizePlateFilename,
 } from '@/core/presets/plate-store';
 import { SANDHA_PRESET_PACK } from '@/core/presets/sandha-ladbible-237';
+import { readHubManifest } from '@/core/hub';
+import type { AssetClassification } from '@/core/hub';
 import staticPlateIndex from '@/data/assets/sandha-plates.json';
 
 export type AssetStatus = 'clean' | 'fade-baked' | 'blocked';
@@ -16,16 +19,22 @@ export interface AssetRecord {
   id: string;
   filename: string;
   url: string;
+  thumbUrl?: string;
   status: AssetStatus;
+  classification: AssetClassification;
+  flagged?: boolean;
+  flagReason?: string;
   angle: string;
   emotion: string;
   scene: string;
   reusable: boolean;
-  source: 'sandha-plate' | 'preset' | 'state-index' | 'upload';
+  source: 'sandha-plate' | 'preset' | 'state-index' | 'hub-manifest' | 'upload';
   brand: string;
   label?: string;
   headline?: string;
   available?: boolean;
+  tags?: string[];
+  dir?: '' | 'launched' | 'fresh_agy';
 }
 
 export interface StaticPlateMeta {
@@ -42,6 +51,11 @@ const STATIC_INDEX = staticPlateIndex as StaticPlateMeta[];
 const STATIC_BY_FILENAME = new Map(STATIC_INDEX.map((entry) => [entry.filename, entry]));
 const IMAGE_EXT = /\.(jpe?g|png|webp)$/i;
 const UNSAFE_FILENAME = 'watermarked_img_10978164665835288053.jpg';
+const FLAGGED_CLASSIFICATIONS = new Set<AssetClassification>([
+  'policy-risk',
+  'watermark',
+  'other-brand',
+]);
 
 const ANGLE_FALLBACK: Record<string, [string, string]> = {
   '01_heritage_indian_secret': ['trust', 'heritage'],
@@ -66,6 +80,57 @@ export function statusFromManifestLike(rawStatus: string, bakedText: boolean, ri
     return 'blocked';
   }
   return classifyPlateStatus('', bakedText, false);
+}
+
+function legacyStatusFromClassification(classification: AssetClassification, hardBlock = false): AssetStatus {
+  if (hardBlock || FLAGGED_CLASSIFICATIONS.has(classification)) return 'blocked';
+  if (classification === 'clean-plate' || classification === 'fresh-agy') return 'clean';
+  return 'fade-baked';
+}
+
+function defaultClassificationFromStatus(status: AssetStatus): AssetClassification {
+  if (status === 'blocked') return 'policy-risk';
+  if (status === 'clean') return 'clean-plate';
+  return 'baked-render';
+}
+
+function urlsFromHubEntry(dockerFile?: string | null, thumbFile?: string | null): {
+  url: string;
+  thumbUrl: string;
+  dir: '' | 'launched' | 'fresh_agy';
+} {
+  let url = '';
+  let dir: '' | 'launched' | 'fresh_agy' = '';
+  if (dockerFile) {
+    const clean = dockerFile.replace(/^\/+/, '');
+    const slashIdx = clean.indexOf('/');
+    if (slashIdx === -1) {
+      url = buildPlateUrl(clean, { thumb: false });
+      dir = '';
+    } else {
+      const prefix = clean.slice(0, slashIdx);
+      const name = clean.slice(slashIdx + 1);
+      if (prefix === 'launched' || prefix === 'fresh_agy') {
+        dir = prefix;
+        url = buildPlateUrl(name, { dir: prefix, thumb: false });
+      }
+    }
+  }
+  let thumbUrl = '';
+  if (thumbFile) {
+    const cleanThumb = thumbFile.replace(/^\/+/, '');
+    if (cleanThumb.startsWith('thumbs/')) {
+      thumbUrl = buildPlateUrl(cleanThumb.slice('thumbs/'.length), { dir: 'thumbs', thumb: false });
+    } else {
+      thumbUrl = buildPlateUrl(cleanThumb, { thumb: true });
+    }
+  } else if (url) {
+    const clean = (dockerFile || '').replace(/^\/+/, '');
+    const slashIdx = clean.indexOf('/');
+    if (slashIdx === -1) thumbUrl = buildPlateUrl(clean, { thumb: true });
+    else thumbUrl = buildPlateUrl(clean.slice(slashIdx + 1), { dir, thumb: true });
+  }
+  return { url, thumbUrl, dir };
 }
 
 function stateAssetIndexOverrides(): Record<string, Partial<AssetRecord>> {
@@ -107,11 +172,15 @@ function presetPlateMetadata(): AssetRecord[] {
     const [emotion, scene] = ANGLE_FALLBACK[ad.angle] || ['curiosity', 'news'];
     const meta = STATIC_BY_FILENAME.get(filename);
     const status: AssetStatus = meta?.status || (filename === UNSAFE_FILENAME ? 'blocked' : 'fade-baked');
+    const classification = defaultClassificationFromStatus(status);
     records.set(filename, {
       id: meta?.id || filename.replace(/\.[^.]+$/, ''),
       filename,
-      url: `/api/presets/plate/${encodeURIComponent(filename)}`,
+      url: buildPlateUrl(filename, { thumb: false }),
+      thumbUrl: buildPlateUrl(filename, { thumb: true }),
       status,
+      classification,
+      flagged: status === 'blocked',
       angle: meta?.angle || ad.angle,
       emotion: meta?.emotion || emotion,
       scene: meta?.scene || scene,
@@ -121,6 +190,7 @@ function presetPlateMetadata(): AssetRecord[] {
       label: ad.label,
       headline: ad.variables.headline,
       available: fs.existsSync(path.join(getSandhaPlateDir() || '', filename)),
+      dir: '',
     });
   }
   return [...records.values()];
@@ -128,20 +198,28 @@ function presetPlateMetadata(): AssetRecord[] {
 
 function applyOverride(record: AssetRecord, override?: Partial<AssetRecord>): AssetRecord {
   if (!override) return record;
+  const status = (override.status as AssetStatus) || record.status;
+  const classification = override.classification || record.classification || defaultClassificationFromStatus(status);
+  const flagged = Boolean(
+    override.flagged ?? record.flagged ?? (status === 'blocked' || FLAGGED_CLASSIFICATIONS.has(classification))
+  );
   return {
     ...record,
     ...override,
     id: override.id || record.id,
     filename: record.filename,
     url: override.url || record.url,
-    status: (override.status as AssetStatus) || record.status,
+    thumbUrl: override.thumbUrl || record.thumbUrl,
+    status,
+    classification,
+    flagged,
     angle: override.angle || record.angle,
     emotion: override.emotion || record.emotion,
     scene: override.scene || record.scene,
     reusable:
       typeof override.reusable === 'boolean'
         ? override.reusable
-        : (override.status as AssetStatus) === 'blocked'
+        : status === 'blocked'
           ? false
           : record.reusable,
     brand: override.brand || record.brand,
@@ -164,11 +242,15 @@ function listUploadAssets(brand?: string): AssetRecord[] {
       if (requestedIsSafari && !isSafariFile) continue;
       if (!requestedIsSafari && !isAzadiFile) continue;
     }
+    const url = `/api/assets?file=${encodeURIComponent(filename)}`;
     records.push({
       id: `upload-${filename}`,
       filename,
-      url: `/api/assets?file=${encodeURIComponent(filename)}`,
+      url,
+      thumbUrl: url,
       status: 'clean',
+      classification: 'clean-plate',
+      flagged: false,
       angle: 'upload',
       emotion: 'neutral',
       scene: 'upload',
@@ -182,63 +264,155 @@ function listUploadAssets(brand?: string): AssetRecord[] {
   return records.sort((a, b) => b.filename.localeCompare(a.filename));
 }
 
+function scanPlateSubdir(
+  plateDir: string,
+  subdir: '' | 'fresh_agy' | 'launched',
+  records: Map<string, AssetRecord>,
+  seenKeys: Set<string>
+) {
+  const targetDir = subdir ? path.join(plateDir, subdir) : plateDir;
+  if (!fs.existsSync(targetDir)) return;
+  try {
+    for (const rawName of fs.readdirSync(targetDir)) {
+      const filename = sanitizePlateFilename(rawName);
+      if (!filename || !IMAGE_EXT.test(filename)) continue;
+      const key = subdir ? `${subdir}/${filename}` : filename;
+      seenKeys.add(key);
+      if (records.has(key)) continue;
+      const meta = subdir === '' ? STATIC_BY_FILENAME.get(filename) : undefined;
+      const classification: AssetClassification =
+        subdir === 'fresh_agy'
+          ? 'fresh-agy'
+          : subdir === 'launched'
+            ? 'launched-ad'
+            : meta
+              ? defaultClassificationFromStatus(meta.status)
+              : filename === UNSAFE_FILENAME
+                ? 'policy-risk'
+                : 'baked-render';
+      const status: AssetStatus = meta?.status || legacyStatusFromClassification(classification);
+      const [emotion, scene] = ANGLE_FALLBACK[meta?.angle || ''] || [
+        subdir === 'fresh_agy' ? 'authentic' : 'curiosity',
+        subdir === 'fresh_agy' ? 'scene' : subdir === 'launched' ? 'launched' : 'news',
+      ];
+      records.set(key, {
+        id: meta?.id || key.replace(/\.[^.]+$/, ''),
+        filename,
+        url: buildPlateUrl(filename, { dir: subdir, thumb: false }),
+        thumbUrl: buildPlateUrl(filename, { dir: subdir, thumb: true }),
+        status,
+        classification,
+        flagged: status === 'blocked' || FLAGGED_CLASSIFICATIONS.has(classification),
+        angle: meta?.angle || (subdir === 'fresh_agy' ? 'fresh_agy' : subdir === 'launched' ? 'launched_winner' : 'unclassified_plate'),
+        emotion: meta?.emotion || emotion,
+        scene: meta?.scene || scene,
+        reusable: meta?.reusable ?? status !== 'blocked',
+        source: meta ? 'sandha-plate' : 'preset',
+        brand: 'AZADI',
+        available: true,
+        dir: subdir,
+      });
+    }
+  } catch {
+    // unreadable directory
+  }
+}
+
+export interface ListAssetsOptions {
+  brand?: string;
+  status?: string;
+  classification?: string;
+  includeFlagged?: boolean;
+}
+
 /**
  * Reusable asset index for one brand workspace.
- * Scans SANDHA_PLATE_DIR when present, enriches with static/manifest/preset metadata
- * and explicit asset-index.json overrides, then appends uploaded assets.
+ * Merges SANDHA_PLATE_DIR (root, fresh_agy, launched), hub/manifest.json,
+ * static 65-plate classification, preset metadata, asset-index.json overrides,
+ * and uploaded assets. Hides watermark/policy-risk/other-brand items by default.
  */
-export function listAssets(options: { brand?: string; status?: string } = {}): AssetRecord[] {
+export function listAssets(options: ListAssetsOptions = {}): AssetRecord[] {
   const brand = (options.brand || 'AZADI').trim() || 'AZADI';
-  const brandLower = brand.toLowerCase();
-  const isSafari = brandLower.includes('safari');
+  const isSafari = brand.toLowerCase().includes('safari');
+  const includeFlagged = Boolean(options.includeFlagged);
   const overrides = stateAssetIndexOverrides();
   const records = new Map<string, AssetRecord>();
+  const seenMd5 = new Set<string>();
 
   if (!isSafari) {
     const plateDir = getSandhaPlateDir();
-    const seenInDir = new Set<string>();
-    if (plateDir && fs.existsSync(plateDir)) {
-      try {
-        for (const rawName of fs.readdirSync(plateDir)) {
-          const filename = sanitizePlateFilename(rawName);
-          if (!filename || !IMAGE_EXT.test(filename)) continue;
-          seenInDir.add(filename);
-          const meta = STATIC_BY_FILENAME.get(filename);
-          const status = meta?.status || (filename === UNSAFE_FILENAME ? 'blocked' : 'fade-baked');
-          const [emotion, scene] = ANGLE_FALLBACK[meta?.angle || ''] || ['curiosity', 'news'];
-          records.set(filename, {
-            id: meta?.id || filename.replace(/\.[^.]+$/, ''),
-            filename,
-            url: `/api/presets/plate/${encodeURIComponent(filename)}`,
-            status,
-            angle: meta?.angle || 'unclassified_plate',
-            emotion: meta?.emotion || emotion,
-            scene: meta?.scene || scene,
-            reusable: meta?.reusable ?? status !== 'blocked',
-            source: meta ? 'sandha-plate' : 'preset',
-            brand: 'AZADI',
-            available: true,
-          });
+    const seenKeys = new Set<string>();
+
+    // 1. Merge hub/manifest.json first for authoritative deduped classifications
+    const hubManifest = readHubManifest();
+    if (hubManifest) {
+      for (const entry of hubManifest.assets) {
+        if (entry.md5) {
+          if (seenMd5.has(entry.md5)) continue;
+          seenMd5.add(entry.md5);
         }
-      } catch {
-        // unreadable volume -> fall back to metadata below
+        const { url, thumbUrl, dir } = urlsFromHubEntry(entry.dockerFile, entry.thumbFile);
+        const key = entry.dockerFile ? entry.dockerFile.replace(/^\/+/, '') : entry.filename;
+        const isFlagged =
+          Boolean(entry.hardBlock) ||
+          FLAGGED_CLASSIFICATIONS.has(entry.classification) ||
+          Boolean(entry.tags?.some((t) => /branded-bottle|watermark|nudity/i.test(t)));
+        const status = legacyStatusFromClassification(entry.classification, isFlagged);
+        const fileExists = Boolean(
+          entry.dockerFile && plateDir && fs.existsSync(path.join(plateDir, entry.dockerFile))
+        );
+        const thumbExists = Boolean(
+          entry.thumbFile && plateDir && fs.existsSync(path.join(plateDir, entry.thumbFile))
+        );
+
+        records.set(key, {
+          id: entry.id,
+          filename: entry.filename,
+          url: url || thumbUrl,
+          thumbUrl: thumbUrl || url,
+          status,
+          classification: entry.classification,
+          flagged: isFlagged,
+          flagReason: entry.reason,
+          angle: entry.primaryPool || entry.classification,
+          emotion: entry.classification === 'fresh-agy' ? 'authentic' : entry.classification === 'launched-ad' ? 'proven' : 'curiosity',
+          scene: entry.primaryPool || 'hub',
+          reusable: !isFlagged && (entry.classification === 'clean-plate' || entry.classification === 'fresh-agy' || entry.classification === 'launched-ad'),
+          source: 'hub-manifest',
+          brand: 'AZADI',
+          available: fileExists || thumbExists || (!plateDir && Boolean(url || thumbUrl)),
+          tags: entry.tags,
+          dir,
+        });
       }
     }
 
-    // Preset metadata keeps the drawer populated even before the Drive plate volume mounts.
-    for (const presetRecord of presetPlateMetadata()) {
-      if (seenInDir.has(presetRecord.filename)) continue;
-      if (!records.has(presetRecord.filename)) records.set(presetRecord.filename, presetRecord);
+    // 2. Scan live SANDHA_PLATE_DIR (root + fresh_agy + launched)
+    if (plateDir && fs.existsSync(plateDir)) {
+      scanPlateSubdir(plateDir, 'fresh_agy', records, seenKeys);
+      scanPlateSubdir(plateDir, 'launched', records, seenKeys);
+      scanPlateSubdir(plateDir, '', records, seenKeys);
     }
-    // Full 65-plate classification stays visible for reference; available flags missing files.
+
+    // 3. Preset metadata keeps the drawer populated even before Docker volume mounts
+    for (const presetRecord of presetPlateMetadata()) {
+      if (seenKeys.has(presetRecord.filename) || records.has(presetRecord.filename)) continue;
+      records.set(presetRecord.filename, presetRecord);
+    }
+
+    // 4. Full 65-plate static classification
     for (const meta of STATIC_INDEX) {
       if (records.has(meta.filename)) continue;
       const exists = Boolean(plateDir && fs.existsSync(path.join(plateDir, meta.filename)));
+      const classification = defaultClassificationFromStatus(meta.status);
       records.set(meta.filename, {
         id: meta.id,
         filename: meta.filename,
-        url: exists ? `/api/presets/plate/${encodeURIComponent(meta.filename)}` : '',
+        url: exists ? buildPlateUrl(meta.filename, { thumb: false }) : '',
+        thumbUrl: exists ? buildPlateUrl(meta.filename, { thumb: true }) : '',
         status: meta.status,
+        classification,
+        flagged: meta.status === 'blocked',
         angle: meta.angle,
         emotion: meta.emotion,
         scene: meta.scene,
@@ -246,6 +420,7 @@ export function listAssets(options: { brand?: string; status?: string } = {}): A
         source: 'sandha-plate',
         brand: 'AZADI',
         available: exists,
+        dir: '',
       });
     }
   }
@@ -260,8 +435,24 @@ export function listAssets(options: { brand?: string; status?: string } = {}): A
     return applyOverride(record, override);
   });
 
-  return merged.filter((record) => {
+  // Dedupe by filename if both a static entry and hub entry share the exact basename
+  const deduped = new Map<string, AssetRecord>();
+  for (const record of merged) {
+    const existing = deduped.get(record.filename);
+    if (!existing) {
+      deduped.set(record.filename, record);
+    } else if (existing.source !== 'hub-manifest' && record.source === 'hub-manifest') {
+      deduped.set(record.filename, { ...existing, ...record, available: existing.available || record.available });
+    } else if (existing.source !== 'upload' && record.source === 'upload') {
+      deduped.set(record.filename, record);
+    }
+  }
+
+  return [...deduped.values()].filter((record) => {
+    const isFlagged = Boolean(record.flagged) || record.status === 'blocked' || FLAGGED_CLASSIFICATIONS.has(record.classification);
+    if (!includeFlagged && options.status !== 'blocked' && isFlagged) return false;
     if (options.status && record.status !== options.status) return false;
+    if (options.classification && record.classification !== options.classification) return false;
     return true;
   });
 }
@@ -304,11 +495,15 @@ export function saveUploadedAsset(params: {
   const filename = `${brandSlug}__${Date.now()}__${crypto.randomBytes(4).toString('hex')}.${ext}`;
   const uploadsDir = ensureStateSubdir(getUploadsDir());
   fs.writeFileSync(path.join(uploadsDir, filename), params.buffer);
+  const url = `/api/assets?file=${encodeURIComponent(filename)}`;
   return {
     id: `upload-${filename}`,
     filename,
-    url: `/api/assets?file=${encodeURIComponent(filename)}`,
+    url,
+    thumbUrl: url,
     status: 'clean',
+    classification: 'clean-plate',
+    flagged: false,
     angle: 'upload',
     emotion: 'neutral',
     scene: 'upload',

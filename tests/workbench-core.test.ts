@@ -209,18 +209,26 @@ test('diversity generator enforces the 4x4 matrix anti-sameness gate and bulk pr
   assert.equal(buildBulkPrompts(batch.variants, { brand: batch.brand }).length, batch.prompts.length);
 });
 
-test('deterministic compliance linter blocks claims, cross-brand leaks, em-dashes and unapproved prices', () => {
-  const bad = lintCompliance('Ce remede peut guerir 100% efficace — prix 25.000F pour Safari', {
+test('deterministic compliance linter blocks tracking codes & Q49 leaks while warning on Q39/Q48 claims (L339-A3)', () => {
+  const warned = lintCompliance('Ce remede peut guerir 100% efficace — prix 25.000F', {
     brand: 'AZADI · Sandha Oil',
   });
-  assert.equal(bad.blocked, true);
-  const codes = new Set(bad.issues.map((issue) => issue.code));
-  assert.ok(codes.has('medical-claim'));
-  assert.ok(codes.has('cross-brand-leak'));
-  assert.ok(codes.has('em-dash'));
-  assert.ok(codes.has('unapproved-price'));
+  assert.equal(warned.blocked, false, 'Q39/Q48 claims, em-dash, unapproved price are non-blocking warnings');
+  assert.equal(warned.ok, false);
+  const warnedCodes = new Set(warned.warnings.map((issue) => issue.code));
+  assert.ok(warnedCodes.has('medical-claim'));
+  assert.ok(warnedCodes.has('em-dash'));
+  assert.ok(warnedCodes.has('unapproved-price'));
 
-  const approved = lintCompliance('Protocole 50.000F à Douala, livraison à domicile.', {
+  const hardBlocked = lintCompliance('Offre Safari code XC03T', {
+    brand: 'AZADI · Sandha Oil',
+  });
+  assert.equal(hardBlocked.blocked, true);
+  const blockCodes = new Set(hardBlocked.issues.filter((i) => i.severity === 'block').map((i) => i.code));
+  assert.ok(blockCodes.has('cross-brand-leak'));
+  assert.ok(blockCodes.has('tracking-code-leak'));
+
+  const approved = lintCompliance('Protocole 50.000F ou 10.000F / 30 ml à Douala, livraison discrète.', {
     brand: 'AZADI',
   });
   assert.equal(approved.ok, true);
@@ -230,16 +238,27 @@ test('deterministic compliance linter blocks claims, cross-brand leaks, em-dashe
   assert.equal(safariLeak.blocked, true);
   assert.ok(safariLeak.issues.some((issue) => issue.code === 'cross-brand-leak'));
 
-  const batch = generateBatch({
+  const warnedBatch = generateBatch({
     brand: 'AZADI · Sandha Oil',
-    conceptText: 'Un remede miracle pour guerir — Safari 25.000F',
+    conceptText: 'Un remede miracle pour guerir — 25.000F',
     count: 3,
   });
-  assert.ok(batch.variants.length >= 1, 'unsafe variants remain visible');
-  for (const variant of batch.variants) {
+  assert.ok(warnedBatch.variants.length >= 1);
+  for (const variant of warnedBatch.variants) {
+    assert.equal(variant.status, 'Draft', 'warning-only variants remain reviewable Drafts');
+    assert.equal(variant.compliance.blocked, false);
+    assert.ok(variant.compliance.warnings.some((w) => w.code === 'medical-claim'));
+  }
+
+  const blockedBatch = generateBatch({
+    brand: 'AZADI · Sandha Oil',
+    conceptText: 'Code XC03T pour Safari',
+    count: 3,
+  });
+  assert.ok(blockedBatch.variants.length >= 1, 'unsafe variants remain visible');
+  for (const variant of blockedBatch.variants) {
     assert.equal(variant.status, 'Blocked');
     assert.equal(variant.compliance.blocked, true);
-    assert.ok(variant.compliance.reasons.some((reason) => reason.includes('medical')));
   }
 });
 
@@ -255,7 +274,9 @@ test('assets index + taste log respect brand isolation and state dir persistence
     Buffer.from('fake-jpeg')
   );
   try {
-    const azadi = listAssets({ brand: 'AZADI' });
+    const azadiDefault = listAssets({ brand: 'AZADI' });
+    assert.equal(azadiDefault.some((asset) => asset.status === 'blocked'), false, 'flagged plates hidden by default');
+    const azadi = listAssets({ brand: 'AZADI', includeFlagged: true });
     const mounted = azadi.find(
       (asset) => asset.filename === 'watermarked_img_2247493299664490518.jpg'
     );

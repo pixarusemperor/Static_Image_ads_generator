@@ -3,23 +3,77 @@ import { SANDHA_PRESET_PACK } from '@/core/presets/sandha-ladbible-237';
 export const MAX_VARIANTS_PER_PLATE = 1;
 export const MAX_VARIANTS_PER_TEMPLATE = 2;
 export const DEFAULT_VARIANT_COUNT = 6;
-export const DEFAULT_APPROVED_PRICES = ['50.000F'];
+export const MAX_VARIANT_COUNT = 20;
+export const DEFAULT_APPROVED_PRICES = ['50.000F', '10.000F', '10 000F', '30 ml'];
+export const TRACKING_CODE_PATTERN = /\b(XC03T|XD45G|XCF34CV)\b/gi;
 
-export const DIVERSITY_FORMATS = [
-  { id: 'news-card', label: 'News card', templateId: 'ladbible-237', tag: 'news', badge: 'ACTU 237' },
-  { id: 'editorial', label: 'Editorial card', templateId: '2-a', tag: 'editorial', badge: 'INFO 237' },
-  { id: 'breaking', label: 'Breaking news', templateId: 'hd-breaking-news', tag: 'breaking', badge: 'ALERTE 237' },
-  { id: 'native-alert', label: 'Native alert', templateId: 'hd-native-alert', tag: 'native', badge: 'MESSAGE 237' },
+export type DiversityGroupId =
+  | 'news-tabloid'
+  | 'native-social'
+  | 'product-offer'
+  | 'high-dopamine'
+  | 'flyer-custom';
+
+export interface DiversityFormatDef {
+  id: string;
+  label: string;
+  templateId: string;
+  tag: string;
+  badge: string;
+  group: DiversityGroupId;
+}
+
+/** All 12 built-in SuperAds templates organized across 5 creative format groups. */
+export const DIVERSITY_FORMATS: readonly DiversityFormatDef[] = [
+  { id: 'news-card', label: 'LADbible 237', templateId: 'ladbible-237', tag: 'news', badge: 'ACTU 237', group: 'news-tabloid' },
+  { id: 'editorial', label: 'Editorial card', templateId: '2-a', tag: 'editorial', badge: 'INFO 237', group: 'news-tabloid' },
+  { id: 'breaking', label: 'Breaking news', templateId: 'hd-breaking-news', tag: 'breaking', badge: 'ALERTE 237', group: 'news-tabloid' },
+  { id: 'native-promo', label: 'Social promo', templateId: '3-a', tag: 'promo', badge: 'OFFRE 237', group: 'native-social' },
+  { id: 'native-post', label: 'Social post', templateId: '3-b', tag: 'post', badge: 'AVIS 237', group: 'native-social' },
+  { id: 'native-alert', label: 'Native SMS', templateId: 'hd-native-alert', tag: 'native', badge: 'MESSAGE 237', group: 'native-social' },
+  { id: 'product-dual', label: 'Product banner', templateId: '1-a', tag: 'offer', badge: 'OFFRE', group: 'product-offer' },
+  { id: 'product-split', label: 'Product split', templateId: '1-b', tag: 'split', badge: 'DIRECT', group: 'product-offer' },
+  { id: 'red-circle', label: 'Red circle', templateId: 'hd-red-circle', tag: 'interrupt', badge: 'ENQUETE 237', group: 'high-dopamine' },
+  { id: 'typo-flyer', label: 'Text flyer', templateId: '5-a', tag: 'typo', badge: 'DIRECT', group: 'high-dopamine' },
+  { id: 'poster-card', label: 'Poster banner', templateId: '4-a', tag: 'poster', badge: 'NOTE 237', group: 'flyer-custom' },
+  { id: 'custom-canvas', label: 'Custom canvas', templateId: 'custom', tag: 'custom', badge: '237', group: 'flyer-custom' },
 ] as const;
 
 export const DIVERSITY_PERSONAS = ['elder', 'newlywed', 'skeptic', 'busy-pro'] as const;
-export const DIVERSITY_SCENES = ['bedroom', 'boutique', 'village', 'whatsapp'] as const;
+export const DIVERSITY_SCENES = [
+  'maquis-guinness-cola',
+  'ecorces-pet-bottles',
+  'bitter-cola-table',
+  'bedroom',
+  'boutique',
+  'village',
+  'whatsapp',
+] as const;
 export const DIVERSITY_ANGLES = ['secret', 'warning', 'testimony', 'curiosity'] as const;
+
+const WINNER_REMIX_SCENES = new Set<string>([
+  'maquis-guinness-cola',
+  'ecorces-pet-bottles',
+  'bitter-cola-table',
+]);
 
 export interface PlateCandidate {
   plateId: string;
   filename?: string;
   url: string;
+  thumbUrl?: string;
+  status?: 'clean' | 'fade-baked' | 'blocked';
+  classification?: string;
+  flagged?: boolean;
+  flagReason?: string;
+  scene?: string;
+}
+
+export interface TasteBiasInput {
+  topKeptAngles?: string[];
+  topKeptTemplates?: string[];
+  topKilledAngles?: string[];
+  topKilledTemplates?: string[];
 }
 
 export interface GenerateInput {
@@ -29,10 +83,28 @@ export interface GenerateInput {
   count?: number;
   platePool?: PlateCandidate[];
   approvedPrices?: string[];
+  templateIds?: string[];
+  groups?: DiversityGroupId[];
+  priceTier?: '50.000F' | '10.000F' | 'mixed';
+  toneMode?: 'hybrid' | 'direct-2p' | 'safe-3p';
+  sceneMix?: 'mixed' | 'winner-remix' | 'new-scene';
+  tasteSteering?: TasteBiasInput;
+  vocHighlights?: string[];
+  allowCustomTemplates?: Array<{ id: string; name: string }>;
+  winnerPresetId?: string;
 }
 
+export type ComplianceCode =
+  | 'tracking-code-leak'
+  | 'cross-brand-leak'
+  | 'flagged-plate'
+  | 'medical-claim'
+  | 'em-dash'
+  | 'unapproved-price';
+
 export interface ComplianceIssue {
-  code: 'medical-claim' | 'cross-brand-leak' | 'em-dash' | 'unapproved-price';
+  code: ComplianceCode;
+  severity: 'block' | 'warning';
   message: string;
   match?: string;
 }
@@ -41,6 +113,7 @@ export interface ComplianceResult {
   ok: boolean;
   blocked: boolean;
   issues: ComplianceIssue[];
+  warnings: ComplianceIssue[];
   reasons: string[];
 }
 
@@ -50,6 +123,12 @@ export interface VariantCopy {
   primaryText: string;
   cta: string;
   badgeText?: string;
+  tone: '2p-direct' | '3p-safe';
+}
+
+export interface FunnelConfigMeta {
+  workflow: 'W25' | 'W68';
+  priceLabel: '50.000F' | '10.000F / 30 ml';
 }
 
 export interface DiversityVariant {
@@ -64,11 +143,14 @@ export interface DiversityVariant {
   scene: string;
   persona: string;
   format: string;
+  group: DiversityGroupId;
   diversityTag: string;
   plateId: string;
   plateFilename?: string;
   plateUrl: string;
+  thumbUrl?: string;
   fadeBaked: boolean;
+  funnelConfig: FunnelConfigMeta;
   variables: Record<string, unknown>;
   copy: VariantCopy;
   compliance: ComplianceResult;
@@ -102,52 +184,84 @@ export interface GenerateBatchResult {
   };
 }
 
+/**
+ * Grounded Cameroonian Sandha Oil creative voice (from Posts 1-6 & wastat VoC).
+ * L310: short direct ED-filtered on-image headline (~6-12 words, zero clutter).
+ * L100-A3: hybrid direct 2nd-person + safer 3rd-person hooks.
+ */
 const ANGLE_COPY: Record<
   (typeof DIVERSITY_ANGLES)[number],
-  { hook: string; highlight: string; body: string; badge: string; visual: string }
+  {
+    hook2p: string;
+    hook3p: string;
+    highlight: string;
+    body2p: string;
+    body3p: string;
+    badge: string;
+    visual: string;
+  }
 > = {
   secret: {
-    hook: 'LE SECRET DISCRET DES FOYERS',
-    highlight: 'SANS EN PARLER',
-    body: 'Un rituel de couple discret, explique simplement et sans promesse excessive.',
+    hook2p: 'TON BANGALA NE [TRAVAILLE PLUS] ?',
+    hook3p: "L'HOMME QUI [PERD SA FORCE] AU LIT",
+    highlight: 'ON TE DIT VRAI',
+    body2p:
+      "Le bitter cola et les écorces au maquis calment juste un soir. Quand ton bangala refuse de rester debout, ce n'est pas le sport qui change le fond. On te montre une approche discrète déjà demandée à Douala et Yaoundé.",
+    body3p:
+      "Beaucoup d'hommes de 35 à 60 ans passent du bitter cola aux bouteilles d'écorces sans résultat durable. Cette huile indienne traditionnelle s'applique simplement en quelques gouttes avant de parler prix.",
     badge: 'SECRET 237',
-    visual: 'interior bedroom warm lamp light, couple silhouette from behind, no text',
+    visual: 'unmarked dark glass dropper bottle on rustic Cameroon table, warm lamp light, no text',
   },
   warning: {
-    hook: 'CE QUE BEAUCOUP IGNORENT ENCORE',
-    highlight: 'LE SIGNAL D ALERTE',
-    body: 'Un rappel pratique pour les hommes qui sentent que le rythme change au lit.',
+    hook2p: 'LE BITTER COLA [NE SUFFIT PLUS] ?',
+    hook3p: 'QUAND [ELLE SE TAIT] EN SILENCE',
+    highlight: 'ARRETE CA',
+    body2p:
+      "Tu prends encore le bitter cola avant de rentrer à la maison ? On t'a vendu une habitude qui ne règle pas le vrai blocage. Découvre ce que les clients de Douala regardent avant d'acheter.",
+    body3p:
+      "Lorsqu'un homme sent que le rythme baisse à la maison, il cherche vite des mélanges improvisés au quartier. Mieux vaut comprendre comment agit le flacon de 30 ml et qui est vraiment concerné.",
     badge: 'ALERTE 237',
-    visual: 'man checking phone at night in living room, concerned expression, no text',
+    visual: 'candid Cameroonian man in dark living room staring thoughtfully at his phone at night, no text',
   },
   testimony: {
-    hook: 'APRES 30 JOURS IL RACONTE',
-    highlight: 'CE QUI A CHANGE',
-    body: 'Un temoignage terrain, sans exageration, centre sur le vecu quotidien du couple.',
-    badge: 'TEMOIGNAGE 237',
-    visual: 'candid interview portrait in African neighborhood courtyard, natural light, no text',
+    hook2p: 'TU AS DEJA [TOUT ESSAYE] EN VAIN ?',
+    hook3p: 'DE RETOUR [COMME UN LION]',
+    highlight: 'RETOUR TERRAIN',
+    body2p:
+      "Sport, tisanes, nettoyages... tu as dépensé pour rien pendant des mois. Écoute comment les commandes se passent en toute discrétion à Yaoundé et Douala avec livraison main à main.",
+    body3p:
+      "Cette huile ne vise pas celui qui a toujours eu la faiblesse de naissance, mais l'homme qui était fort autrefois et veut retrouver sa confiance. Commande discrète, paiement à la livraison.",
+    badge: 'AVIS 237',
+    visual: 'authentic candid scene in Douala courtyard, warm afternoon sunlight, high ISO phone photo, no text',
   },
   curiosity: {
-    hook: 'POURQUOI TANT DE GENS PARLENT DE',
-    highlight: 'CE RITUEL',
-    body: 'Une histoire intrigue le quartier et provoque la conversation autour de la confiance.',
-    badge: 'INSOLITE 237',
-    visual: 'curious neighbors talking near a small shop in Douala, candid reportage photo, no text',
+    hook2p: 'POURQUOI TU [PERDS LE RYTHME] ?',
+    hook3p: 'CE QUE [LES HOMMES CACHENT] A DOUALA',
+    highlight: 'LA VERITE',
+    body2p:
+      "On vous a menti sur ce qui bloque la vigueur après 35 ans. Pas besoin de crier ça au quartier : clique sur WhatsApp pour poser tes questions en privé.",
+    body3p:
+      "Un flacon simple, sans étiquette tapageuse, déclenche beaucoup de messages privés à Yaoundé et Douala. Certains prennent le protocole complet, d'autres testent d'abord le format 30 ml.",
+    badge: 'ACTU 237',
+    visual: 'two friends quietly talking near a neighborhood maquis table in Douala with glass bottles, no text',
   },
 };
 
 const PERSONA_CONTEXT: Record<(typeof DIVERSITY_PERSONAS)[number], string> = {
-  elder: 'a calm father in his 50s',
-  newlywed: 'a young newlywed couple',
-  skeptic: 'a skeptical friends group',
-  'busy-pro': 'a tired city professional',
+  elder: 'a calm Cameroonian man in his 50s',
+  newlywed: 'a young Cameroonian couple in their 30s',
+  skeptic: 'two skeptical friends at a local maquis',
+  'busy-pro': 'a tired Douala office professional in his 40s',
 };
 
 const SCENE_CONTEXT: Record<(typeof DIVERSITY_SCENES)[number], string> = {
-  bedroom: 'a modest bedroom at night',
-  boutique: 'a neighborhood boutique',
-  village: 'a Cameroon village courtyard',
-  whatsapp: 'a phone screen lit on a table, no readable text',
+  'maquis-guinness-cola': 'a wooden maquis table with dark glass stout bottle and bitter cola',
+  'ecorces-pet-bottles': 'a market stall shelf holding plastic bottles of local tree bark infusions',
+  'bitter-cola-table': 'a scratched kitchen table with fresh bitter cola nuts sliced beside a glass',
+  bedroom: 'a modest Douala bedroom at night under warm dim light',
+  boutique: 'a quiet neighborhood boutique counter in Yaoundé',
+  village: 'a Cameroonian courtyard with rustic wooden chairs',
+  whatsapp: 'an unbranded smartphone resting on a wooden bedside table, screen blurred with no readable text',
 };
 
 function simpleHash(input: string): number {
@@ -163,9 +277,21 @@ function normalizePrice(value: string): string {
   return value.replace(/\s+/g, '').replace(/,/g, '.').toLowerCase();
 }
 
+/**
+ * L339-A3 Compliance Linter:
+ * - Hard BLOCKS (`blocked: true`): tracking-code leaks (XC03T, XD45G, XCF34CV),
+ *   Q49 cross-brand leaks (AZADI <-> Safari), and unreviewed watermark/policy-risk plates.
+ * - Non-blocking WARNINGS (`severity: 'warning'`, `blocked: false`):
+ *   Q39/Q48 medical claims, unapproved prices, em-dashes (founder review gate decides).
+ */
 export function lintCompliance(
   text: string,
-  options: { brand?: string; approvedPrices?: string[] } = {}
+  options: {
+    brand?: string;
+    approvedPrices?: string[];
+    plateFlagged?: boolean;
+    plateReason?: string;
+  } = {}
 ): ComplianceResult {
   const source = typeof text === 'string' ? text : '';
   const brand = options.brand || 'AZADI';
@@ -182,9 +308,50 @@ export function lintCompliance(
     issues.push(issue);
   };
 
+  // HARD BLOCK 1: Tracking code leaks in ad copy / headline / description / image
+  const trackingRegex = new RegExp(TRACKING_CODE_PATTERN.source, 'gi');
+  let trackMatch: RegExpExecArray | null;
+  while ((trackMatch = trackingRegex.exec(source)) !== null) {
+    const found = trackMatch[0];
+    pushIssue({
+      code: 'tracking-code-leak',
+      severity: 'block',
+      message: `Hard block: tracking code "${found}" must stay in hidden funnel config only`,
+      match: found,
+    });
+  }
+
+  // HARD BLOCK 2: Q49 cross-brand isolation (AZADI/Sandha <-> Safari)
+  const forbiddenBrand = /safari/i.test(brand) ? /\b(azadi|sandha)\b/gi : /\bsafari\b/gi;
+  let brandMatch: RegExpExecArray | null;
+  while ((brandMatch = forbiddenBrand.exec(source)) !== null) {
+    const found = brandMatch[0];
+    pushIssue({
+      code: 'cross-brand-leak',
+      severity: 'block',
+      message: /safari/i.test(brand)
+        ? `Cross-brand leak (Q49): "${found}" is not allowed in Safari workspace`
+        : `Cross-brand leak (Q49): "${found}" is not allowed in AZADI workspace`,
+      match: found,
+    });
+  }
+
+  // HARD BLOCK 3: Unreviewed watermark / policy-risk / nudity plate
+  if (options.plateFlagged) {
+    pushIssue({
+      code: 'flagged-plate',
+      severity: 'block',
+      message: options.plateReason
+        ? `Hard block: flagged plate (${options.plateReason})`
+        : 'Hard block: unreviewed watermark or policy-risk plate',
+      match: 'flagged-plate',
+    });
+  }
+
+  // NON-BLOCKING WARNING (L339-A3): Q39/Q48 medical/cure claims
   const medicalPatterns: RegExp[] = [
     /\b(gu[ée]rir|gu[ée]rit|gu[ée]ri|gu[ée]rison|gu[ée]ris|cures?|cured|soigner|soigne|soignez|traitement|traitements|rem[èe]de\s+miracle|miracle\s+garanti)\b/gi,
-    /\b100\s*%\s*(efficace|garanti|s[ûu]r|sure|effective|efficace)\b/gi,
+    /\b100\s*%\s*(efficace|garanti|s[ûu]r|sure|effective)\b/gi,
     /\bsans\s+effet\s+secondaire\b/gi,
     /\b(cliniquement|scientifiquement)\s+prouv[ée]e?\b/gi,
   ];
@@ -194,34 +361,25 @@ export function lintCompliance(
       const found = match[0];
       pushIssue({
         code: 'medical-claim',
-        message: `Banned medical/cure claim: "${found}"`,
+        severity: 'warning',
+        message: `Recommendation (Q39/Q48): review claim "${found}" before launch`,
         match: found,
       });
     }
   }
 
-  const forbiddenBrand = /safari/i.test(brand) ? /\b(azadi|sandha)\b/gi : /\bsafari\b/gi;
-  let brandMatch: RegExpExecArray | null;
-  while ((brandMatch = forbiddenBrand.exec(source)) !== null) {
-    const found = brandMatch[0];
-    pushIssue({
-      code: 'cross-brand-leak',
-      message: /safari/i.test(brand)
-        ? `Cross-brand leak: "${found}" is not allowed in Safari workspace`
-        : `Cross-brand leak: "${found}" is not allowed in AZADI workspace`,
-      match: found,
-    });
-  }
-
+  // NON-BLOCKING WARNING: Em-dashes
   const emDashMatch = source.match(/\u2014|&mdash;/g);
   if (emDashMatch) {
     pushIssue({
       code: 'em-dash',
-      message: 'Em-dashes are not allowed in ad copy',
+      severity: 'warning',
+      message: 'Recommendation: replace em-dash with simple punctuation for natural voice',
       match: '\u2014',
     });
   }
 
+  // NON-BLOCKING WARNING: Unapproved prices outside L100-A2 defaults
   const pricePattern = /\b\d{1,3}(?:[.\s]\d{3})*(?:\s*(?:FCFA|XAF|F|€|\$))?\b/gi;
   let priceMatch: RegExpExecArray | null;
   while ((priceMatch = pricePattern.exec(source)) !== null) {
@@ -231,16 +389,21 @@ export function lintCompliance(
     if (!approvedPrices.has(normalized)) {
       pushIssue({
         code: 'unapproved-price',
-        message: `Unapproved price: "${raw.trim()}"`,
+        severity: 'warning',
+        message: `Recommendation (L100-A2): verify price "${raw.trim()}" (approved: 50.000F / 10.000F / 30 ml)`,
         match: raw.trim(),
       });
     }
   }
 
+  const warnings = issues.filter((issue) => issue.severity === 'warning');
+  const blocked = issues.some((issue) => issue.severity === 'block');
+
   return {
     ok: issues.length === 0,
-    blocked: issues.length > 0,
+    blocked,
     issues,
+    warnings,
     reasons: issues.map((issue) => issue.message),
   };
 }
@@ -250,13 +413,15 @@ function defaultPlatePool(): PlateCandidate[] {
   const pool: PlateCandidate[] = [];
   for (const ad of SANDHA_PRESET_PACK.ads) {
     const raw = String(ad.variables.backgroundImage || '');
-    const filename = raw.split('/').pop() || '';
+    const filename = raw.split('/').pop()?.split('?')[0] || '';
     if (!filename || seen.has(filename)) continue;
     seen.add(filename);
     pool.push({
       plateId: filename,
       filename,
       url: `/api/presets/plate/${encodeURIComponent(filename)}`,
+      thumbUrl: `/api/presets/plate/${encodeURIComponent(filename)}?thumb=1`,
+      status: 'fade-baked',
     });
   }
   return pool;
@@ -265,26 +430,51 @@ function defaultPlatePool(): PlateCandidate[] {
 function buildCopy(params: {
   brand: string;
   conceptText: string;
-  format: (typeof DIVERSITY_FORMATS)[number];
-  persona: (typeof DIVERSITY_PERSONAS)[number];
-  scene: (typeof DIVERSITY_SCENES)[number];
+  format: DiversityFormatDef;
   angle: (typeof DIVERSITY_ANGLES)[number];
-}) {
+  tone: '2p-direct' | '3p-safe';
+  funnelConfig: FunnelConfigMeta;
+  vocSnippet?: string;
+}): VariantCopy {
   const isSafari = /safari/i.test(params.brand);
   const angleCopy = ANGLE_COPY[params.angle];
-  const footerTag = isSafari ? 'DOUALA · SAFARI' : 'DOUALA · SANDHA OIL 4X';
+  const footerTag = isSafari ? 'DOUALA · SAFARI' : 'DOUALA · YAOUNDE';
   const concept = (params.conceptText || '').trim();
-  const headline = `${angleCopy.hook} [${angleCopy.highlight}] ${isSafari ? 'AVEC SAFARI' : 'AVEC SANDHA OIL 4X'}`;
+  const baseHook = params.tone === '2p-direct' ? angleCopy.hook2p : angleCopy.hook3p;
+  const headline = isSafari
+    ? `${baseHook}`
+    : (params.vocSnippet && params.vocSnippet.length <= 68 && params.angle === 'curiosity')
+      ? params.vocSnippet.toUpperCase()
+      : baseHook;
+
+  const baseBody = params.tone === '2p-direct' ? angleCopy.body2p : angleCopy.body3p;
+  const priceLine =
+    params.funnelConfig.workflow === 'W68'
+      ? 'Format 30 ml disponible à 10.000F.'
+      : 'Protocole complet : 50.000F (quantité limitée).';
+
   const primaryText = concept
-    ? `${concept}\n\n${angleCopy.body}`
-    : angleCopy.body;
+    ? `${concept}\n\n${baseBody}\n\n${priceLine}\nÉcris sur WhatsApp en privé.`
+    : `${baseBody}\n\n${priceLine}\nÉcris sur WhatsApp en privé.`;
+
   const badgeText = params.format.templateId === 'ladbible-237' ? angleCopy.badge : params.format.badge;
   return {
     headline,
     footerTag,
     badgeText,
     primaryText,
-    cta: 'Envoyer un message',
+    cta: 'Envoyer un message WhatsApp',
+    tone: params.tone,
+  };
+}
+
+function splitHeadlineForRedCircle(headline: string): { white: string; yellow: string } {
+  const clean = headline.replace(/\[|\]/g, '').trim();
+  const words = clean.split(/\s+/);
+  const cut = Math.max(1, Math.min(3, Math.floor(words.length / 2)));
+  return {
+    white: words.slice(0, cut).join(' '),
+    yellow: words.slice(cut).join(' ') || clean,
   };
 }
 
@@ -293,10 +483,15 @@ function buildVariables(params: {
   plate: PlateCandidate;
   copy: VariantCopy;
   angle: (typeof DIVERSITY_ANGLES)[number];
-  format: (typeof DIVERSITY_FORMATS)[number];
+  format: DiversityFormatDef;
+  fadeBaked: boolean;
+  funnelConfig: FunnelConfigMeta;
 }): Record<string, unknown> {
-  const { templateId, plate, copy, angle, format } = params;
+  const { templateId, plate, copy, angle, format, fadeBaked, funnelConfig } = params;
   const headline = copy.headline;
+  const plainHeadline = headline.replace(/\[|\]/g, '');
+  const shortLine = copy.primaryText.split('\n')[0].slice(0, 120);
+
   if (templateId === 'ladbible-237') {
     return {
       width: 1080,
@@ -309,8 +504,8 @@ function buildVariables(params: {
       underlineColor: '#E50914',
       accentColor: '#E50914',
       footerTag: copy.footerTag,
-      headlineCopy: headline.replace(/\[|\]/g, ''),
-      fadeBaked: true,
+      headlineCopy: plainHeadline,
+      fadeBaked,
     };
   }
   if (templateId === '2-a') {
@@ -325,7 +520,7 @@ function buildVariables(params: {
       headline,
       highlightColor: '#E50914',
       footerTag: copy.footerTag,
-      fadeBaked: true,
+      fadeBaked,
     };
   }
   if (templateId === 'hd-breaking-news') {
@@ -333,25 +528,171 @@ function buildVariables(params: {
       width: 1080,
       height: 1080,
       backgroundImage: plate.url,
-      alertBadgeText: angle === 'warning' ? 'ALERTE 237' : 'BREAKING 237',
+      alertBadgeText: angle === 'warning' ? 'ALERTE 237' : 'ENQUETE 237',
       headline,
-      subtitle: copy.primaryText.split('\n')[0].slice(0, 140),
-      sourceText: 'ENQUETE TERRAIN · 237',
+      subtitle: shortLine,
+      sourceText: 'DOUALA · YAOUNDE',
       footerTag: copy.footerTag,
-      fadeBaked: true,
+      fadeBaked,
     };
   }
+  if (templateId === 'hd-red-circle') {
+    const split = splitHeadlineForRedCircle(headline);
+    return {
+      width: 1080,
+      height: 1080,
+      subjectImage: plate.url,
+      mysteryImage: '/templates/assets/ladbible-237/inset-amber-cork.jpg',
+      headlineWhite: split.white,
+      headlineYellow: split.yellow,
+      footerReassurance: `${funnelConfig.priceLabel} · LIVRAISON DISCRETE`,
+      fadeBaked,
+    };
+  }
+  if (templateId === 'hd-native-alert') {
+    return {
+      width: 1080,
+      height: 1080,
+      backgroundImage: plate.url,
+      senderName: 'Client Douala',
+      timestamp: "Aujourd'hui 21:45",
+      messageText: `${plainHeadline}. ${shortLine}`,
+      calloutBadge: 'MESSAGE PRIVE',
+      bottomNotice: `${copy.footerTag} · Discret`,
+      footerTag: copy.footerTag,
+      fadeBaked,
+    };
+  }
+  if (templateId === '1-a') {
+    const words = plainHeadline.split(/\s+/);
+    return {
+      width: 1080,
+      height: 1080,
+      headerLine1: words.slice(0, 3).join(' ') || plainHeadline,
+      headerLine2: words.slice(3).join(' ') || 'DISCRET ET RAPIDE',
+      subjectImage: plate.url,
+      productImage: '/templates/assets/ladbible-237/inset-amber-cork.jpg',
+      priceBadgeText: `PRIX ${funnelConfig.priceLabel}`,
+      footerLine1: 'COMMANDE EN PRIVE SUR WHATSAPP',
+      footerLine2: 'PAIEMENT A LA LIVRAISON',
+      fadeBaked,
+    };
+  }
+  if (templateId === '1-b') {
+    const words = plainHeadline.split(/\s+/);
+    return {
+      width: 1080,
+      height: 1080,
+      topBackgroundImage: plate.url,
+      productImage: '/templates/assets/ladbible-237/inset-amber-cork.jpg',
+      priceBadgeText: `PRIX ${funnelConfig.priceLabel}`,
+      title: words.slice(0, 3).join(' ') || plainHeadline,
+      subtitle: words.slice(3).join(' ') || 'VOUS ME DIREZ MERCI',
+      bodyParagraph: shortLine,
+      footerText: 'DOUALA · YAOUNDE · DISCRET',
+      fadeBaked,
+    };
+  }
+  if (templateId === '3-a') {
+    return {
+      width: 1080,
+      height: 1080,
+      backgroundImage: plate.url,
+      productImage: '/templates/assets/ladbible-237/inset-amber-cork.jpg',
+      headline: plainHeadline,
+      badgeText: funnelConfig.workflow === 'W68' ? '10.000F · 30 ML' : 'OFFRE 50.000F',
+      fadeBaked,
+    };
+  }
+  if (templateId === '3-b') {
+    return {
+      width: 1080,
+      height: 1080,
+      backgroundImage: plate.url,
+      postAuthor: 'Quartier 237',
+      postHandle: '@cameroun237',
+      postAvatar: '/templates/assets/avatar_profile.jpg',
+      postContent: `${plainHeadline} — ${shortLine}`,
+      postStats: '1.4k J’aime • 312 Commentaires',
+      fadeBaked,
+    };
+  }
+  if (templateId === '4-a') {
+    return {
+      width: 1080,
+      height: 1080,
+      headerTitle: plainHeadline.slice(0, 40),
+      bodyImage: plate.url,
+      flagBadgeUrl: '',
+      footerSalary: `PRIX : ${funnelConfig.priceLabel}`,
+      footerCommissions: 'LIVRAISON DISCRETE DOUALA / YAOUNDE',
+      fadeBaked,
+    };
+  }
+  if (templateId === '5-a') {
+    return {
+      width: 1080,
+      height: 1080,
+      backgroundColor: '#14532d',
+      title: plainHeadline,
+      subtitle: `(${funnelConfig.priceLabel} · WhatsApp privé)`,
+      emoji: '👇',
+      fadeBaked: false,
+    };
+  }
+  // custom / dynamic templates
   return {
     width: 1080,
     height: 1080,
+    canvasBgColor: '#0f172a',
     backgroundImage: plate.url,
-    senderName: 'Tonton Emmanuel',
-    timestamp: "Aujourd'hui 21:45",
-    messageText: `${headline.replace(/\[|\]/g, '')}. ${copy.primaryText.split('\n')[0].slice(0, 120)}`,
-    calloutBadge: 'MESSAGE VERIFIE',
-    bottomNotice: `${copy.footerTag} · Confidentiel`,
-    footerTag: copy.footerTag,
-    fadeBaked: true,
+    fadeBaked,
+    layers: [
+      {
+        id: 'layer-bg',
+        type: 'image',
+        name: 'Background Plate',
+        left: 0,
+        top: 0,
+        width: 1080,
+        height: 1080,
+        zIndex: 1,
+        imageUrl: plate.url,
+      },
+      {
+        id: 'layer-headline',
+        type: 'text',
+        name: 'Headline',
+        left: 72,
+        top: 760,
+        width: 936,
+        height: 180,
+        zIndex: 10,
+        text: plainHeadline,
+        color: '#FFFFFF',
+        textBackgroundColor: 'rgba(0,0,0,0.68)',
+        fontSize: 54,
+        fontWeight: 'bold',
+        textAlign: 'center',
+      },
+      {
+        id: 'layer-badge',
+        type: 'text',
+        name: 'Offer',
+        left: 300,
+        top: 960,
+        width: 480,
+        height: 64,
+        zIndex: 12,
+        text: `${funnelConfig.priceLabel} · WHATSAPP`,
+        color: '#0f172a',
+        textBackgroundColor: '#FFE500',
+        fontSize: 24,
+        fontWeight: 'bold',
+        textAlign: 'center',
+        borderRadius: 32,
+      },
+    ],
   };
 }
 
@@ -361,18 +702,18 @@ function buildPrompt(params: {
   angle: (typeof DIVERSITY_ANGLES)[number];
   scene: (typeof DIVERSITY_SCENES)[number];
   persona: (typeof DIVERSITY_PERSONAS)[number];
-  format: (typeof DIVERSITY_FORMATS)[number];
+  format: DiversityFormatDef;
 }): string {
   const angleCopy = ANGLE_COPY[params.angle];
-  const brandLabel = /safari/i.test(params.brand) ? 'Safari' : 'Sandha Oil 4X (AZADI)';
+  const brandLabel = /safari/i.test(params.brand) ? 'Safari' : 'Sandha Oil 4X';
   const conceptLine = params.conceptText.trim()
-    ? ` Concept: ${params.conceptText.trim().replace(/\s+/g, ' ').slice(0, 160)}.`
+    ? ` Concept: ${params.conceptText.trim().replace(/\s+/g, ' ').slice(0, 140)}.`
     : '';
   return (
-    `Photographie publicitaire 4:5 ultra realiste pour ${brandLabel}, ${PERSONA_CONTEXT[params.persona]} dans ${SCENE_CONTEXT[params.scene]}, ` +
+    `Photographie 4:5 non retouchée, style téléphone Android à Douala pour ${brandLabel}, ${PERSONA_CONTEXT[params.persona]} dans ${SCENE_CONTEXT[params.scene]}, ` +
     `angle ${params.angle}: ${angleCopy.visual}.${conceptLine} ` +
-    `Cadrage vertical 1080x1350, lumiere naturelle, ambiance Cameroun authentique, sans texte incruste, sans logo, sans filigrane, ` +
-    `zone basse sombre et lisible pour titre ulterieur. Format ${params.format.id}.`
+    `Vertical 1080x1350, lumière naturelle, ZÉRO texte incrusté, ZÉRO logo, ZÉRO bouteille de marque, ZÉRO filigrane, ` +
+    `zone basse libre pour titre. Format ${params.format.id}.`
   );
 }
 
@@ -426,19 +767,81 @@ export function toPromptsCsv(prompts: BulkPrompt[]): string {
   return lines.join('\n') + '\n';
 }
 
-/** Deterministic 0-token batch generator honoring the 4x4 diversity matrix + anti-sameness gate. */
+function orderByTaste<T>(
+  items: readonly T[],
+  keyFn: (item: T) => string,
+  topKept: string[] = [],
+  topKilled: string[] = []
+): T[] {
+  const keptRank = new Map(topKept.map((k, idx) => [k, idx]));
+  const killedSet = new Set(topKilled);
+  return [...items].sort((a, b) => {
+    const ka = keyFn(a);
+    const kb = keyFn(b);
+    const sa = killedSet.has(ka) ? 2 : keptRank.has(ka) ? -10 + (keptRank.get(ka) || 0) : 0;
+    const sb = killedSet.has(kb) ? 2 : keptRank.has(kb) ? -10 + (keptRank.get(kb) || 0) : 0;
+    return sa - sb;
+  });
+}
+
+function resolveEligibleFormats(input: GenerateInput): DiversityFormatDef[] {
+  const dynamicCustom: DiversityFormatDef[] = (input.allowCustomTemplates || []).map((t) => ({
+    id: `custom-${t.id}`,
+    label: t.name || t.id,
+    templateId: t.id,
+    tag: 'custom',
+    badge: 'CUSTOM',
+    group: 'flyer-custom',
+  }));
+  const allFormats: DiversityFormatDef[] = [...DIVERSITY_FORMATS, ...dynamicCustom];
+
+  let selected = allFormats;
+  if (input.templateIds && input.templateIds.length > 0) {
+    const wanted = new Set(input.templateIds);
+    const filtered = allFormats.filter((f) => wanted.has(f.templateId));
+    if (filtered.length > 0) selected = filtered;
+  } else if (input.groups && input.groups.length > 0) {
+    const wantedGroups = new Set(input.groups);
+    const filtered = allFormats.filter((f) => wantedGroups.has(f.group));
+    if (filtered.length > 0) selected = filtered;
+  }
+
+  return orderByTaste(
+    selected,
+    (f) => f.templateId,
+    input.tasteSteering?.topKeptTemplates,
+    input.tasteSteering?.topKilledTemplates
+  );
+}
+
+/** Deterministic 0-token multi-template diversity batch generator with anti-sameness gate. */
 export function generateBatch(input: GenerateInput): GenerateBatchResult {
   const brand = (input.brand || 'AZADI · Sandha Oil').trim() || 'AZADI · Sandha Oil';
   const conceptText = typeof input.conceptText === 'string' ? input.conceptText : '';
   const requestedRaw = Number(input.count);
   const requested = Number.isFinite(requestedRaw)
-    ? Math.max(1, Math.min(12, Math.floor(requestedRaw)))
+    ? Math.max(1, Math.min(MAX_VARIANT_COUNT, Math.floor(requestedRaw)))
     : DEFAULT_VARIANT_COUNT;
+
+  const eligibleFormats = resolveEligibleFormats(input);
+  const orderedAngles = orderByTaste(
+    DIVERSITY_ANGLES,
+    (a) => a,
+    input.tasteSteering?.topKeptAngles,
+    input.tasteSteering?.topKilledAngles
+  );
+
+  const sceneMix = input.sceneMix || 'mixed';
+  const eligibleScenes =
+    sceneMix === 'winner-remix'
+      ? DIVERSITY_SCENES.filter((s) => WINNER_REMIX_SCENES.has(s))
+      : sceneMix === 'new-scene'
+        ? DIVERSITY_SCENES.filter((s) => !WINNER_REMIX_SCENES.has(s))
+        : [...DIVERSITY_SCENES];
 
   let platePool = (input.platePool && input.platePool.length > 0 ? input.platePool : defaultPlatePool()).filter(
     (plate) => plate && plate.plateId && plate.url
   );
-  // Anti-sameness: at most one variant per background plate.
   const uniquePlates: PlateCandidate[] = [];
   const seenPlateIds = new Set<string>();
   for (const plate of platePool) {
@@ -448,25 +851,37 @@ export function generateBatch(input: GenerateInput): GenerateBatchResult {
   }
   platePool = uniquePlates;
 
-  const seed = simpleHash(`${brand}|${conceptText}`) % 4;
-  const batchId = `batch-${simpleHash(`${brand}|${conceptText}|${requested}`).toString(36)}`;
+  const maxPerTemplate =
+    eligibleFormats.length > 0
+      ? Math.max(MAX_VARIANTS_PER_TEMPLATE, Math.ceil(requested / eligibleFormats.length))
+      : MAX_VARIANTS_PER_TEMPLATE;
+
+  const seed = simpleHash(`${brand}|${conceptText}|${input.winnerPresetId || ''}`) % Math.max(1, eligibleFormats.length);
+  const batchId = `batch-${simpleHash(`${brand}|${conceptText}|${requested}|${eligibleFormats.map((f) => f.templateId).join(',')}`).toString(36)}`;
   const templateCounts = new Map<string, number>();
   const genomes = new Set<string>();
   const plateUsed = new Set<string>();
   const variants: DiversityVariant[] = [];
 
-  const maxCandidates = Math.max(256, requested * 16);
+  const priceTier = input.priceTier || 'mixed';
+  const toneMode = input.toneMode || 'hybrid';
+  const vocPool = (input.vocHighlights || []).filter(Boolean);
+
+  const maxCandidates = Math.max(256, requested * 24);
   for (let i = 0; i < maxCandidates && variants.length < requested; i += 1) {
-    const format = DIVERSITY_FORMATS[(i + seed) % DIVERSITY_FORMATS.length];
+    const format = eligibleFormats[(i + seed) % eligibleFormats.length];
     const persona = DIVERSITY_PERSONAS[(i + Math.floor(i / 4) + seed) % DIVERSITY_PERSONAS.length];
-    const scene = DIVERSITY_SCENES[(i + Math.floor(i / 8) + seed * 3) % DIVERSITY_SCENES.length];
-    const angle = DIVERSITY_ANGLES[(i + Math.floor(i / 4) + Math.floor(i / 16) + seed) % DIVERSITY_ANGLES.length];
+    const scene = eligibleScenes[(i + Math.floor(i / 6) + seed * 3) % eligibleScenes.length];
+    const angle = orderedAngles[(i + Math.floor(i / eligibleFormats.length)) % orderedAngles.length];
 
-    if ((templateCounts.get(format.templateId) || 0) >= MAX_VARIANTS_PER_TEMPLATE) continue;
+    if ((templateCounts.get(format.templateId) || 0) >= maxPerTemplate) continue;
 
-    // Pick the next unused plate so no two cards share a background plate.
-    const plate = platePool[variants.length];
-    if (!plate || plateUsed.has(plate.plateId)) continue;
+    // Pick next unused plate (or recycle cleanly only if fewer unique plates than requested)
+    let plate = platePool[variants.length];
+    if (!plate || plateUsed.has(plate.plateId)) {
+      plate = platePool.find((p) => !plateUsed.has(p.plateId)) as PlateCandidate;
+    }
+    if (!plate) break;
 
     const genome = `${format.templateId}|${plate.plateId}|${persona}|${scene}|${angle}`;
     if (genomes.has(genome)) continue;
@@ -475,8 +890,38 @@ export function generateBatch(input: GenerateInput): GenerateBatchResult {
     plateUsed.add(plate.plateId);
     templateCounts.set(format.templateId, (templateCounts.get(format.templateId) || 0) + 1);
 
-    const copy = buildCopy({ brand, conceptText, format, persona, scene, angle });
-    const variables = buildVariables({ templateId: format.templateId, plate, copy, angle, format });
+    const tone: '2p-direct' | '3p-safe' =
+      toneMode === 'direct-2p'
+        ? '2p-direct'
+        : toneMode === 'safe-3p'
+          ? '3p-safe'
+          : (variants.length % 2 === 0 ? '2p-direct' : '3p-safe');
+
+    const funnelConfig: FunnelConfigMeta =
+      priceTier === '50.000F'
+        ? { workflow: 'W25', priceLabel: '50.000F' }
+        : priceTier === '10.000F'
+          ? { workflow: 'W68', priceLabel: '10.000F / 30 ml' }
+          : (variants.length % 2 === 0
+              ? { workflow: 'W25', priceLabel: '50.000F' }
+              : { workflow: 'W68', priceLabel: '10.000F / 30 ml' });
+
+    const vocSnippet = vocPool.length > 0 ? vocPool[variants.length % vocPool.length] : undefined;
+    const copy = buildCopy({ brand, conceptText, format, angle, tone, funnelConfig, vocSnippet });
+
+    // Apply fadeBaked ONLY when plate is genuinely fade-baked (never darkening clean raw plates!)
+    const fadeBaked = plate.status === 'fade-baked';
+
+    const variables = buildVariables({
+      templateId: format.templateId,
+      plate,
+      copy,
+      angle,
+      format,
+      fadeBaked,
+      funnelConfig,
+    });
+
     const textToLint = [
       copy.headline,
       copy.footerTag,
@@ -485,9 +930,12 @@ export function generateBatch(input: GenerateInput): GenerateBatchResult {
       copy.badgeText || '',
       format.templateId === 'hd-native-alert' ? String(variables.messageText || '') : '',
     ].join('\n');
+
     const compliance = lintCompliance(textToLint, {
       brand,
       approvedPrices: input.approvedPrices,
+      plateFlagged: Boolean(plate.flagged || plate.status === 'blocked'),
+      plateReason: plate.flagReason,
     });
 
     variants.push({
@@ -495,17 +943,21 @@ export function generateBatch(input: GenerateInput): GenerateBatchResult {
       batchId,
       brand,
       templateId: format.templateId,
-      name: `${format.label} · ${persona} · ${scene}`,
+      presetId: input.winnerPresetId,
+      name: `${format.label} · ${angle} · ${funnelConfig.workflow}`,
       label: `${format.label} (${angle})`,
       angle,
       scene,
       persona,
       format: format.id,
-      diversityTag: `${format.tag} · ${persona}`,
+      group: format.group,
+      diversityTag: `${format.tag} · ${tone === '2p-direct' ? '2p' : '3p'} · ${funnelConfig.workflow}`,
       plateId: plate.plateId,
       plateFilename: plate.filename,
       plateUrl: plate.url,
-      fadeBaked: true,
+      thumbUrl: plate.thumbUrl,
+      fadeBaked,
+      funnelConfig,
       variables,
       copy,
       compliance,
@@ -524,18 +976,22 @@ export function generateBatch(input: GenerateInput): GenerateBatchResult {
     prompts,
     promptsCsv: toPromptsCsv(prompts),
     matrix: {
-      formats: DIVERSITY_FORMATS.map((format) => format.templateId),
+      formats: eligibleFormats.map((format) => format.templateId),
       personas: [...DIVERSITY_PERSONAS],
-      scenes: [...DIVERSITY_SCENES],
-      angles: [...DIVERSITY_ANGLES],
+      scenes: [...eligibleScenes],
+      angles: [...orderedAngles],
       maxPerPlate: MAX_VARIANTS_PER_PLATE,
-      maxPerTemplate: MAX_VARIANTS_PER_TEMPLATE,
+      maxPerTemplate,
     },
   };
 }
 
 /** Deterministic assertion helper used by tests and the generator self-check. */
-export function verifyAntiSameness(variants: DiversityVariant[]): string[] {
+export function verifyAntiSameness(
+  variants: DiversityVariant[],
+  options: { maxPerTemplate?: number } = {}
+): string[] {
+  const maxPerTemplate = options.maxPerTemplate ?? MAX_VARIANTS_PER_TEMPLATE;
   const problems: string[] = [];
   const plateCounts = new Map<string, number>();
   const templateCounts = new Map<string, number>();
@@ -553,8 +1009,8 @@ export function verifyAntiSameness(variants: DiversityVariant[]): string[] {
     }
   }
   for (const [templateId, count] of templateCounts) {
-    if (count > MAX_VARIANTS_PER_TEMPLATE) {
-      problems.push(`Template ${templateId} used ${count} times (max ${MAX_VARIANTS_PER_TEMPLATE})`);
+    if (count > maxPerTemplate) {
+      problems.push(`Template ${templateId} used ${count} times (max ${maxPerTemplate})`);
     }
   }
   return problems;

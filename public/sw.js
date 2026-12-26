@@ -20,6 +20,9 @@ const PRECACHE_URLS = [
   "/templates/thumbnails/4-a.webp",
   "/templates/thumbnails/5-a.webp",
   "/templates/thumbnails/custom.webp",
+  "/templates/thumbnails/hd-red-circle.webp",
+  "/templates/thumbnails/hd-breaking-news.webp",
+  "/templates/thumbnails/hd-native-alert.webp",
   "/templates/thumbnails/ladbible-237.webp",
 ];
 

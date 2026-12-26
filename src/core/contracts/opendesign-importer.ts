@@ -270,7 +270,7 @@ export async function importOpenDesignAsTemplate(params: {
     category: (params.category as any) || 'custom',
     categoryLabel: 'OpenDesign Custom',
     description: `Custom template created in OpenDesign Studio with ${layers.length} layers.`,
-    thumbnailUrl: params.thumbnailUrl || '/templates/thumbnails/custom.png',
+    thumbnailUrl: params.thumbnailUrl || '/templates/thumbnails/custom.webp',
     badge: 'Custom',
     dimensions: { width, height },
     tags: ['OpenDesign', 'Custom Canvas', 'Extracted Contract'],
