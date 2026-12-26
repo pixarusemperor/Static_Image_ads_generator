@@ -5,7 +5,7 @@ export const MAX_VARIANTS_PER_TEMPLATE = 2;
 export const DEFAULT_VARIANT_COUNT = 6;
 export const MAX_VARIANT_COUNT = 20;
 export const DEFAULT_APPROVED_PRICES = ['50.000F', '10.000F', '10 000F', '30 ml'];
-export const TRACKING_CODE_PATTERN = /\b(XC03T|XD45G|XCF34CV)\b/gi;
+export const TRACKING_CODE_PATTERN = /(?<![A-Za-z0-9])(XC03T|XD45G|XCF34CV)(?![A-Za-z0-9])/gi;
 
 export type DiversityGroupId =
   | 'news-tabloid'
@@ -346,6 +346,16 @@ function normalizePrice(value: string): string {
  * - Non-blocking WARNINGS (`severity: 'warning'`, `blocked: false`):
  *   Q39/Q48 medical claims, unapproved prices, em-dashes (founder review gate decides).
  */
+function safeDecodeUrlText(value: string): string {
+  return value.replace(/(?:%[0-9A-Fa-f]{2})+/g, (seq) => {
+    try {
+      return decodeURIComponent(seq);
+    } catch {
+      return seq;
+    }
+  });
+}
+
 export function lintCompliance(
   text: string,
   options: {
@@ -355,7 +365,7 @@ export function lintCompliance(
     plateReason?: string;
   } = {}
 ): ComplianceResult {
-  const source = typeof text === 'string' ? text : '';
+  const source = typeof text === 'string' ? safeDecodeUrlText(text) : '';
   const brand = options.brand || 'AZADI';
   const approvedPrices = new Set(
     (options.approvedPrices || DEFAULT_APPROVED_PRICES).map((price) => normalizePrice(price))
@@ -385,8 +395,8 @@ export function lintCompliance(
 
   // HARD BLOCK 2: Q49 cross-brand isolation (AZADI/Sandha <-> Safari)
   const forbiddenBrand = /safari/i.test(brand)
-    ? /\b(azadi|sandha|bangala|w25|w68)\b|bitter\s+cola|huile\s+indienne|inset-amber-cork/gi
-    : /\bsafari\b/gi;
+    ? /azadi|sandha|bangala|bitter\s+cola|huile\s+indienne|inset-amber-cork|(?<![A-Za-z0-9])(w25|w68)(?![A-Za-z0-9])/gi
+    : /safari/gi;
   let brandMatch: RegExpExecArray | null;
   while ((brandMatch = forbiddenBrand.exec(source)) !== null) {
     const found = brandMatch[0];

@@ -378,13 +378,31 @@ test('public/sw.js uses superads-v2, caches plate thumbs only, and returns 401 d
   assert.equal(await dispatchFetch(origUrl2), null, 'full original .webp plate must bypass SW cache-first');
 
   const assetsUrl = 'https://superads.test/api/assets?brand=AZADI';
-  fetchHandler = async (url) => makeBasicResponse(JSON.stringify({ assets: ['cached'] }), 200, url);
+  let lastSignal = null;
+  fetchHandler = async (url, init) => {
+    lastSignal = init?.signal || null;
+    return makeBasicResponse(JSON.stringify({ assets: ['cached'] }), 200, url);
+  };
   const okRes = await dispatchFetch(assetsUrl);
   assert.equal(okRes.status, 200);
+  assert.ok(lastSignal, 'network-first API fetch must pass AbortController signal');
   assert.ok(cacheStore.get('superads-v2-api')?.has(assetsUrl));
+
+  fetchHandler = async () => { throw new Error('timeout'); };
+  const fallbackRes = await dispatchFetch(assetsUrl);
+  assert.equal(fallbackRes.status, 200, 'timeout/offline must fall back to cached 200');
 
   fetchHandler = async (url) => makeBasicResponse(JSON.stringify({ error: 'unauthorized' }), 401, url);
   const unauthRes = await dispatchFetch(assetsUrl);
   assert.equal(unauthRes.status, 401, '401 on /api/assets must return 401 directly instead of stale cached 200');
   assert.equal(cacheStore.get('superads-v2-api')?.has(assetsUrl), false, 'stale entry should be cleared on 401');
+
+  const designsUrl = 'https://superads.test/api/studio/designs';
+  fetchHandler = async (url) => makeBasicResponse(JSON.stringify({ designs: ['d1'] }), 200, url);
+  await dispatchFetch(designsUrl);
+  assert.ok(cacheStore.get('superads-v2-api')?.has(designsUrl));
+  fetchHandler = async (url) => makeBasicResponse(JSON.stringify({ error: 'unauthorized' }), 401, url);
+  const designsUnauth = await dispatchFetch(designsUrl);
+  assert.equal(designsUnauth.status, 401);
+  assert.equal(cacheStore.get('superads-v2-api')?.has(designsUrl), false, 'stale /api/studio/designs entry must be cleared on 401');
 });

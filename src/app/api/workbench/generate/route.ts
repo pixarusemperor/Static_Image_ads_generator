@@ -80,8 +80,7 @@ function assetPoolKey(asset: { dir?: string; filename: string }): string {
 
 function resolvePlatePool(
   imageIds: string[],
-  assets: ReturnType<typeof listAssets>,
-  isSafari: boolean
+  assets: ReturnType<typeof listAssets>
 ): PlateCandidate[] {
   const byId = new Map<string, (typeof assets)[number]>();
   const indexAsset = (key: string, asset: (typeof assets)[number]) => {
@@ -137,13 +136,8 @@ function resolvePlatePool(
     } else if (/^(data:image\/|\/|https?:\/\/)/i.test(id)) {
       if (/^(\/|https?:\/\/)/i.test(id)) {
         const ref = parseLocalAssetRef(id);
-        if (ref) {
-          if (isSafari && ref.pathname.startsWith('/api/presets/plate/')) continue;
-          if (ref.pathname === '/api/assets' && ref.file) {
-            const fileLower = ref.file.toLowerCase();
-            if (isSafari && fileLower.startsWith('azadi__')) continue;
-            if (!isSafari && fileLower.startsWith('safari__')) continue;
-          }
+        if (ref && (ref.pathname.startsWith('/api/presets/plate/') || ref.pathname === '/api/assets')) {
+          continue;
         }
       }
       const idNorm = normalizedUrlKey(id);
@@ -235,7 +229,7 @@ export async function POST(request: NextRequest) {
 
     const isSafari = brand.toLowerCase().includes('safari');
     const assets = listAssets({ brand: isSafari ? 'Safari' : 'AZADI', includeFlagged: true });
-    let platePool = resolvePlatePool(imageIds, assets, isSafari);
+    let platePool = resolvePlatePool(imageIds, assets);
     if (platePool.length === 0) {
       platePool = isSafari
         ? neutralSafariPlates()

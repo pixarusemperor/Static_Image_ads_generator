@@ -1,7 +1,6 @@
 /* SuperAds Service Worker — Offline-First Acceleration (v2)
  * - Cache-first: /templates/*, /_next/static/*, fonts, icons, plate WebP thumbs (?thumb=1 or ?dir=thumbs)
- * - Stale-while-revalidate: GET /api/studio/templates, /api/templates, /api/presets, /api/assets, /api/launched-ads
- * - Network-first (fallback to cache): GET /api/studio/designs and HTML navigations
+ * - Network-first (8s timeout, cache fallback; evicts on 401): GET /api/studio/designs, /api/studio/templates, /api/templates, /api/presets, /api/assets, /api/launched-ads, and HTML navigations
  * - Bypass: mutations (POST/PUT/DELETE/PATCH), full original plates, and dynamic AI/upload endpoints
  */
 
@@ -26,16 +25,13 @@ const PRECACHE_URLS = [
   "/templates/thumbnails/ladbible-237.webp",
 ];
 
-const SWR_API_PREFIXES = [
+const NETWORK_FIRST_API_PREFIXES = [
+  "/api/studio/designs",
   "/api/studio/templates",
   "/api/templates",
   "/api/presets",
   "/api/assets",
   "/api/launched-ads",
-];
-
-const NETWORK_FIRST_API_PREFIXES = [
-  "/api/studio/designs",
 ];
 
 function isCacheablePage(res) {
@@ -93,12 +89,8 @@ function isStaticAsset(pathname) {
   );
 }
 
-function isSwrApi(pathname) {
-  if (pathname.startsWith("/api/presets/plate/")) return false;
-  return SWR_API_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(prefix + "/"));
-}
-
 function isNetworkFirstApi(pathname) {
+  if (pathname.startsWith("/api/presets/plate/")) return false;
   return NETWORK_FIRST_API_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(prefix + "/"));
 }
 
@@ -120,35 +112,17 @@ async function cacheFirst(request, event) {
   }
 }
 
-async function staleWhileRevalidate(request, event) {
-  const cache = await caches.open(API_CACHE);
-  const cached = await cache.match(request);
-  try {
-    const res = await fetch(request);
-    if (res && res.status === 401) {
-      event.waitUntil(cache.delete(request).catch(() => undefined));
-      return res;
-    }
-    if (res && res.ok && res.type === "basic") {
-      event.waitUntil(cache.put(request, res.clone()).catch(() => undefined));
-    }
-    return res;
-  } catch {
-    if (cached) return cached;
-    return new Response(JSON.stringify({ error: "offline", cached: false }), {
-      status: 503,
-      headers: { "Content-Type": "application/json" },
-    });
-  }
-}
-
 async function networkFirstApi(request, event) {
   const cache = await caches.open(API_CACHE);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8000);
   try {
     const res = await fetch(request, { signal: controller.signal });
-    if (res && res.ok) {
+    if (res && res.status === 401) {
+      event.waitUntil(cache.delete(request).catch(() => undefined));
+      return res;
+    }
+    if (res && res.ok && res.type === "basic") {
       event.waitUntil(cache.put(request, res.clone()).catch(() => undefined));
     }
     return res;
@@ -206,9 +180,5 @@ self.addEventListener("fetch", (event) => {
   }
   if (isNetworkFirstApi(url.pathname)) {
     event.respondWith(networkFirstApi(request, event));
-    return;
-  }
-  if (isSwrApi(url.pathname)) {
-    event.respondWith(staleWhileRevalidate(request, event));
   }
 });

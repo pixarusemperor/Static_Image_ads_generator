@@ -472,4 +472,19 @@ test('Safari generation is strictly isolated from Sandha copy, assets, pricing, 
     assert.equal(variant.compliance.blocked, true);
     assert.ok(variant.compliance.issues.some((i) => i.code === 'cross-brand-leak' && i.severity === 'block'));
   }
+
+  for (const leaked of [
+    'azadi__1766700000000__a1b2c3d4.png',
+    'launched/SandhaoilXCF3 (1).png',
+    'bitter%20cola.jpg',
+    'huile%20indienne.jpg',
+    'ad_XC03T_v2',
+    'plate_XCF34CV.png',
+    'tag_w25_test',
+  ]) {
+    const res = lintCompliance(leaked, { brand: 'Safari' });
+    assert.equal(res.blocked, true, `expected Safari hard-block for ${leaked}`);
+  }
+  assert.equal(lintCompliance('safari__1766700000000__a1b2c3d4.png', { brand: 'AZADI' }).blocked, true);
+  assert.equal(lintCompliance('https://cdn.example.com/100% efficace', { brand: 'Safari' }).blocked, false);
 });
