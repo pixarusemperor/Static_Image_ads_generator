@@ -76,6 +76,7 @@ export function AssetDrawer({ open, brand, onClose, onAttach }: AssetDrawerProps
   const [broken, setBroken] = useState<Record<string, boolean>>({});
   const fileInputRef = useRef<HTMLInputElement>(null);
   const requestSeqRef = useRef(0);
+  const brandEpochRef = useRef(0);
 
   const loadAssets = async (withFlagged = includeFlagged) => {
     const reqId = ++requestSeqRef.current;
@@ -103,10 +104,12 @@ export function AssetDrawer({ open, brand, onClose, onAttach }: AssetDrawerProps
 
   useEffect(() => {
     requestSeqRef.current += 1;
+    brandEpochRef.current += 1;
     setAssets(readCache<WorkbenchAsset[]>(cacheKey, []));
     setBroken({});
     setError(null);
     setLoading(false);
+    setUploading(false);
   }, [cacheKey]);
 
   useEffect(() => {
@@ -118,6 +121,8 @@ export function AssetDrawer({ open, brand, onClose, onAttach }: AssetDrawerProps
 
   const handleUpload = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
+    const reqBrand = brand;
+    const reqEpoch = brandEpochRef.current;
     setUploading(true);
     setError(null);
     try {
@@ -125,19 +130,21 @@ export function AssetDrawer({ open, brand, onClose, onAttach }: AssetDrawerProps
       for (const file of Array.from(files)) {
         formData.append('file', file);
       }
-      formData.append('brand', brand);
-      const res = await fetch(`/api/assets?brand=${encodeURIComponent(brand)}`, {
+      formData.append('brand', reqBrand);
+      const res = await fetch(`/api/assets?brand=${encodeURIComponent(reqBrand)}`, {
         method: 'POST',
         body: formData,
       });
       const data = await res.json();
+      if (reqEpoch !== brandEpochRef.current) return;
       if (!res.ok) throw new Error(data.error || 'Upload failed');
       const uploaded = Array.isArray(data.assets) ? data.assets : data.asset ? [data.asset] : [];
       setAssets((prev) => [...uploaded, ...prev]);
     } catch (err) {
+      if (reqEpoch !== brandEpochRef.current) return;
       setError(err instanceof Error ? err.message : 'Upload failed');
     } finally {
-      setUploading(false);
+      if (reqEpoch === brandEpochRef.current) setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };

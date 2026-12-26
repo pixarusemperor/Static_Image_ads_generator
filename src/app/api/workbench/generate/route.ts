@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { listAssets } from '@/core/assets';
 import { readVocDigest } from '@/core/hub';
+import { extractPlateFilename } from '@/core/presets/plate-store';
 import {
   generateBatch,
 } from '@/core/workbench/diversity';
@@ -31,14 +32,46 @@ function neutralSafariPlates(): PlateCandidate[] {
   });
 }
 
+function lookupAttachedAsset(
+  id: string,
+  byId: Map<string, ReturnType<typeof listAssets>[number]>
+): ReturnType<typeof listAssets>[number] | undefined {
+  const direct = byId.get(id);
+  if (direct) return direct;
+  if (id.startsWith('/api/presets/plate/')) {
+    const extracted = extractPlateFilename(id);
+    if (extracted) {
+      const queryIdx = id.indexOf('?');
+      const dir = queryIdx >= 0 ? new URLSearchParams(id.slice(queryIdx + 1)).get('dir') || '' : '';
+      const cleanDir = dir === 'root' ? '' : dir;
+      if (cleanDir) {
+        const keyed = byId.get(`${cleanDir}/${extracted}`);
+        if (keyed) return keyed;
+      }
+      return byId.get(extracted);
+    }
+  }
+  return undefined;
+}
+
 function resolvePlatePool(
   imageIds: string[],
   assets: ReturnType<typeof listAssets>
 ): PlateCandidate[] {
   const byId = new Map<string, (typeof assets)[number]>();
+  const indexAsset = (key: string, asset: (typeof assets)[number]) => {
+    if (!key) return;
+    const existing = byId.get(key);
+    if (!existing || (!existing.flagged && asset.flagged)) {
+      byId.set(key, asset);
+    }
+  };
   for (const asset of assets) {
-    byId.set(asset.id, asset);
-    byId.set(asset.filename, asset);
+    indexAsset(asset.id, asset);
+    indexAsset(asset.filename, asset);
+    if (asset.dir) indexAsset(`${asset.dir}/${asset.filename}`, asset);
+    if (asset.url) indexAsset(asset.url, asset);
+    if (asset.thumbUrl) indexAsset(asset.thumbUrl, asset);
   }
 
   const userPlates: PlateCandidate[] = [];
@@ -47,7 +80,7 @@ function resolvePlatePool(
   for (const rawId of imageIds) {
     const id = String(rawId || '').trim();
     if (!id) continue;
-    const asset = byId.get(id);
+    const asset = lookupAttachedAsset(id, byId);
     if (asset) {
       if (attachedFilenames.has(asset.filename)) continue;
       const url = asset.url || asset.thumbUrl || '/templates/assets/subject_couple.png';
@@ -151,7 +184,7 @@ export async function POST(request: NextRequest) {
     const winnerPresetId = typeof body.winnerPresetId === 'string' ? body.winnerPresetId : undefined;
 
     const isSafari = brand.toLowerCase().includes('safari');
-    const assets = listAssets({ brand: isSafari ? 'Safari' : 'AZADI', includeFlagged: false });
+    const assets = listAssets({ brand: isSafari ? 'Safari' : 'AZADI', includeFlagged: true });
     let platePool = resolvePlatePool(imageIds, assets);
     if (platePool.length === 0) {
       platePool = isSafari

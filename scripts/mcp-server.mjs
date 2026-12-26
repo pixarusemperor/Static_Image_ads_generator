@@ -1285,20 +1285,25 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         const endpoint = await getLiveEndpoint(args?.endpoint);
         let ads = null;
         if (endpoint) {
+          let listRes = null;
           try {
-            const listRes = await fetch(`${endpoint.replace(/\/$/, '')}/api/launched-ads?brand=AZADI`, {
+            listRes = await fetch(`${endpoint.replace(/\/$/, '')}/api/launched-ads?brand=AZADI`, {
               headers: apiHeaders(),
               signal: AbortSignal.timeout(5000),
             });
-            if (listRes.ok) {
-              const listData = await listRes.json();
-              if (listData?.source === 'hub' && Array.isArray(listData.ads)) {
-                ads = listData.ads;
-              } else if (Array.isArray(listData?.ads) && listData.ads.length > 0) {
-                ads = listData.ads;
-              }
-            }
           } catch {}
+          if (listRes) {
+            if (!listRes.ok) {
+              const errData = await listRes.json().catch(() => ({}));
+              throw new Error(errData.error || `HTTP ${listRes.status} from ${endpoint}/api/launched-ads`);
+            }
+            const listData = await listRes.json();
+            if (listData?.source === 'hub' && Array.isArray(listData.ads)) {
+              ads = listData.ads;
+            } else if (Array.isArray(listData?.ads) && listData.ads.length > 0) {
+              ads = listData.ads;
+            }
+          }
         }
         if (!ads) {
           const hubData = readHubJson('launched-ads.json');
@@ -1327,10 +1332,11 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             }),
             signal: AbortSignal.timeout(15000),
           });
-          if (res.ok) {
-            const data = await res.json();
-            return { content: [{ type: 'text', text: JSON.stringify({ sourceAd: target.id, ...data }, null, 2) }] };
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            throw new Error(data.error || `HTTP ${res.status} from ${endpoint}/api/workbench/generate`);
           }
+          return { content: [{ type: 'text', text: JSON.stringify({ sourceAd: target.id, ...data }, null, 2) }] };
         }
         return {
           content: [{
@@ -1456,18 +1462,22 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         }
         const endpoint = await getLiveEndpoint(args?.endpoint);
         if (endpoint) {
+          let res = null;
           try {
-            const res = await fetch(`${endpoint.replace(/\/$/, '')}/api/workbench/reviews`, {
+            res = await fetch(`${endpoint.replace(/\/$/, '')}/api/workbench/reviews`, {
               method: 'POST',
               headers: apiHeaders({ 'Content-Type': 'application/json' }),
               body: JSON.stringify({ id, status, note, brand }),
               signal: AbortSignal.timeout(5000),
             });
-            if (res.ok) {
-              const data = await res.json();
-              return { content: [{ type: 'text', text: JSON.stringify({ source: endpoint, ...data }, null, 2) }] };
-            }
           } catch {}
+          if (res) {
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+              throw new Error(data.error || `HTTP ${res.status} from ${endpoint}/api/workbench/reviews`);
+            }
+            return { content: [{ type: 'text', text: JSON.stringify({ source: endpoint, ...data }, null, 2) }] };
+          }
         }
         const localSaved = writeHubReviewAtomic({ id, status, note, brand });
         return { content: [{ type: 'text', text: JSON.stringify({ success: true, ...localSaved }, null, 2) }] };
@@ -1475,25 +1485,34 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
       case 'export_approved_batch': {
         const brand = String(args?.brand || 'AZADI');
+        const targetIsSafari = /safari/i.test(brand);
         const endpoint = await getLiveEndpoint(args?.endpoint);
         let reviews = null;
         if (endpoint) {
+          let res = null;
           try {
-            const res = await fetch(`${endpoint.replace(/\/$/, '')}/api/workbench/reviews`, {
+            res = await fetch(`${endpoint.replace(/\/$/, '')}/api/workbench/reviews`, {
               headers: apiHeaders(),
               signal: AbortSignal.timeout(5000),
             });
-            if (res.ok) {
-              const data = await res.json();
-              reviews = data.reviews || null;
-            }
           } catch {}
+          if (res) {
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+              throw new Error(data.error || `HTTP ${res.status} from ${endpoint}/api/workbench/reviews`);
+            }
+            reviews = data.reviews || {};
+          }
         }
         if (!reviews) {
           reviews = readHubReviewsStrict();
         }
         const approved = Object.entries(reviews)
-          .filter(([, entry]) => entry && entry.status === 'approved')
+          .filter(([, entry]) => {
+            if (!entry || entry.status !== 'approved') return false;
+            const entryIsSafari = /safari/i.test(String(entry.brand || ''));
+            return entryIsSafari === targetIsSafari;
+          })
           .map(([id, entry]) => ({ id, ...entry }));
         const escape = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
         const csvLines = ['id,status,note,updatedAt'];

@@ -315,6 +315,7 @@ export function Workbench() {
     topKilledTemplates: string[];
   } | null>(null);
   const conceptFileRef = useRef<HTMLInputElement>(null);
+  const brandEpochRef = useRef(0);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -420,6 +421,7 @@ export function Workbench() {
   // SWR load persistent reviews
   useEffect(() => {
     let cancelled = false;
+    const reqStartedAt = Date.now();
     fetch('/api/workbench/reviews')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
@@ -437,9 +439,13 @@ export function Workbench() {
               merged[id] = localEntry;
               continue;
             }
+            const localTs = localEntry?.updatedAt ? Date.parse(localEntry.updatedAt) : NaN;
+            if (Number.isFinite(localTs) && localTs > reqStartedAt) {
+              merged[id] = localEntry;
+              continue;
+            }
             const serverEntry = serverReviews[id];
             if (!serverEntry) continue;
-            const localTs = localEntry?.updatedAt ? Date.parse(localEntry.updatedAt) : NaN;
             const serverTs = serverEntry?.updatedAt ? Date.parse(serverEntry.updatedAt) : NaN;
             if (Number.isFinite(localTs) && (!Number.isFinite(serverTs) || localTs > serverTs)) {
               merged[id] = localEntry;
@@ -724,6 +730,8 @@ export function Workbench() {
 
   const handleConceptUpload = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
+    const reqBrand = brand;
+    const reqEpoch = brandEpochRef.current;
     setUploadingConcept(true);
     setError(null);
     try {
@@ -731,12 +739,13 @@ export function Workbench() {
       for (const file of Array.from(files)) {
         formData.append('file', file);
       }
-      formData.append('brand', brand);
-      const res = await fetch(`/api/assets?brand=${encodeURIComponent(brand)}`, {
+      formData.append('brand', reqBrand);
+      const res = await fetch(`/api/assets?brand=${encodeURIComponent(reqBrand)}`, {
         method: 'POST',
         body: formData,
       });
       const data = await res.json();
+      if (brandEpochRef.current !== reqEpoch) return;
       if (!res.ok) throw new Error(data.error || 'Upload failed');
       const uploaded: WorkbenchAsset[] = Array.isArray(data.assets)
         ? data.assets
@@ -748,9 +757,10 @@ export function Workbench() {
         return [...prev, ...uploaded.filter((item) => !existing.has(item.id))];
       });
     } catch (err) {
+      if (brandEpochRef.current !== reqEpoch) return;
       setError(err instanceof Error ? err.message : 'Upload failed');
     } finally {
-      setUploadingConcept(false);
+      if (brandEpochRef.current === reqEpoch) setUploadingConcept(false);
       if (conceptFileRef.current) conceptFileRef.current.value = '';
     }
   };
@@ -760,7 +770,11 @@ export function Workbench() {
   };
 
   const handleIterateLaunchedAd = (ad: LaunchedAdItem) => {
-    setBrand(BRANDS[0]);
+    if (brand !== BRANDS[0]) {
+      brandEpochRef.current += 1;
+      setUndoStack([]);
+      setBrand(BRANDS[0]);
+    }
     const hook = (ad.hook || ad.copy || '').split('\n').slice(0, 3).join(' ').trim();
     setConceptText(`Variante inspirée de ${ad.label}: ${hook}`.slice(0, 280));
     setPriceTier(ad.priceXaf === 10000 ? '10.000F' : '50.000F');
@@ -775,6 +789,8 @@ export function Workbench() {
       setError('Add a concept idea or attach at least one image before generating.');
       return;
     }
+    const reqBrand = brand;
+    const reqEpoch = brandEpochRef.current;
     setGenerating(true);
     setError(null);
     try {
@@ -782,7 +798,7 @@ export function Workbench() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          brand,
+          brand: reqBrand,
           conceptText: conceptText.trim(),
           imageIds: conceptImages.map((asset) => asset.id),
           count: variantCount,
@@ -798,11 +814,10 @@ export function Workbench() {
       const generated: GalleryVariant[] = (Array.isArray(data.variants) ? data.variants : []).map(
         (variant: GalleryVariant) => ({
           ...variant,
-          brand,
+          brand: reqBrand,
           status: variant.status === 'Blocked' || variant.compliance?.blocked ? 'Blocked' : 'Draft',
         })
       );
-      // Batch stacking: prepend new variants while keeping prior batches intact!
       setBrandVariants((current) => {
         const takenIds = new Set(current.map((c) => c.id));
         const stamped = generated.map((g) => {
@@ -820,15 +835,17 @@ export function Workbench() {
           return { ...g, id: nextId };
         });
         return [...stamped, ...current];
-      });
+      }, reqBrand);
+      if (brandEpochRef.current !== reqEpoch) return;
       setPrompts((prev) => [...(Array.isArray(data.prompts) ? data.prompts : []), ...prev]);
       if (data.tasteSteering) setTasteSummary(data.tasteSteering);
       setFocusedIndex(0);
       showToast(`Added ${generated.length} new diverse variants`);
     } catch (err) {
+      if (brandEpochRef.current !== reqEpoch) return;
       setError(err instanceof Error ? err.message : 'Generation failed');
     } finally {
-      setGenerating(false);
+      if (brandEpochRef.current === reqEpoch) setGenerating(false);
     }
   };
 
@@ -1100,16 +1117,20 @@ export function Workbench() {
                   type="button"
                   onClick={() => {
                     if (item === brand) return;
+                    brandEpochRef.current += 1;
                     setBrand(item);
                     setConceptText('');
                     setConceptImages([]);
                     setWinnerPresetId(undefined);
                     setReviseTargetId(null);
                     setReviseNote('');
+                    setUndoStack([]);
                     setTasteSummary(null);
                     setPrompts([]);
                     setError(null);
                     setFocusedIndex(0);
+                    setUploadingConcept(false);
+                    setGenerating(false);
                   }}
                   className={`min-h-[36px] px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
                     brand === item
