@@ -6,20 +6,31 @@ import { useCanvasState } from './hooks/use-canvas';
 import { useDesigns } from './hooks/use-designs';
 import { Editor } from './components/editor';
 import { Home } from './components/home';
+import type { Design, Page } from './types';
 
 interface OpenDesignStudioProps {
   onImportToSuperAds?: (templateId: string) => void;
   initialDesignId?: string | null;
+  initialDesign?: (Design & { pages?: Page[] }) | null;
   workbench?: WorkbenchStudioConfig;
 }
 
-export function OpenDesignStudio({ onImportToSuperAds, initialDesignId, workbench }: OpenDesignStudioProps) {
+export function OpenDesignStudio({
+  onImportToSuperAds,
+  initialDesignId,
+  initialDesign,
+  workbench,
+}: OpenDesignStudioProps) {
   const [currentPath, setCurrentPath] = useState(
     initialDesignId ? `/design/${initialDesignId}` : '/'
   );
+  const [mobileLeftOpen, setMobileLeftOpen] = useState(false);
+  const [mobileRightOpen, setMobileRightOpen] = useState(false);
 
   const canvasState = useCanvasState();
-  const designState = useDesigns(canvasState.getCanvasJSONForPage);
+  const designState = useDesigns(canvasState.getCanvasJSONForPage, {
+    initialDesign: initialDesignId && initialDesign?.id === initialDesignId ? initialDesign : null,
+  });
 
   const designId = currentPath.startsWith('/design/') ? currentPath.replace('/design/', '') : null;
 
@@ -34,6 +45,7 @@ export function OpenDesignStudio({ onImportToSuperAds, initialDesignId, workbenc
         designState.loadDesign(designId);
       }
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [designId, designState.loading]);
 
   // Sync canvas size to the loaded design's dimensions
@@ -68,6 +80,7 @@ export function OpenDesignStudio({ onImportToSuperAds, initialDesignId, workbenc
     if (!activeStillExists) {
       canvasState.setActiveCanvas(designState.pages[0].id);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [designState.pages, canvasState.activeCanvasId]);
 
   if (designState.loading) {
@@ -103,9 +116,17 @@ export function OpenDesignStudio({ onImportToSuperAds, initialDesignId, workbenc
     ...canvasState,
     ...designState,
     activePageId: canvasState.activeCanvasId ?? designState.activePageId,
+    mobileLeftOpen,
+    setMobileLeftOpen,
+    mobileRightOpen,
+    setMobileRightOpen,
     navigate,
     onImportToSuperAds,
     workbench,
+    saveDesign: async () => {
+      if (canvasState.canvasLoading) return;
+      await designState.saveDesign();
+    },
   };
 
   return (

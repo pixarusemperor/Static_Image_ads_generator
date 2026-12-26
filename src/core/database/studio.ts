@@ -186,7 +186,7 @@ export async function createStudioDesign(params: {
   canvas_json?: string;
   width?: number;
   height?: number;
-}): Promise<StudioDesign> {
+}): Promise<StudioDesignWithPages> {
   const id = generateId('dsg');
   const now = new Date().toISOString();
   const canvasJson = params.canvas_json || '{}';
@@ -225,14 +225,27 @@ export async function createStudioDesign(params: {
     }
   }
 
-  return design;
+  return { ...design, pages: [firstPage] };
 }
 
 export async function updateStudioDesign(
   id: string,
   updates: Partial<Pick<StudioDesign, 'name' | 'canvas_json' | 'width' | 'height' | 'thumbnail_url'>>
 ): Promise<StudioDesign | null> {
-  const existing = inMemoryDesigns.get(id);
+  const supabase = getSupabaseClient();
+  let existing = inMemoryDesigns.get(id);
+  if (!existing && supabase) {
+    try {
+      const { data } = await supabase
+        .from('studio_designs')
+        .select('*')
+        .eq('id', id)
+        .single();
+      if (data) existing = data as StudioDesign;
+    } catch {
+      // fall through
+    }
+  }
   const now = new Date().toISOString();
 
   const updated: StudioDesign = {
@@ -252,7 +265,6 @@ export async function updateStudioDesign(
 
   inMemoryDesigns.set(id, updated);
 
-  const supabase = getSupabaseClient();
   if (supabase) {
     try {
       await supabase.from('studio_designs').update(updated).eq('id', id);
@@ -287,18 +299,34 @@ export async function addStudioPage(
   designId: string,
   params: { title?: string; canvas_json?: string; after_sort_order?: number }
 ): Promise<StudioPage> {
-  const pages = inMemoryPages.get(designId) || [];
+  const supabase = getSupabaseClient();
+  let pages = inMemoryPages.get(designId);
+  if (!pages && supabase) {
+    try {
+      const { data } = await supabase
+        .from('studio_pages')
+        .select('*')
+        .eq('design_id', designId)
+        .order('sort_order', { ascending: true });
+      if (data) pages = data as StudioPage[];
+    } catch {
+      // fallback
+    }
+  }
+  pages = pages ? [...pages] : [];
   const pageId = generateId('pg');
   const now = new Date().toISOString();
   const title = params.title || `Page ${pages.length + 1}`;
   const canvasJson = params.canvas_json || '{}';
 
   let insertOrder = pages.length;
+  const shifted: StudioPage[] = [];
   if (params.after_sort_order !== undefined) {
     insertOrder = params.after_sort_order + 1;
     pages.forEach((p) => {
       if (p.sort_order >= insertOrder) {
         p.sort_order += 1;
+        shifted.push(p);
       }
     });
   }
@@ -315,9 +343,11 @@ export async function addStudioPage(
   pages.push(newPage);
   inMemoryPages.set(designId, pages);
 
-  const supabase = getSupabaseClient();
   if (supabase) {
     try {
+      for (const p of shifted) {
+        await supabase.from('studio_pages').update({ sort_order: p.sort_order }).eq('id', p.id);
+      }
       await supabase.from('studio_pages').insert(newPage);
     } catch {
       // fallback
@@ -331,13 +361,13 @@ export async function updateStudioPage(
   pageId: string,
   updates: { title?: string; canvas_json?: string }
 ): Promise<StudioPage | null> {
-  for (const [designId, pages] of inMemoryPages.entries()) {
+  const supabase = getSupabaseClient();
+  for (const [, pages] of inMemoryPages.entries()) {
     const page = pages.find((p) => p.id === pageId);
     if (page) {
       if (updates.title !== undefined) page.title = updates.title;
       if (updates.canvas_json !== undefined) page.canvas_json = updates.canvas_json;
 
-      const supabase = getSupabaseClient();
       if (supabase) {
         try {
           await supabase.from('studio_pages').update(updates).eq('id', pageId);
@@ -346,6 +376,27 @@ export async function updateStudioPage(
         }
       }
       return page;
+    }
+  }
+  if (supabase) {
+    try {
+      const { data, error } = await supabase
+        .from('studio_pages')
+        .update(updates)
+        .eq('id', pageId)
+        .select('*')
+        .single();
+      if (!error && data) {
+        const updated = data as StudioPage;
+        const list = inMemoryPages.get(updated.design_id) || [];
+        const existingIdx = list.findIndex((p) => p.id === pageId);
+        if (existingIdx >= 0) list[existingIdx] = updated;
+        else list.push(updated);
+        inMemoryPages.set(updated.design_id, list);
+        return updated;
+      }
+    } catch {
+      // fallback
     }
   }
   return null;
@@ -363,10 +414,27 @@ export async function duplicateStudioPage(pageId: string): Promise<StudioPage | 
       });
     }
   }
+  const supabase = getSupabaseClient();
+  if (supabase) {
+    try {
+      const { data } = await supabase.from('studio_pages').select('*').eq('id', pageId).single();
+      if (data) {
+        const orig = data as StudioPage;
+        return addStudioPage(orig.design_id, {
+          title: `${orig.title} (copy)`,
+          canvas_json: orig.canvas_json,
+          after_sort_order: orig.sort_order,
+        });
+      }
+    } catch {
+      // fallback
+    }
+  }
   return null;
 }
 
 export async function deleteStudioPage(pageId: string): Promise<boolean> {
+  const supabase = getSupabaseClient();
   for (const [designId, pages] of inMemoryPages.entries()) {
     const idx = pages.findIndex((p) => p.id === pageId);
     if (idx !== -1) {
@@ -376,7 +444,6 @@ export async function deleteStudioPage(pageId: string): Promise<boolean> {
       pages.splice(idx, 1);
       inMemoryPages.set(designId, pages);
 
-      const supabase = getSupabaseClient();
       if (supabase) {
         try {
           await supabase.from('studio_pages').delete().eq('id', pageId);
@@ -385,6 +452,25 @@ export async function deleteStudioPage(pageId: string): Promise<boolean> {
         }
       }
       return true;
+    }
+  }
+  if (supabase) {
+    try {
+      const { data } = await supabase.from('studio_pages').select('*').eq('id', pageId).single();
+      if (data) {
+        const orig = data as StudioPage;
+        const { data: siblings } = await supabase
+          .from('studio_pages')
+          .select('id')
+          .eq('design_id', orig.design_id);
+        if ((siblings || []).length <= 1) {
+          throw new Error('Cannot delete the last page');
+        }
+        await supabase.from('studio_pages').delete().eq('id', pageId);
+        return true;
+      }
+    } catch (err) {
+      if (err instanceof Error && err.message === 'Cannot delete the last page') throw err;
     }
   }
   return false;

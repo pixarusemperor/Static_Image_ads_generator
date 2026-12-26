@@ -8,11 +8,15 @@ import {
   AlignLeft,
   AlignCenter,
   AlignRight,
+  AlignJustify,
   FlipHorizontal,
   FlipVertical,
   Trash2,
   Copy,
   Upload,
+  Circle,
+  X,
+  RotateCcw,
 } from 'lucide-react';
 import * as fabric from 'fabric';
 import { useEditor } from '../context';
@@ -20,6 +24,7 @@ import { FONT_FAMILIES } from '@/core/layers/font-catalog';
 import { loadBrowserFontFamily } from '@/utils/browser-fonts';
 import { fabricTextToMarkup, hasHighlightSyntax, parseHighlightForFabric } from '@/core/layers/text';
 import { getAttachedHelpers } from '@/core/layers/fabric-fit';
+import { normalizeHexColor, transformTextCase } from '@/core/layers/studio-utils';
 
 interface AssetOption {
   url: string;
@@ -34,7 +39,10 @@ export function RightSidebar() {
     replaceSelectedImage,
     setSelectedImageFit,
     setSelectedImageBorder,
+    toggleSelectedImageCircleMask,
+    setSelectedImageFilters,
     updateSelectedText,
+    alignSelected,
     duplicateSelected,
     deleteSelected,
     activeCanvasId,
@@ -42,6 +50,12 @@ export function RightSidebar() {
     setBackground,
     canvasWidth,
     canvasHeight,
+    fadeBaked,
+    fadeOpacity,
+    toggleFadeBaked,
+    setFadeOpacity,
+    mobileRightOpen,
+    setMobileRightOpen,
     workbench,
   } = useEditor();
 
@@ -222,24 +236,72 @@ export function RightSidebar() {
 
   if (!selectedObject) {
     return (
-      <aside className="w-[280px] bg-white border-l border-zinc-200 flex flex-col shrink-0 select-none">
-        <div className="p-4 border-b border-zinc-200">
+      <aside
+        className={`${
+          mobileRightOpen ? 'flex fixed inset-y-0 right-0 z-40 shadow-2xl' : 'hidden'
+        } lg:flex lg:static lg:shadow-none w-[280px] bg-white border-l border-zinc-200 flex-col shrink-0 select-none overflow-y-auto`}
+      >
+        <div className="p-4 border-b border-zinc-200 flex items-center justify-between">
           <h2 className="text-xs font-bold text-zinc-500 uppercase tracking-wider">Canvas</h2>
+          <button
+            type="button"
+            aria-label="Close properties panel"
+            className="lg:hidden p-1 rounded text-zinc-400 hover:text-zinc-800 hover:bg-zinc-100 bg-transparent border-none cursor-pointer"
+            onClick={() => setMobileRightOpen(false)}
+          >
+            <X size={14} />
+          </button>
         </div>
-        <div className="p-4 flex flex-col gap-3">
+        <div className="p-4 flex flex-col gap-4">
           <div className="flex items-center justify-between">
             <span className="text-[11px] text-zinc-400">Dimensions</span>
             <span className="text-[11px] text-zinc-600 font-mono font-semibold">
               {canvasWidth} &times; {canvasHeight}
             </span>
           </div>
-          <label className="text-[11px] text-zinc-400 font-medium">Background color</label>
-          <input
-            type="color"
-            aria-label="Canvas background color"
-            className="w-full h-8 rounded-md border border-zinc-300 cursor-pointer bg-transparent"
-            onChange={(e) => setBackground('color', e.target.value)}
-          />
+          <div>
+            <label className="text-[11px] text-zinc-400 font-medium block mb-1">Background color</label>
+            <input
+              type="color"
+              aria-label="Canvas background color"
+              className="w-full h-8 rounded-md border border-zinc-300 cursor-pointer bg-transparent"
+              onChange={(e) => setBackground('color', e.target.value)}
+            />
+          </div>
+          <div className="border-t border-zinc-100 pt-3 flex flex-col gap-2">
+            <div className="flex items-center justify-between">
+              <label className="text-[11px] text-zinc-500 font-medium">Dark Bottom Fade</label>
+              <button
+                type="button"
+                onClick={toggleFadeBaked}
+                className={`px-2 py-0.5 rounded text-[10px] font-semibold border cursor-pointer ${
+                  fadeBaked
+                    ? 'bg-indigo-600 text-white border-indigo-600'
+                    : 'bg-white text-zinc-600 border-zinc-300 hover:border-zinc-400'
+                }`}
+              >
+                {fadeBaked ? 'On' : 'Off'}
+              </button>
+            </div>
+            {fadeBaked && (
+              <div>
+                <label className="text-[10px] text-zinc-400 flex justify-between mb-1">
+                  Scrim opacity
+                  <span className="font-mono text-zinc-600">{Math.round(fadeOpacity * 100)}%</span>
+                </label>
+                <input
+                  type="range"
+                  aria-label="Dark fade scrim opacity"
+                  min="0"
+                  max="1"
+                  step="0.05"
+                  className="w-full accent-indigo-600"
+                  value={fadeOpacity}
+                  onChange={(e) => setFadeOpacity(parseFloat(e.target.value))}
+                />
+              </div>
+            )}
+          </div>
         </div>
       </aside>
     );
@@ -274,7 +336,11 @@ export function RightSidebar() {
     isShape && typeof selectedObject.fill === 'object' && selectedObject.fill !== null;
 
   return (
-    <aside className="w-[280px] bg-white border-l border-zinc-200 flex flex-col shrink-0 overflow-y-auto select-none">
+    <aside
+      className={`${
+        mobileRightOpen ? 'flex fixed inset-y-0 right-0 z-40 shadow-2xl' : 'hidden'
+      } lg:flex lg:static lg:shadow-none w-[280px] bg-white border-l border-zinc-200 flex-col shrink-0 overflow-y-auto select-none`}
+    >
       {/* Header */}
       <div className="p-4 border-b border-zinc-200 flex items-center justify-between">
         <h2 className="text-xs font-bold text-zinc-600 uppercase tracking-wider">
@@ -300,6 +366,14 @@ export function RightSidebar() {
             title="Delete"
           >
             <Trash2 size={14} />
+          </button>
+          <button
+            type="button"
+            aria-label="Close properties panel"
+            className="lg:hidden p-1 rounded text-zinc-400 hover:text-zinc-800 hover:bg-zinc-100 bg-transparent border-none cursor-pointer"
+            onClick={() => setMobileRightOpen(false)}
+          >
+            <X size={14} />
           </button>
         </div>
       </div>
@@ -485,12 +559,13 @@ export function RightSidebar() {
 
             {/* Text alignment */}
             <div>
-              <label className="text-[11px] text-zinc-400 mb-1 block font-medium">Alignment</label>
-              <div className="flex gap-1">
+              <label className="text-[11px] text-zinc-400 mb-1 block font-medium">Alignment & Case</label>
+              <div className="flex flex-wrap gap-1">
                 {[
                   { align: 'left', icon: AlignLeft },
                   { align: 'center', icon: AlignCenter },
                   { align: 'right', icon: AlignRight },
+                  { align: 'justify', icon: AlignJustify },
                 ].map(({ align, icon: Icon }) => (
                   <button
                     key={align}
@@ -506,6 +581,26 @@ export function RightSidebar() {
                     <Icon size={14} />
                   </button>
                 ))}
+                {(
+                  [
+                    { mode: 'upper' as const, label: 'AA', title: 'UPPERCASE' },
+                    { mode: 'lower' as const, label: 'aa', title: 'lowercase' },
+                    { mode: 'title' as const, label: 'Aa', title: 'Title Case' },
+                  ]
+                ).map((item) => (
+                  <button
+                    key={item.mode}
+                    type="button"
+                    aria-label={item.title}
+                    title={item.title}
+                    className="px-1.5 py-1 rounded-md border border-zinc-300 bg-transparent text-[10px] font-bold text-zinc-500 hover:text-indigo-600 hover:border-indigo-400 cursor-pointer"
+                    onClick={() =>
+                      updateSelectedText(transformTextCase(textInfo.rawText, item.mode), highlightColor)
+                    }
+                  >
+                    {item.label}
+                  </button>
+                ))}
               </div>
             </div>
 
@@ -517,15 +612,97 @@ export function RightSidebar() {
                   type="color"
                   aria-label="Text color"
                   className="w-8 h-8 rounded border border-zinc-300 cursor-pointer bg-transparent shrink-0"
-                  value={((selectedObject as any).fill as string) || '#ffffff'}
+                  value={normalizeHexColor((selectedObject as any).fill, '#ffffff')}
                   onChange={(e) => updateSelectedObject({ fill: e.target.value })}
                 />
                 <input
                   type="text"
                   className="flex-1 bg-white border border-zinc-300 rounded-md text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500 font-mono"
-                  value={((selectedObject as any).fill as string) || '#ffffff'}
+                  value={normalizeHexColor((selectedObject as any).fill, '#ffffff')}
                   onChange={(e) => updateSelectedObject({ fill: e.target.value })}
                 />
+              </div>
+            </div>
+
+            {/* Text stroke / outline */}
+            <div>
+              <label className="text-[11px] text-zinc-400 mb-1 block font-medium">Outline / Stroke</label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="color"
+                  aria-label="Text stroke color"
+                  className="w-8 h-8 rounded border border-zinc-300 cursor-pointer bg-transparent shrink-0"
+                  value={normalizeHexColor((selectedObject as any).stroke, '#000000')}
+                  onChange={(e) => updateSelectedObject({ stroke: e.target.value })}
+                />
+                <input
+                  type="number"
+                  aria-label="Text stroke width"
+                  min={0}
+                  max={20}
+                  className="w-20 bg-white border border-zinc-300 rounded-md text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500"
+                  value={Number((selectedObject as any).strokeWidth || 0)}
+                  onChange={(e) =>
+                    updateSelectedObject({
+                      strokeWidth: Math.max(0, parseInt(e.target.value, 10) || 0),
+                      stroke: (selectedObject as any).stroke || '#000000',
+                    })
+                  }
+                />
+                <span className="text-[10px] text-zinc-400">px</span>
+              </div>
+            </div>
+
+            {/* Drop shadow & text background box */}
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between">
+                <label className="text-[11px] text-zinc-400 font-medium">Drop Shadow</label>
+                <button
+                  type="button"
+                  aria-label="Toggle text shadow"
+                  onClick={() => {
+                    const hasShadow = Boolean((selectedObject as any).shadow);
+                    updateSelectedObject({
+                      shadow: hasShadow
+                        ? null
+                        : new fabric.Shadow({ color: 'rgba(0,0,0,0.85)', blur: 14, offsetX: 0, offsetY: 4 }),
+                    });
+                  }}
+                  className={`px-2 py-0.5 rounded text-[10px] font-semibold border cursor-pointer ${
+                    (selectedObject as any).shadow
+                      ? 'bg-indigo-600 text-white border-indigo-600'
+                      : 'bg-white text-zinc-600 border-zinc-300'
+                  }`}
+                >
+                  {(selectedObject as any).shadow ? 'On' : 'Off'}
+                </button>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-[11px] text-zinc-400 font-medium">Highlight Box</label>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="color"
+                    aria-label="Text box background color"
+                    className="w-7 h-7 rounded border border-zinc-300 cursor-pointer bg-transparent"
+                    value={normalizeHexColor((selectedObject as any).textBackgroundColor, '#000000')}
+                    onChange={(e) => updateSelectedObject({ textBackgroundColor: e.target.value })}
+                  />
+                  <button
+                    type="button"
+                    aria-label="Toggle text box background"
+                    onClick={() => {
+                      const hasBg = Boolean((selectedObject as any).textBackgroundColor);
+                      updateSelectedObject({ textBackgroundColor: hasBg ? '' : '#000000' });
+                    }}
+                    className={`px-2 py-0.5 rounded text-[10px] font-semibold border cursor-pointer ${
+                      (selectedObject as any).textBackgroundColor
+                        ? 'bg-indigo-600 text-white border-indigo-600'
+                        : 'bg-white text-zinc-600 border-zinc-300'
+                    }`}
+                  >
+                    {(selectedObject as any).textBackgroundColor ? 'On' : 'Off'}
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -596,13 +773,13 @@ export function RightSidebar() {
                     type="color"
                     aria-label="Fill color"
                     className="w-8 h-8 rounded border border-zinc-300 cursor-pointer bg-transparent shrink-0"
-                    value={(selectedObject.fill as string) || '#6366f1'}
+                    value={normalizeHexColor(selectedObject.fill, '#6366f1')}
                     onChange={(e) => updateSelectedObject({ fill: e.target.value })}
                   />
                   <input
                     type="text"
                     className="flex-1 bg-white border border-zinc-300 rounded-md text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500 font-mono"
-                    value={(selectedObject.fill as string) || '#6366f1'}
+                    value={normalizeHexColor(selectedObject.fill, '#6366f1')}
                     onChange={(e) => updateSelectedObject({ fill: e.target.value })}
                   />
                 </div>
@@ -791,6 +968,88 @@ export function RightSidebar() {
               </div>
             </div>
 
+            {/* Circular mask toggle */}
+            <div className="flex items-center justify-between">
+              <label className="text-[11px] text-zinc-400 font-medium">Circle Mask</label>
+              <button
+                type="button"
+                aria-label="Toggle circle mask"
+                onClick={toggleSelectedImageCircleMask}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-semibold border cursor-pointer transition-all ${
+                  hasCircularCrop
+                    ? 'bg-indigo-50 border-indigo-500 text-indigo-600'
+                    : 'bg-white border-zinc-300 text-zinc-600 hover:border-indigo-400'
+                }`}
+              >
+                <Circle size={12} />
+                {hasCircularCrop ? 'Circle On' : 'Make Circle'}
+              </button>
+            </div>
+
+            {/* Image Filters */}
+            <div className="flex flex-col gap-2 border-t border-zinc-100 pt-2">
+              <div className="flex items-center justify-between">
+                <label className="text-[11px] text-zinc-400 font-medium">Color Adjustments</label>
+                <button
+                  type="button"
+                  aria-label="Reset image filters"
+                  onClick={() => setSelectedImageFilters({ brightness: 0, contrast: 0, saturation: 0 })}
+                  className="inline-flex items-center gap-0.5 text-[10px] text-zinc-400 hover:text-indigo-600 bg-transparent border-none cursor-pointer"
+                >
+                  <RotateCcw size={10} />
+                  Reset
+                </button>
+              </div>
+              <label className="text-[10px] text-zinc-400 flex justify-between">
+                Brightness
+                <span className="font-mono text-zinc-600">
+                  {Math.round(Number(imageAny?.imageBrightness ?? 0) * 100)}%
+                </span>
+              </label>
+              <input
+                type="range"
+                aria-label="Image brightness"
+                min="-0.5"
+                max="0.5"
+                step="0.05"
+                className="w-full accent-indigo-600"
+                value={Number(imageAny?.imageBrightness ?? 0)}
+                onChange={(e) => setSelectedImageFilters({ brightness: parseFloat(e.target.value) })}
+              />
+              <label className="text-[10px] text-zinc-400 flex justify-between">
+                Contrast
+                <span className="font-mono text-zinc-600">
+                  {Math.round(Number(imageAny?.imageContrast ?? 0) * 100)}%
+                </span>
+              </label>
+              <input
+                type="range"
+                aria-label="Image contrast"
+                min="-0.5"
+                max="0.5"
+                step="0.05"
+                className="w-full accent-indigo-600"
+                value={Number(imageAny?.imageContrast ?? 0)}
+                onChange={(e) => setSelectedImageFilters({ contrast: parseFloat(e.target.value) })}
+              />
+              <label className="text-[10px] text-zinc-400 flex justify-between">
+                Saturation
+                <span className="font-mono text-zinc-600">
+                  {Math.round(Number(imageAny?.imageSaturation ?? 0) * 100)}%
+                </span>
+              </label>
+              <input
+                type="range"
+                aria-label="Image saturation"
+                min="-1"
+                max="1"
+                step="0.05"
+                className="w-full accent-indigo-600"
+                value={Number(imageAny?.imageSaturation ?? 0)}
+                onChange={(e) => setSelectedImageFilters({ saturation: parseFloat(e.target.value) })}
+              />
+            </div>
+
             {/* Circular border controls */}
             {hasCircularCrop && (
               <div>
@@ -855,6 +1114,34 @@ export function RightSidebar() {
             </div>
           </>
         )}
+
+        {/* ── Common: Align on Canvas ──────────────────────────────── */}
+        <div>
+          <label className="text-[11px] text-zinc-400 mb-1 block font-medium">Align to Canvas</label>
+          <div className="grid grid-cols-6 gap-1">
+            {(
+              [
+                { id: 'left' as const, label: 'L', title: 'Align left' },
+                { id: 'center-h' as const, label: 'CH', title: 'Center horizontally' },
+                { id: 'right' as const, label: 'R', title: 'Align right' },
+                { id: 'top' as const, label: 'T', title: 'Align top' },
+                { id: 'center-v' as const, label: 'CV', title: 'Center vertically' },
+                { id: 'bottom' as const, label: 'B', title: 'Align bottom' },
+              ]
+            ).map((btn) => (
+              <button
+                key={btn.id}
+                type="button"
+                aria-label={btn.title}
+                title={btn.title}
+                onClick={() => alignSelected(btn.id)}
+                className="py-1 rounded border border-zinc-200 bg-zinc-50 hover:border-indigo-400 hover:bg-indigo-50 text-[10px] font-bold text-zinc-600 cursor-pointer"
+              >
+                {btn.label}
+              </button>
+            ))}
+          </div>
+        </div>
 
         {/* ── Common: Opacity ───────────────────────────────────────── */}
         <div>

@@ -56,17 +56,28 @@ function overlayQueuedPages(pages: Page[], queue: QueuedMutation[]): Page[] {
   });
 }
 
-export function useDesigns(getCanvasJSONForPage: (pageId: string) => string) {
+export function useDesigns(
+  getCanvasJSONForPage: (pageId: string) => string,
+  options: { initialDesign?: (Design & { pages?: Page[] }) | null } = {}
+) {
+  const initialDesign = options.initialDesign ?? null;
+  const initialPages =
+    initialDesign && Array.isArray(initialDesign.pages) && initialDesign.pages.length > 0
+      ? initialDesign.pages
+      : [];
   const [designs, setDesigns] = useState<Design[]>(() =>
     readCache<Design[]>(DESIGNS_CACHE_KEY, [])
   );
   const [templates, setTemplates] = useState<Template[]>(() =>
     readCache<Template[]>(TEMPLATES_CACHE_KEY, [])
   );
-  const [activeDesign, setActiveDesign] = useState<Design | null>(null);
-  const [pages, setPages] = useState<Page[]>([]);
-  const [activePageId, setActivePageId] = useState<string | null>(null);
+  const [activeDesign, setActiveDesign] = useState<Design | null>(initialDesign);
+  const [pages, setPages] = useState<Page[]>(initialPages);
+  const [activePageId, setActivePageId] = useState<string | null>(
+    initialPages.length > 0 ? initialPages[0].id : null
+  );
   const [loading, setLoading] = useState(() => {
+    if (initialDesign) return false;
     const cachedD = readCache<Design[]>(DESIGNS_CACHE_KEY, []);
     const cachedT = readCache<Template[]>(TEMPLATES_CACHE_KEY, []);
     return cachedD.length === 0 && cachedT.length === 0;
@@ -80,9 +91,18 @@ export function useDesigns(getCanvasJSONForPage: (pageId: string) => string) {
   );
   const [pendingSyncCount, setPendingSyncCount] = useState<number>(() => readQueue().length);
 
-  const activeIdRef = useRef<string | null>(null);
-  const activePageIdRef = useRef<string | null>(null);
+  const activeIdRef = useRef<string | null>(initialDesign?.id ?? null);
+  const activePageIdRef = useRef<string | null>(initialPages.length > 0 ? initialPages[0].id : null);
   const activeFlushRef = useRef<Promise<void> | null>(null);
+  const pagesRef = useRef<Page[]>(pages);
+  const activeDesignRef = useRef<Design | null>(activeDesign);
+
+  useEffect(() => {
+    pagesRef.current = pages;
+  }, [pages]);
+  useEffect(() => {
+    activeDesignRef.current = activeDesign;
+  }, [activeDesign]);
 
   useEffect(() => {
     activePageIdRef.current = activePageId;
@@ -173,12 +193,14 @@ export function useDesigns(getCanvasJSONForPage: (pageId: string) => string) {
 
   const saveDesign = useCallback(async () => {
     const designId = activeIdRef.current;
+    const currentPages = pagesRef.current;
+    const currentDesign = activeDesignRef.current;
     if (!designId) return;
     setSaving(true);
     setSyncStatus('saving');
 
     const nowIso = new Date().toISOString();
-    const updatedPagesLocal: Page[] = pages.map((page) => {
+    const updatedPagesLocal: Page[] = currentPages.map((page) => {
       const json = getCanvasJSONForPage(page.id);
       if (json && json !== '{}') {
         return { ...page, canvas_json: json, updated_at: nowIso };
@@ -191,9 +213,9 @@ export function useDesigns(getCanvasJSONForPage: (pageId: string) => string) {
     // Always persist locally FIRST so unstable/offline networks never lose work
     let cacheSaved = true;
     setPages(updatedPagesLocal);
-    if (activeDesign) {
+    if (currentDesign) {
       const localDesign: Design & { pages?: Page[] } = {
-        ...activeDesign,
+        ...currentDesign,
         canvas_json: firstPageJson,
         updated_at: nowIso,
         pages: updatedPagesLocal,
@@ -286,7 +308,7 @@ export function useDesigns(getCanvasJSONForPage: (pageId: string) => string) {
     } finally {
       setSaving(false);
     }
-  }, [getCanvasJSONForPage, pages, activeDesign, refreshQueueState]);
+  }, [getCanvasJSONForPage, refreshQueueState]);
 
   const createDesign = useCallback(async (): Promise<string | undefined> => {
     try {

@@ -1,10 +1,10 @@
-/* SuperAds Service Worker — Offline-First Acceleration (v2)
- * - Cache-first: /templates/*, /_next/static/*, fonts, icons, plate WebP thumbs (?thumb=1 or ?dir=thumbs)
+/* SuperAds Service Worker — Offline-First Acceleration (v3)
+ * - Cache-first: /templates/*, /_next/static/*, /api/fonts, icons, plate WebP thumbs (?thumb=1 or ?dir=thumbs), plate WebP previews (?preview=1)
  * - Network-first (8s timeout, cache fallback; evicts on 401): GET /api/studio/designs, /api/studio/templates, /api/templates, /api/presets, /api/assets, /api/launched-ads, and HTML navigations
  * - Bypass: mutations (POST/PUT/DELETE/PATCH), full original plates, and dynamic AI/upload endpoints
  */
 
-const CACHE_VERSION = "superads-v2";
+const CACHE_VERSION = "superads-v3";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const API_CACHE = `${CACHE_VERSION}-api`;
 
@@ -71,9 +71,18 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
-function isPlateThumb(url) {
+function isPlateThumbOrPreview(url) {
   if (!url.pathname.startsWith("/api/presets/plate/")) return false;
-  return url.searchParams.get("thumb") === "1" || url.searchParams.get("dir") === "thumbs";
+  return (
+    url.searchParams.get("thumb") === "1" ||
+    url.searchParams.get("preview") === "1" ||
+    url.searchParams.get("dir") === "thumbs" ||
+    url.searchParams.get("dir") === "previews"
+  );
+}
+
+function isImmutableFont(url) {
+  return url.pathname === "/api/fonts";
 }
 
 function isStaticAsset(pathname) {
@@ -171,7 +180,7 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(networkFirstNavigation(request, event));
     return;
   }
-  if (isPlateThumb(url) || isStaticAsset(url.pathname)) {
+  if (isPlateThumbOrPreview(url) || isImmutableFont(url) || isStaticAsset(url.pathname)) {
     event.respondWith(cacheFirst(request, event));
     return;
   }

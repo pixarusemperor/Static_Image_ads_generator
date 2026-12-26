@@ -33,8 +33,9 @@ export async function GET(
     return NextResponse.json({ error: 'Invalid plate directory' }, { status: 400 });
   }
 
-  const wantThumb = request.nextUrl.searchParams.get('thumb') === '1';
-  const resolved = resolvePlateFile(filename, { dir: cleanDir, thumb: wantThumb });
+  const wantPreview = request.nextUrl.searchParams.get('preview') === '1';
+  const wantThumb = !wantPreview && request.nextUrl.searchParams.get('thumb') === '1';
+  const resolved = resolvePlateFile(filename, { dir: cleanDir, thumb: wantThumb, preview: wantPreview });
   if (!resolved) {
     return NextResponse.json({ error: `Plate "${filename}" not found` }, { status: 404 });
   }
@@ -51,6 +52,11 @@ export async function GET(
   }
 
   const buffer = fs.readFileSync(resolved.filePath);
+  const variant = resolved.isPreview
+    ? 'preview-webp'
+    : resolved.isThumb
+      ? 'thumb-webp'
+      : 'original';
   return new NextResponse(new Uint8Array(buffer), {
     status: 200,
     headers: {
@@ -58,7 +64,7 @@ export async function GET(
       'Content-Length': String(buffer.length),
       ETag: resolved.etag,
       'Cache-Control': IMMUTABLE_CACHE,
-      'X-Plate-Variant': resolved.isThumb ? 'thumb-webp' : 'original',
+      'X-Plate-Variant': variant,
     },
   });
 }

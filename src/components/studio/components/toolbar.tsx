@@ -19,6 +19,8 @@ import {
   Cloud,
   RefreshCw,
   AlertCircle,
+  PanelLeft,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { useEditor, CANVAS_SIZES } from '../context';
 import { ImportTemplateModal } from './ImportTemplateModal';
@@ -41,6 +43,11 @@ export function Toolbar() {
     exportPNG,
     saveDesign,
     saving,
+    canvasLoading,
+    mobileLeftOpen,
+    setMobileLeftOpen,
+    mobileRightOpen,
+    setMobileRightOpen,
     isOnline,
     syncStatus,
     pendingSyncCount,
@@ -126,9 +133,21 @@ export function Toolbar() {
 
   return (
     <>
-      <div className="flex items-center justify-between px-4 py-2 bg-white border-b border-zinc-200 shrink-0 select-none">
+      <div className="flex items-center justify-between gap-2 px-2 sm:px-4 py-2 bg-white border-b border-zinc-200 shrink-0 select-none overflow-x-auto">
         {/* Left: Home + Design name + Canvas size */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <button
+            type="button"
+            className="lg:hidden p-1.5 rounded-lg text-zinc-600 bg-zinc-100 border border-zinc-200 cursor-pointer hover:bg-zinc-200"
+            onClick={() => {
+              setMobileRightOpen(false);
+              setMobileLeftOpen(!mobileLeftOpen);
+            }}
+            aria-label="Toggle tools panel"
+            title="Tools & Layers"
+          >
+            <PanelLeft size={16} />
+          </button>
           {workbench?.onBackToGallery && (
             <button
               type="button"
@@ -348,7 +367,7 @@ export function Toolbar() {
             type="button"
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold border-none cursor-pointer transition-all bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 shadow-sm"
             onClick={saveDesign}
-            disabled={saving || !activeDesign}
+            disabled={saving || canvasLoading || !activeDesign}
           >
             {saving ? (
               <span className="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin" />
@@ -356,6 +375,19 @@ export function Toolbar() {
               <Save size={13} />
             )}
             {saving ? 'Saving…' : 'Save'}
+          </button>
+
+          <button
+            type="button"
+            className="lg:hidden p-1.5 rounded-lg text-zinc-600 bg-zinc-100 border border-zinc-200 cursor-pointer hover:bg-zinc-200"
+            onClick={() => {
+              setMobileLeftOpen(false);
+              setMobileRightOpen(!mobileRightOpen);
+            }}
+            aria-label="Toggle properties panel"
+            title="Properties"
+          >
+            <SlidersHorizontal size={16} />
           </button>
 
           {/* Compact network & offline-sync pill */}

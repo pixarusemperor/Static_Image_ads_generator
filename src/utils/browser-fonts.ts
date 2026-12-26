@@ -1,4 +1,5 @@
 import { cache } from 'fabric';
+import { FONT_CATALOG, normalizeFontFamily } from '@/core/layers/font-catalog';
 
 const loadedFaces = new Set<string>();
 
@@ -11,22 +12,34 @@ export async function loadBrowserFont(
   if (typeof window === 'undefined' || typeof document === 'undefined' || typeof FontFace === 'undefined') {
     return;
   }
-  const key = `${family}:${weight}:${style}`;
+  const canonical = normalizeFontFamily(family);
+  const key = `${canonical}:${weight}:${style}`;
   if (loadedFaces.has(key)) return;
-  const url = `/api/fonts?family=${encodeURIComponent(family)}&weight=${encodeURIComponent(String(weight))}&style=${style}`;
+  const url = `/api/fonts?family=${encodeURIComponent(canonical)}&weight=${encodeURIComponent(String(weight))}&style=${style}`;
   try {
-    const face = new FontFace(family, `url("${url}")`, { weight: String(weight), style });
+    const face = new FontFace(canonical, `url("${url}")`, { weight: String(weight), style });
     await face.load();
     document.fonts.add(face);
     loadedFaces.add(key);
-    cache.clearFontCache(family);
+    cache.clearFontCache(canonical);
   } catch {
     // Bundled CSS fallbacks (Inter/Anton/Lato) keep the UI readable offline.
   }
 }
 
 export function loadBrowserFontFamily(family: string): Promise<unknown> {
-  return Promise.all([loadBrowserFont(family, '400'), loadBrowserFont(family, '700')]).catch(() => undefined);
+  const canonical = normalizeFontFamily(family);
+  const entries = FONT_CATALOG.filter((entry) => entry.family === canonical);
+  const uniqueWeights =
+    entries.length > 0
+      ? Array.from(new Set(entries.map((entry) => `${entry.weight}:${entry.style}`)))
+      : ['400:normal'];
+  return Promise.all(
+    uniqueWeights.map((pair) => {
+      const [weight, style] = pair.split(':') as [string, 'normal' | 'italic'];
+      return loadBrowserFont(canonical, weight, style);
+    })
+  ).catch(() => undefined);
 }
 
 /** Loads every fontFamily used on a Fabric canvas and repaints once FontFaces resolve. */
