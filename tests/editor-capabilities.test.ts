@@ -218,20 +218,23 @@ test('service worker v3 caches /api/fonts and ?preview=1 cache-first while never
   const onFetch = listeners.get('fetch');
   assert.ok(onFetch, 'sw.js must register a fetch listener');
 
-  const dispatch = async (url: string, method = 'GET') => {
-    let promised: Promise<any> | null = null;
+  const dispatch = async (
+    url: string,
+    method = 'GET'
+  ): Promise<{ intercepted: false; res: null } | { intercepted: true; res: { status: number } }> => {
+    const state: { promised: Promise<any> | null } = { promised: null };
     const bg: Promise<any>[] = [];
     onFetch({
       request: { url, method, mode: 'cors' },
       respondWith(p: Promise<any>) {
-        promised = p;
+        state.promised = p;
       },
       waitUntil(p: Promise<any>) {
         bg.push(p);
       },
     });
-    if (!promised) return { intercepted: false, res: null };
-    const res = await promised;
+    if (!state.promised) return { intercepted: false, res: null };
+    const res = await state.promised;
     await Promise.all(bg);
     return { intercepted: true, res };
   };
@@ -243,6 +246,7 @@ test('service worker v3 caches /api/fonts and ?preview=1 cache-first while never
   const fontUrl = 'https://superads.orizongroup.online/api/fonts?family=Anton&weight=400&style=normal';
   const f1 = await dispatch(fontUrl);
   assert.equal(f1.intercepted, true);
+  assert.ok(f1.res);
   assert.equal(f1.res.status, 200);
   assert.equal(fetchCalls, 1);
   const f2 = await dispatch(fontUrl);
@@ -269,6 +273,8 @@ test('service worker v3 caches /api/fonts and ?preview=1 cache-first while never
   nextStatus = 401;
   const unauthUrl = 'https://superads.orizongroup.online/api/fonts?family=Inter&weight=400&style=normal';
   const u1 = await dispatch(unauthUrl);
+  assert.equal(u1.intercepted, true);
+  assert.ok(u1.res);
   assert.equal(u1.res.status, 401);
   assert.equal(store.has(unauthUrl), false, '401 response must never be cached');
 
