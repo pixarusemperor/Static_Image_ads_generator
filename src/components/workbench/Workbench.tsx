@@ -476,7 +476,7 @@ export function Workbench() {
     return allBrandVariants.filter((v) => {
       const rev = getReviewStatus(v);
       const isBlocked = v.status === 'Blocked' || Boolean(v.compliance?.blocked);
-      if (statusFilter === 'approved' && rev !== 'approved') return false;
+      if (statusFilter === 'approved' && (isBlocked || rev !== 'approved')) return false;
       if (statusFilter === 'revise' && rev !== 'revise') return false;
       if (statusFilter === 'rejected' && rev !== 'rejected') return false;
       if (statusFilter === 'blocked' && !isBlocked) return false;
@@ -489,7 +489,10 @@ export function Workbench() {
   }, [allBrandVariants, getReviewStatus, statusFilter, templateFilter, angleFilter, priceFilter]);
 
   const approvedVariants = useMemo(
-    () => allBrandVariants.filter((v) => getReviewStatus(v) === 'approved'),
+    () =>
+      allBrandVariants.filter(
+        (v) => !(v.status === 'Blocked' || v.compliance?.blocked) && getReviewStatus(v) === 'approved'
+      ),
     [allBrandVariants, getReviewStatus]
   );
   const blockedVariants = useMemo(
@@ -769,12 +772,29 @@ export function Workbench() {
     setConceptImages((prev) => (prev.some((item) => item.id === asset.id) ? prev : [...prev, asset]));
   };
 
-  const handleIterateLaunchedAd = (ad: LaunchedAdItem) => {
-    if (brand !== BRANDS[0]) {
+  const switchBrand = useCallback(
+    (nextBrand: BrandName) => {
+      if (nextBrand === brand) return;
       brandEpochRef.current += 1;
+      setBrand(nextBrand);
+      setConceptText('');
+      setConceptImages([]);
+      setWinnerPresetId(undefined);
+      setReviseTargetId(null);
+      setReviseNote('');
       setUndoStack([]);
-      setBrand(BRANDS[0]);
-    }
+      setTasteSummary(null);
+      setPrompts([]);
+      setError(null);
+      setFocusedIndex(0);
+      setUploadingConcept(false);
+      setGenerating(false);
+    },
+    [brand]
+  );
+
+  const handleIterateLaunchedAd = (ad: LaunchedAdItem) => {
+    switchBrand(BRANDS[0]);
     const hook = (ad.hook || ad.copy || '').split('\n').slice(0, 3).join(' ').trim();
     setConceptText(`Variante inspirée de ${ad.label}: ${hook}`.slice(0, 280));
     setPriceTier(ad.priceXaf === 10000 ? '10.000F' : '50.000F');
@@ -1115,23 +1135,7 @@ export function Workbench() {
                 <button
                   key={item}
                   type="button"
-                  onClick={() => {
-                    if (item === brand) return;
-                    brandEpochRef.current += 1;
-                    setBrand(item);
-                    setConceptText('');
-                    setConceptImages([]);
-                    setWinnerPresetId(undefined);
-                    setReviseTargetId(null);
-                    setReviseNote('');
-                    setUndoStack([]);
-                    setTasteSummary(null);
-                    setPrompts([]);
-                    setError(null);
-                    setFocusedIndex(0);
-                    setUploadingConcept(false);
-                    setGenerating(false);
-                  }}
+                  onClick={() => switchBrand(item)}
                   className={`min-h-[36px] px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
                     brand === item
                       ? 'bg-indigo-600 text-white shadow-sm'

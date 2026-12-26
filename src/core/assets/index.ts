@@ -445,16 +445,16 @@ export function listAssets(options: ListAssetsOptions = {}): AssetRecord[] {
     return applyOverride(record, override);
   });
 
-  // Dedupe by filename if both a static entry and hub entry share the exact basename
   const deduped = new Map<string, AssetRecord>();
   for (const record of merged) {
-    const existing = deduped.get(record.filename);
+    const key = record.dir ? `${record.dir}/${record.filename}` : record.filename;
+    const existing = deduped.get(key);
     if (!existing) {
-      deduped.set(record.filename, record);
+      deduped.set(key, record);
     } else if (existing.source !== 'hub-manifest' && record.source === 'hub-manifest') {
-      deduped.set(record.filename, { ...existing, ...record, available: existing.available || record.available });
+      deduped.set(key, { ...existing, ...record, available: existing.available || record.available });
     } else if (existing.source !== 'upload' && record.source === 'upload') {
-      deduped.set(record.filename, record);
+      deduped.set(key, record);
     }
   }
 

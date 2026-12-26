@@ -1260,16 +1260,20 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         }
         const endpoint = await getLiveEndpoint(args?.endpoint);
         if (endpoint) {
+          let res = null;
           try {
-            const res = await fetch(`${endpoint.replace(/\/$/, '')}/api/launched-ads?brand=${encodeURIComponent(brand)}`, {
+            res = await fetch(`${endpoint.replace(/\/$/, '')}/api/launched-ads?brand=${encodeURIComponent(brand)}`, {
               headers: apiHeaders(),
               signal: AbortSignal.timeout(5000),
             });
-            if (res.ok) {
-              const data = await res.json();
-              return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
-            }
           } catch {}
+          if (res) {
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+              throw new Error(data.error || `HTTP ${res.status} from ${endpoint}/api/launched-ads`);
+            }
+            return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
+          }
         }
         const hubData = readHubJson('launched-ads.json');
         if (!hubData) {
@@ -1361,20 +1365,24 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         }
         const endpoint = await getLiveEndpoint(args?.endpoint);
         if (endpoint) {
+          const qs = new URLSearchParams({ brand });
+          if (classification) qs.set('classification', classification);
+          if (includeFlagged) qs.set('includeFlagged', '1');
+          let res = null;
           try {
-            const qs = new URLSearchParams({ brand });
-            if (classification) qs.set('classification', classification);
-            if (includeFlagged) qs.set('includeFlagged', '1');
-            const res = await fetch(`${endpoint.replace(/\/$/, '')}/api/assets?${qs.toString()}`, {
+            res = await fetch(`${endpoint.replace(/\/$/, '')}/api/assets?${qs.toString()}`, {
               headers: apiHeaders(),
               signal: AbortSignal.timeout(5000),
             });
-            if (res.ok) {
-              const data = await res.json();
-              const sliced = (data.assets || []).slice(0, limit);
-              return { content: [{ type: 'text', text: JSON.stringify({ source: endpoint, total: data.total, returned: sliced.length, assets: sliced }, null, 2) }] };
-            }
           } catch {}
+          if (res) {
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+              throw new Error(data.error || `HTTP ${res.status} from ${endpoint}/api/assets`);
+            }
+            const sliced = (data.assets || []).slice(0, limit);
+            return { content: [{ type: 'text', text: JSON.stringify({ source: endpoint, total: data.total, returned: sliced.length, assets: sliced }, null, 2) }] };
+          }
         }
         const manifest = readHubJson('manifest.json');
         const rawAssets = Array.isArray(manifest?.assets) ? manifest.assets : [];

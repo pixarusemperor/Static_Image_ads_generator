@@ -32,23 +32,45 @@ function neutralSafariPlates(): PlateCandidate[] {
   });
 }
 
+function parseLocalAssetRef(id: string): {
+  pathname: string;
+  dir: string;
+  file: string;
+} | null {
+  try {
+    const parsed = new URL(id, 'http://localhost');
+    const dir = parsed.searchParams.get('dir') || '';
+    const file = parsed.searchParams.get('file') || '';
+    return {
+      pathname: parsed.pathname,
+      dir: dir === 'root' ? '' : dir,
+      file,
+    };
+  } catch {
+    return null;
+  }
+}
+
 function lookupAttachedAsset(
   id: string,
   byId: Map<string, ReturnType<typeof listAssets>[number]>
 ): ReturnType<typeof listAssets>[number] | undefined {
   const direct = byId.get(id);
   if (direct) return direct;
-  if (id.startsWith('/api/presets/plate/')) {
-    const extracted = extractPlateFilename(id);
-    if (extracted) {
-      const queryIdx = id.indexOf('?');
-      const dir = queryIdx >= 0 ? new URLSearchParams(id.slice(queryIdx + 1)).get('dir') || '' : '';
-      const cleanDir = dir === 'root' ? '' : dir;
-      if (cleanDir) {
-        const keyed = byId.get(`${cleanDir}/${extracted}`);
-        if (keyed) return keyed;
+  if (/^(\/|https?:\/\/)/i.test(id)) {
+    const ref = parseLocalAssetRef(id);
+    if (!ref) return undefined;
+    if (ref.pathname.startsWith('/api/presets/plate/')) {
+      const extracted = extractPlateFilename(ref.pathname);
+      if (extracted) {
+        if (ref.dir) {
+          const keyed = byId.get(`${ref.dir}/${extracted}`);
+          if (keyed) return keyed;
+        }
+        return byId.get(extracted);
       }
-      return byId.get(extracted);
+    } else if (ref.pathname === '/api/assets' && ref.file) {
+      return byId.get(ref.file) || byId.get(`upload-${ref.file}`);
     }
   }
   return undefined;
@@ -56,7 +78,8 @@ function lookupAttachedAsset(
 
 function resolvePlatePool(
   imageIds: string[],
-  assets: ReturnType<typeof listAssets>
+  assets: ReturnType<typeof listAssets>,
+  isSafari: boolean
 ): PlateCandidate[] {
   const byId = new Map<string, (typeof assets)[number]>();
   const indexAsset = (key: string, asset: (typeof assets)[number]) => {
@@ -85,6 +108,7 @@ function resolvePlatePool(
       if (attachedFilenames.has(asset.filename)) continue;
       const url = asset.url || asset.thumbUrl || '/templates/assets/subject_couple.png';
       attachedFilenames.add(asset.filename);
+      attachedUrls.add(id);
       if (asset.url) attachedUrls.add(asset.url);
       if (asset.thumbUrl) attachedUrls.add(asset.thumbUrl);
       userPlates.push({
@@ -97,7 +121,18 @@ function resolvePlatePool(
         flagged: asset.flagged,
         flagReason: asset.flagReason,
       });
-    } else if (/^(data:image\/|\/|https?:\/\/)/.test(id)) {
+    } else if (/^(data:image\/|\/|https?:\/\/)/i.test(id)) {
+      if (/^(\/|https?:\/\/)/i.test(id)) {
+        const ref = parseLocalAssetRef(id);
+        if (ref) {
+          if (isSafari && ref.pathname.startsWith('/api/presets/plate/')) continue;
+          if (ref.pathname === '/api/assets' && ref.file) {
+            const fileLower = ref.file.toLowerCase();
+            if (isSafari && fileLower.startsWith('azadi__')) continue;
+            if (!isSafari && fileLower.startsWith('safari__')) continue;
+          }
+        }
+      }
       if (attachedUrls.has(id)) continue;
       attachedUrls.add(id);
       const shortId = id.startsWith('data:') ? `data:${id.length}:${id.slice(-24)}` : id;
@@ -185,7 +220,7 @@ export async function POST(request: NextRequest) {
 
     const isSafari = brand.toLowerCase().includes('safari');
     const assets = listAssets({ brand: isSafari ? 'Safari' : 'AZADI', includeFlagged: true });
-    let platePool = resolvePlatePool(imageIds, assets);
+    let platePool = resolvePlatePool(imageIds, assets, isSafari);
     if (platePool.length === 0) {
       platePool = isSafari
         ? neutralSafariPlates()
