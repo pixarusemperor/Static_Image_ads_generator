@@ -386,7 +386,8 @@ async function main() {
     // Remove added markup before saving so the reload check stays focused on core layers.
     await page.getByRole('button', { name: 'Delete object' }).click();
 
-    // e. Mobile viewport (390x844): sidebars collapse by default so the canvas is visible & interactive.
+    // e. Mobile viewport (390x844): sidebars collapse, key toolbar controls fit inside 390px,
+    // and double-clicking text MUST NOT blow out scrollWidth or pan into solid #0b0912.
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(300);
     const mobileCanvasBox = await page.locator('canvas').first().boundingBox();
@@ -395,8 +396,131 @@ async function main() {
       mobileCanvasBox.x >= 0 && mobileCanvasBox.x < 390 && mobileCanvasBox.width >= 200,
       `canvas should be visible on 390x844 mobile viewport, got ${JSON.stringify(mobileCanvasBox)}`
     );
+
+    const mobileToolbarCheck = await page.evaluate(() => {
+      const labels = [
+        'Toggle tools panel',
+        'Back to Gallery',
+        'Export PNG',
+        'Toggle properties panel',
+      ];
+      const issues = [];
+      for (const label of labels) {
+        const btn = document.querySelector(`button[aria-label="${label}"]`);
+        if (!btn) {
+          issues.push(`missing button aria-label="${label}"`);
+          continue;
+        }
+        const r = btn.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0 || r.left < 0 || r.right > 390) {
+          issues.push(`button "${label}" clipped at mobile 390px: left=${r.left} right=${r.right}`);
+        }
+      }
+      const saveBtn = [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Save');
+      if (!saveBtn) issues.push('missing Save button');
+      else {
+        const r = saveBtn.getBoundingClientRect();
+        if (r.width === 0 || r.left < 0 || r.right > 390) {
+          issues.push(`button "Save" clipped at mobile 390px: left=${r.left} right=${r.right}`);
+        }
+      }
+      return issues;
+    });
+    assert.equal(mobileToolbarCheck.length, 0, `mobile toolbar overflow: ${mobileToolbarCheck.join('; ')}`);
+
+    // Regression: double-clicking text on mobile must keep hiddenTextarea pinned at (0,0) 16px
+    // and never expand scrollWidth or pan visualViewport into solid #0b0912.
+    const mobileHeadlinePoint = await page.evaluate(() => {
+      const fc = document.querySelector('canvas')?.__fabricCanvas;
+      const obj = fc?.getObjects().find((o) => o.role === 'headline');
+      const cr = fc?.upperCanvasEl?.getBoundingClientRect();
+      if (!fc || !obj || !cr) return null;
+      const b = obj.getBoundingRect();
+      return {
+        x: cr.left + (b.left + b.width / 2) * (cr.width / fc.width),
+        y: cr.top + (b.top + b.height / 2) * (cr.height / fc.height),
+      };
+    });
+    assert.ok(mobileHeadlinePoint, 'headline coordinates should be computable on mobile');
+    await page.mouse.dblclick(mobileHeadlinePoint.x, mobileHeadlinePoint.y);
+    await page.waitForTimeout(300);
+    const mobileEditState = await page.evaluate(() => {
+      const fc = document.querySelector('canvas')?.__fabricCanvas;
+      const ao = fc?.getActiveObject();
+      const ht = ao?.hiddenTextarea || document.querySelector('textarea[data-fabric="textarea"]');
+      const htRect = ht?.getBoundingClientRect();
+      const htStyle = ht ? getComputedStyle(ht) : null;
+      return {
+        innerWidth: window.innerWidth,
+        scrollWidth: document.documentElement.scrollWidth,
+        scrollX: window.scrollX,
+        scrollY: window.scrollY,
+        vvOffsetLeft: window.visualViewport?.offsetLeft ?? 0,
+        vvOffsetTop: window.visualViewport?.offsetTop ?? 0,
+        isEditing: Boolean(ao?.isEditing),
+        htPos: htStyle?.position,
+        htFontSize: htStyle?.fontSize,
+        htLeft: htRect ? Math.round(htRect.left) : null,
+        htTop: htRect ? Math.round(htRect.top) : null,
+      };
+    });
+    assert.equal(mobileEditState.isEditing, true, 'double-clicking headline on mobile enters inline editing');
+    assert.equal(mobileEditState.innerWidth, 390, `mobile innerWidth exploded: ${JSON.stringify(mobileEditState)}`);
+    assert.ok(mobileEditState.scrollWidth <= 390, `mobile scrollWidth overflowed: ${JSON.stringify(mobileEditState)}`);
+    assert.equal(mobileEditState.scrollX, 0);
+    assert.equal(mobileEditState.scrollY, 0);
+    assert.equal(mobileEditState.vvOffsetLeft, 0);
+    assert.equal(mobileEditState.vvOffsetTop, 0);
+    assert.equal(mobileEditState.htPos, 'fixed');
+    assert.equal(mobileEditState.htFontSize, '16px');
+    assert.equal(mobileEditState.htLeft, 0);
+    assert.equal(mobileEditState.htTop, 0);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(150);
+
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.waitForTimeout(300);
+
+    // Regression: double-clicking headline on desktop 1440x900 must not scroll toolbar offscreen.
+    const desktopHeadlinePoint = await page.evaluate(() => {
+      const fc = document.querySelector('canvas')?.__fabricCanvas;
+      const obj = fc?.getObjects().find((o) => o.role === 'headline');
+      const cr = fc?.upperCanvasEl?.getBoundingClientRect();
+      if (!fc || !obj || !cr) return null;
+      const b = obj.getBoundingRect();
+      return {
+        x: cr.left + (b.left + b.width * 0.3) * (cr.width / fc.width),
+        y: cr.top + (b.top + b.height * 0.3) * (cr.height / fc.height),
+      };
+    });
+    assert.ok(desktopHeadlinePoint, 'headline coordinates should be computable on desktop');
+    await page.mouse.dblclick(desktopHeadlinePoint.x, desktopHeadlinePoint.y);
+    await page.waitForTimeout(250);
+    const desktopEditState = await page.evaluate(() => ({
+      scrollX: window.scrollX,
+      scrollY: window.scrollY,
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+      isEditing: Boolean(document.querySelector('canvas')?.__fabricCanvas?.getActiveObject()?.isEditing),
+    }));
+    assert.equal(desktopEditState.isEditing, true, 'double-clicking headline on desktop enters inline editing');
+    assert.equal(desktopEditState.scrollY, 0, `desktop scrolled on text edit: ${JSON.stringify(desktopEditState)}`);
+    assert.ok(desktopEditState.scrollWidth <= desktopEditState.innerWidth);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(150);
+
+    // Regression: /api/studio/designs metadata list omits heavy canvas_json blobs by default.
+    const listCheck = await page.evaluate(async () => {
+      const res = await fetch('/api/studio/designs');
+      const rows = await res.json();
+      return {
+        status: res.status,
+        count: Array.isArray(rows) ? rows.length : -1,
+        anyCanvasBlob: Array.isArray(rows) ? rows.some((r) => Boolean(r.canvas_json)) : true,
+      };
+    });
+    assert.equal(listCheck.status, 200);
+    assert.equal(listCheck.anyCanvasBlob, false, 'GET /api/studio/designs must omit canvas_json blobs by default');
 
     // f. Dark fade is a smooth gradient and non-blocking; clicking canvas behind it selects photo.
     const fade = await fabricObject('fade-baked');

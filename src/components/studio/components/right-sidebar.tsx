@@ -408,7 +408,7 @@ export function RightSidebar() {
                 id="studio-text-markup"
                 aria-label="Edit text with highlight spans"
                 rows={3}
-                className="w-full resize-y bg-white border border-zinc-300 rounded-md text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500 leading-snug"
+                className="w-full resize-y bg-white border border-zinc-300 rounded-md text-base lg:text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500 leading-snug"
                 value={textInfo.rawText}
                 onChange={(e) => updateSelectedText(e.target.value, highlightColor)}
               />
@@ -430,7 +430,7 @@ export function RightSidebar() {
                   <input
                     type="text"
                     aria-label="Highlight color hex"
-                    className="flex-1 bg-white border border-zinc-300 rounded-md text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500 font-mono"
+                    className="flex-1 bg-white border border-zinc-300 rounded-md text-base lg:text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500 font-mono"
                     value={highlightHexDraft}
                     onChange={(e) => {
                       const next = e.target.value;
@@ -460,7 +460,7 @@ export function RightSidebar() {
               <select
                 id="studio-font-family"
                 aria-label="Font family"
-                className="w-full bg-white border border-zinc-300 rounded-md text-xs text-zinc-700 px-2 py-1.5 outline-none cursor-pointer focus:border-indigo-500"
+                className="w-full bg-white border border-zinc-300 rounded-md text-base lg:text-xs text-zinc-700 px-2 py-1.5 outline-none cursor-pointer focus:border-indigo-500"
                 value={(selectedObject as any).fontFamily || 'Inter'}
                 onChange={(e) => {
                   const family = e.target.value;
@@ -502,7 +502,7 @@ export function RightSidebar() {
               <input
                 id="studio-font-size"
                 type="number"
-                className="w-full bg-white border border-zinc-300 rounded-md text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500"
+                className="w-full bg-white border border-zinc-300 rounded-md text-base lg:text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500"
                 value={(selectedObject as any).fontSize || 18}
                 onChange={(e) =>
                   updateSelectedObject({
@@ -632,7 +632,7 @@ export function RightSidebar() {
                 <input
                   type="text"
                   aria-label="Text color hex"
-                  className="flex-1 bg-white border border-zinc-300 rounded-md text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500 font-mono"
+                  className="flex-1 bg-white border border-zinc-300 rounded-md text-base lg:text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500 font-mono"
                   value={textFillHexDraft}
                   onChange={(e) => {
                     const next = e.target.value;

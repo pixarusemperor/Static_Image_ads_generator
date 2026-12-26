@@ -119,7 +119,7 @@ export function CanvasArea() {
   return (
     <div
       ref={wrapperRef}
-      className="relative flex-1 overflow-auto"
+      className="relative flex-1 overflow-auto select-none"
       style={{ background: '#E8EAEF' }}
     >
       {exportError && (

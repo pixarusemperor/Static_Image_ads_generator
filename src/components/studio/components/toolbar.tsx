@@ -133,12 +133,12 @@ export function Toolbar() {
 
   return (
     <>
-      <div className="flex items-center justify-between gap-2 px-2 sm:px-4 py-2 bg-white border-b border-zinc-200 shrink-0 select-none overflow-x-auto">
-        {/* Left: Home + Design name + Canvas size */}
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+      <div className="flex items-center justify-between gap-1.5 lg:gap-2 px-2 sm:px-4 py-2 bg-white border-b border-zinc-200 shrink-0 select-none">
+        {/* Left: Tools + Back + Home + Design name + Canvas size */}
+        <div className="flex items-center gap-1 sm:gap-2 lg:gap-3 min-w-0">
           <button
             type="button"
-            className="lg:hidden p-1.5 rounded-lg text-zinc-600 bg-zinc-100 border border-zinc-200 cursor-pointer hover:bg-zinc-200"
+            className="lg:hidden p-1.5 rounded-lg text-zinc-600 bg-zinc-100 border border-zinc-200 cursor-pointer hover:bg-zinc-200 shrink-0"
             onClick={() => {
               setMobileRightOpen(false);
               setMobileLeftOpen(!mobileLeftOpen);
@@ -151,17 +151,18 @@ export function Toolbar() {
           {workbench?.onBackToGallery && (
             <button
               type="button"
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-all cursor-pointer"
+              className="inline-flex items-center gap-1 px-2 lg:px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-all cursor-pointer shrink-0"
               onClick={workbench.onBackToGallery}
+              aria-label="Back to Gallery"
               title="Back to Gallery"
             >
               <ArrowLeft size={13} />
-              <span>Back to Gallery</span>
+              <span className="hidden sm:inline">Back to Gallery</span>
             </button>
           )}
           <button
             type="button"
-            className="p-1.5 rounded-lg text-zinc-500 bg-transparent border-none cursor-pointer transition-all hover:bg-zinc-100 hover:text-zinc-900"
+            className="hidden lg:inline-flex p-1.5 rounded-lg text-zinc-500 bg-transparent border-none cursor-pointer transition-all hover:bg-zinc-100 hover:text-zinc-900 shrink-0"
             onClick={() => navigate('/')}
             title="Back to designs gallery"
           >
@@ -171,7 +172,7 @@ export function Toolbar() {
           {activeDesign && (
             editingName ? (
               <input
-                className="bg-zinc-100 border border-indigo-500 rounded px-2 py-0.5 text-xs text-zinc-900 outline-none w-44"
+                className="bg-zinc-100 border border-indigo-500 rounded px-2 py-0.5 text-base lg:text-xs text-zinc-900 outline-none w-32 sm:w-44"
                 value={nameValue}
                 onChange={(e) => setNameValue(e.target.value)}
                 onBlur={finishRename}
@@ -183,7 +184,7 @@ export function Toolbar() {
               />
             ) : (
               <span
-                className="text-xs font-semibold text-zinc-700 cursor-pointer hover:text-zinc-900 transition-colors"
+                className="hidden md:inline text-xs font-semibold text-zinc-700 cursor-pointer hover:text-zinc-900 transition-colors truncate max-w-[160px] xl:max-w-[240px]"
                 onDoubleClick={startRename}
                 title="Double click to rename"
               >
@@ -192,7 +193,7 @@ export function Toolbar() {
             )
           )}
 
-          <div className="relative">
+          <div className="relative hidden lg:block">
             <button
               type="button"
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium text-zinc-600 bg-zinc-100 border border-zinc-200 cursor-pointer hover:text-zinc-900 hover:border-zinc-400 transition-all"
@@ -232,12 +233,13 @@ export function Toolbar() {
         </div>
 
         {/* Center: Undo / Redo */}
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-0.5 lg:gap-1 shrink-0">
           <button
             type="button"
             className="p-1.5 rounded-md text-zinc-500 bg-transparent border-none cursor-pointer transition-all hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-30 disabled:cursor-not-allowed"
             onClick={undo}
             disabled={!canUndo}
+            aria-label="Undo"
             title="Undo (Cmd+Z)"
           >
             <Undo2 size={16} />
@@ -247,15 +249,16 @@ export function Toolbar() {
             className="p-1.5 rounded-md text-zinc-500 bg-transparent border-none cursor-pointer transition-all hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-30 disabled:cursor-not-allowed"
             onClick={redo}
             disabled={!canRedo}
+            aria-label="Redo"
             title="Redo (Cmd+Shift+Z)"
           >
             <Redo2 size={16} />
           </button>
         </div>
 
-        {/* Right: Zoom + Import as Template + Export + Save */}
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1 bg-zinc-50 rounded-lg p-0.5 border border-zinc-200">
+        {/* Right: Zoom + Import as Template + Export + Save + Properties */}
+        <div className="flex items-center gap-1 lg:gap-2 shrink-0">
+          <div className="hidden lg:flex items-center gap-1 bg-zinc-50 rounded-lg p-0.5 border border-zinc-200">
             <button
               type="button"
               className="p-1 rounded text-zinc-500 hover:text-zinc-900 bg-transparent border-none cursor-pointer"
@@ -291,10 +294,10 @@ export function Toolbar() {
             </button>
           </div>
 
-          <div className="w-px h-5 bg-zinc-200 mx-0.5" />
+          <div className="hidden lg:block w-px h-5 bg-zinc-200 mx-0.5" />
 
           {workbench && (
-            <>
+            <div className="hidden xl:flex items-center gap-2">
               <div className="relative inline-flex items-center">
                 <LayoutTemplate size={13} className="absolute left-2 text-indigo-500 pointer-events-none" />
                 <select
@@ -339,13 +342,13 @@ export function Toolbar() {
               </button>
 
               <div className="w-px h-5 bg-zinc-200 mx-0.5" />
-            </>
+            </div>
           )}
 
           {/* Import to SuperAds Template Button */}
           <button
             type="button"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 hover:border-indigo-300 transition-all cursor-pointer shadow-sm"
+            className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 hover:border-indigo-300 transition-all cursor-pointer shadow-sm"
             onClick={() => setIsImportModalOpen(true)}
             title="Export this design as an automated SuperAds template contract"
           >
@@ -355,17 +358,18 @@ export function Toolbar() {
 
           <button
             type="button"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 transition-all cursor-pointer shadow-sm"
+            className="inline-flex items-center gap-1.5 px-2 lg:px-3 py-1.5 rounded-lg text-xs font-semibold border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 transition-all cursor-pointer shadow-sm shrink-0"
             onClick={exportPNG}
+            aria-label="Export PNG"
             title="Export as PNG (1080×1350)"
           >
             <Download size={13} />
-            Export PNG
+            <span className="hidden sm:inline">Export PNG</span>
           </button>
 
           <button
             type="button"
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold border-none cursor-pointer transition-all bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 shadow-sm"
+            className="inline-flex items-center gap-1.5 px-2.5 lg:px-3.5 py-1.5 rounded-lg text-xs font-semibold border-none cursor-pointer transition-all bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 shadow-sm shrink-0"
             onClick={saveDesign}
             disabled={saving || canvasLoading || !activeDesign}
           >
@@ -374,12 +378,12 @@ export function Toolbar() {
             ) : (
               <Save size={13} />
             )}
-            {saving ? 'Saving…' : 'Save'}
+            <span>{saving ? 'Saving…' : 'Save'}</span>
           </button>
 
           <button
             type="button"
-            className="lg:hidden p-1.5 rounded-lg text-zinc-600 bg-zinc-100 border border-zinc-200 cursor-pointer hover:bg-zinc-200"
+            className="lg:hidden p-1.5 rounded-lg text-zinc-600 bg-zinc-100 border border-zinc-200 cursor-pointer hover:bg-zinc-200 shrink-0"
             onClick={() => {
               setMobileLeftOpen(false);
               setMobileRightOpen(!mobileRightOpen);
@@ -391,7 +395,7 @@ export function Toolbar() {
           </button>
 
           {/* Compact network & offline-sync pill */}
-          <div aria-live="polite" className="flex items-center">
+          <div aria-live="polite" className="hidden sm:flex items-center shrink-0">
             {(!isOnline || syncStatus === 'offline-saved') && (
               <button
                 type="button"

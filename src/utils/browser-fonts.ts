@@ -2,6 +2,26 @@ import { cache } from 'fabric';
 import { FONT_CATALOG, normalizeFontFamily } from '@/core/layers/font-catalog';
 
 const loadedFaces = new Set<string>();
+const inFlightFaces = new Map<string, Promise<void>>();
+
+/** Checks whether a matching CSS `@font-face` (e.g. bundled Inter/Anton/Lato) is already active. */
+function isFontFaceAlreadyLoaded(canonical: string, weight: string, style: 'normal' | 'italic'): boolean {
+  if (typeof document === 'undefined' || !document.fonts) return false;
+  const targetFamily = canonical.toLowerCase();
+  const targetWeight = String(weight);
+  for (const face of document.fonts) {
+    const faceFamily = face.family.replace(/['"]/g, '').trim().toLowerCase();
+    if (
+      faceFamily === targetFamily &&
+      String(face.weight) === targetWeight &&
+      face.style === style &&
+      face.status === 'loaded'
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
 
 /** Lazily registers a font from the local cache API as a browser FontFace. */
 export async function loadBrowserFont(
@@ -13,18 +33,31 @@ export async function loadBrowserFont(
     return;
   }
   const canonical = normalizeFontFamily(family);
-  const key = `${canonical}:${weight}:${style}`;
+  const weightStr = String(weight);
+  const key = `${canonical}:${weightStr}:${style}`;
   if (loadedFaces.has(key)) return;
-  const url = `/api/fonts?family=${encodeURIComponent(canonical)}&weight=${encodeURIComponent(String(weight))}&style=${style}`;
-  try {
-    const face = new FontFace(canonical, `url("${url}")`, { weight: String(weight), style });
-    await face.load();
-    document.fonts.add(face);
+  if (isFontFaceAlreadyLoaded(canonical, weightStr, style)) {
     loadedFaces.add(key);
-    cache.clearFontCache(canonical);
-  } catch {
-    // Bundled CSS fallbacks (Inter/Anton/Lato) keep the UI readable offline.
+    return;
   }
+  const existing = inFlightFaces.get(key);
+  if (existing) return existing;
+  const url = `/api/fonts?family=${encodeURIComponent(canonical)}&weight=${encodeURIComponent(weightStr)}&style=${style}`;
+  const promise = (async () => {
+    try {
+      const face = new FontFace(canonical, `url("${url}")`, { weight: weightStr, style });
+      await face.load();
+      document.fonts.add(face);
+      loadedFaces.add(key);
+      cache.clearFontCache(canonical);
+    } catch {
+      // Bundled CSS fallbacks (Inter/Anton/Lato) keep the UI readable offline.
+    } finally {
+      inFlightFaces.delete(key);
+    }
+  })();
+  inFlightFaces.set(key, promise);
+  return promise;
 }
 
 export function loadBrowserFontFamily(family: string): Promise<unknown> {

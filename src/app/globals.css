@@ -1,20 +1,20 @@
 @font-face {
   font-family: 'Anton';
-  src: url('/api/fonts?family=Anton&weight=400') format('truetype');
+  src: url('/api/fonts?family=Anton&weight=400&style=normal') format('truetype');
   font-weight: 400;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: 'Inter';
-  src: url('/api/fonts?family=Inter&weight=400') format('truetype');
+  src: url('/api/fonts?family=Inter&weight=400&style=normal') format('truetype');
   font-weight: 400;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: 'Inter';
-  src: url('/api/fonts?family=Inter&weight=700') format('truetype');
+  src: url('/api/fonts?family=Inter&weight=700&style=normal') format('truetype');
   font-weight: 700;
   font-style: normal;
   font-display: swap;
@@ -51,4 +51,21 @@ body {
   background: #0b0912;
   color: var(--foreground);
   font-family: 'Inter', Arial, Helvetica, sans-serif;
+}
+
+/* Keep Fabric v6 inline-editing textarea anchored inside viewport (0, 0) at 16px so
+   CSS-scaled canvases never blow out scrollWidth, auto-zoom on mobile, or pan into #0b0912. */
+textarea[data-fabric="textarea"] {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  width: 1px !important;
+  height: 1px !important;
+  font-size: 16px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: 0 !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  z-index: -999 !important;
 }
