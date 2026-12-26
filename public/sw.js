@@ -1,5 +1,5 @@
 /* SuperAds Service Worker — Offline-First Acceleration (v3)
- * - Cache-first: /templates/*, /_next/static/*, /api/fonts, icons, plate WebP thumbs (?thumb=1 or ?dir=thumbs), plate WebP previews (?preview=1)
+ * - Cache-first: /templates/*, /_next/static/*, /api/fonts, icons, plate WebP thumbs (?thumb=1 or ?dir=thumbs), plate WebP previews (?preview=1 or ?dir=previews; skips original fallbacks)
  * - Network-first (8s timeout, cache fallback; evicts on 401): GET /api/studio/designs, /api/studio/templates, /api/templates, /api/presets, /api/assets, /api/launched-ads, and HTML navigations
  * - Bypass: mutations (POST/PUT/DELETE/PATCH), full original plates, and dynamic AI/upload endpoints
  */
