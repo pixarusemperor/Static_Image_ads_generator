@@ -269,6 +269,8 @@ export async function importOpenDesignAsTemplate(params: {
     name: params.name,
     category: (params.category as any) || 'custom',
     categoryLabel: 'OpenDesign Custom',
+    group: 'flyer-custom',
+    groupLabel: 'Flyer / Custom',
     description: `Custom template created in OpenDesign Studio with ${layers.length} layers.`,
     thumbnailUrl: params.thumbnailUrl || '/templates/thumbnails/custom.webp',
     badge: 'Custom',
