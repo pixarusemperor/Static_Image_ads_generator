@@ -105,6 +105,8 @@ export function RightSidebar() {
     imageRequestSeqRef.current += 1;
     uploadRequestSeqRef.current += 1;
     setAssetPickerOpen(false);
+    setAssetOptions([]);
+    setAssetsLoading(false);
     setUrlInput('');
     setImageError(null);
     setImageUploading(false);
@@ -168,7 +170,11 @@ export function RightSidebar() {
       await replaceSelectedImage(trimmed);
       if (imageRequestSeqRef.current !== reqId || !isCurrentTarget(target)) return;
       if (options?.clearUrl) setUrlInput('');
-      if (options?.closePicker) setAssetPickerOpen(false);
+      if (options?.closePicker) {
+        setAssetPickerOpen(false);
+        setAssetOptions([]);
+        setAssetsLoading(false);
+      }
     } catch (e) {
       if (imageRequestSeqRef.current !== reqId || !isCurrentTarget(target)) return;
       setImageError(e instanceof Error ? e.message : 'Failed to load image');
@@ -885,7 +891,17 @@ export function RightSidebar() {
               <button
                 type="button"
                 className="w-full p-2 rounded-md text-xs font-semibold border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-all cursor-pointer"
-                onClick={() => setAssetPickerOpen((open) => !open)}
+                onClick={() => {
+                  if (assetPickerOpen) {
+                    setAssetPickerOpen(false);
+                    setAssetOptions([]);
+                    setAssetsLoading(false);
+                  } else {
+                    setAssetOptions([]);
+                    setAssetsLoading(true);
+                    setAssetPickerOpen(true);
+                  }
+                }}
               >
                 {assetPickerOpen ? 'Close Assets' : 'Replace from Assets'}
               </button>
