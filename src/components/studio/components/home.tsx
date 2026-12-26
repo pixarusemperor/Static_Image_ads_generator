@@ -119,7 +119,7 @@ export function Home({
                   <div className="aspect-[4/3] bg-zinc-100 flex items-center justify-center">
                     {d.thumbnail_url ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={d.thumbnail_url} alt={d.name} className="w-full h-full object-cover" />
+                      <img src={d.thumbnail_url} alt={d.name} loading="lazy" decoding="async" className="w-full h-full object-cover" />
                     ) : (
                       <div className="text-zinc-400 text-xs font-mono font-medium">
                         {d.width} &times; {d.height}

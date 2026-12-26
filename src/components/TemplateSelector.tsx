@@ -20,6 +20,13 @@ interface TemplateSelectorProps {
   onSelectTemplate: (templateId: TemplateId) => void;
 }
 
+function handleThumbnailError(e: React.SyntheticEvent<HTMLImageElement>, thumbnailUrl: string) {
+  const target = e.currentTarget;
+  if (!target.src.includes('.png') && thumbnailUrl.endsWith('.webp')) {
+    target.src = `${thumbnailUrl.replace(/\.webp$/, '.png')}?v=2`;
+  }
+}
+
 export const TemplateSelector: React.FC<TemplateSelectorProps> = ({
   selectedTemplateId,
   onSelectTemplate,
@@ -76,12 +83,9 @@ export const TemplateSelector: React.FC<TemplateSelectorProps> = ({
                 <img
                   src={`${template.thumbnailUrl}?v=2`}
                   alt={template.name}
-                  onError={(e) => {
-                    const target = e.currentTarget;
-                    if (!target.src.includes('.webp')) {
-                      target.src = `/templates/thumbnails/${template.id}.webp?v=2`;
-                    }
-                  }}
+                  loading="lazy"
+                  decoding="async"
+                  onError={(e) => handleThumbnailError(e, template.thumbnailUrl)}
                   className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
                 />
 
@@ -175,12 +179,8 @@ export const TemplateSelector: React.FC<TemplateSelectorProps> = ({
               <img
                 src={`${previewModalTemplate.thumbnailUrl}?v=2`}
                 alt={previewModalTemplate.name}
-                onError={(e) => {
-                  const target = e.currentTarget;
-                  if (!target.src.includes('.webp')) {
-                    target.src = `/templates/thumbnails/${previewModalTemplate.id}.webp?v=2`;
-                  }
-                }}
+                decoding="async"
+                onError={(e) => handleThumbnailError(e, previewModalTemplate.thumbnailUrl)}
                 className="w-full h-full object-contain rounded-lg shadow-xl"
               />
             </div>

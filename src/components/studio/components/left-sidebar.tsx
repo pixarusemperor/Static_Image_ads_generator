@@ -22,6 +22,7 @@ import {
 import { useEditor } from '../context';
 import { TemplateCard } from './template-card';
 import { DesignList } from './design-list';
+import { compressImageForNetwork, isRetryableStatus } from '../lib/offline-store';
 
 type Section = 'templates' | 'layers' | 'text' | 'shapes' | 'images' | 'background' | 'designs';
 
@@ -61,6 +62,58 @@ const BG_COLORS = [
   '#0891b2', '#d97706', '#e11d48', '#4f46e5',
 ];
 
+async function uploadWithOfflineFallback(
+  file: File,
+  brand: string
+): Promise<{ url?: string; error?: string }> {
+  let payloadBlob: Blob = file;
+  let payloadName = file.name;
+  let fallbackDataUrl: string | null = null;
+  try {
+    const compressed = await compressImageForNetwork(file);
+    payloadBlob = compressed.blob;
+    payloadName = compressed.filename;
+    fallbackDataUrl = compressed.dataUrl;
+  } catch {
+    // Fall back to raw file
+  }
+
+  if (typeof navigator !== 'undefined' && !navigator.onLine && fallbackDataUrl) {
+    return { url: fallbackDataUrl };
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+  try {
+    const form = new FormData();
+    form.append('file', payloadBlob, payloadName);
+    form.append('brand', brand);
+    const resp = await fetch(`/api/studio/uploads?brand=${encodeURIComponent(brand)}`, {
+      method: 'POST',
+      body: form,
+      signal: controller.signal,
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (resp.ok && data?.url) {
+      return { url: data.url };
+    }
+    if (!resp.ok && !isRetryableStatus(resp.status)) {
+      return { error: data?.error || `Failed to upload ${file.name}` };
+    }
+    if (fallbackDataUrl) {
+      return { url: fallbackDataUrl };
+    }
+    return { error: data?.error || `Failed to upload ${file.name}` };
+  } catch (e) {
+    if (fallbackDataUrl) {
+      return { url: fallbackDataUrl };
+    }
+    return { error: e instanceof Error ? e.message : `Failed to upload ${file.name}` };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function LeftSidebar() {
   const {
     addText,
@@ -96,19 +149,9 @@ export function LeftSidebar() {
       try {
         const failures: string[] = [];
         for (const file of Array.from(files)) {
-          const form = new FormData();
-          form.append('file', file);
-          form.append('brand', activeBrand);
-          const resp = await fetch(`/api/studio/uploads?brand=${encodeURIComponent(activeBrand)}`, {
-            method: 'POST',
-            body: form,
-          });
-          const data = await resp.json().catch(() => ({}));
-          if (!resp.ok || !data?.url) {
-            failures.push(data?.error || `Failed to upload ${file.name}`);
-            continue;
-          }
-          addImage(data.url);
+          const result = await uploadWithOfflineFallback(file, activeBrand);
+          if (result.url) addImage(result.url);
+          else if (result.error) failures.push(result.error);
         }
         if (failures.length > 0) setUploadError(failures[0]);
       } catch (e) {
@@ -125,21 +168,10 @@ export function LeftSidebar() {
     async (files: FileList | null) => {
       if (!files || files.length === 0) return;
       setBgUploadError(null);
-      const form = new FormData();
-      form.append('file', files[0]);
-      form.append('brand', activeBrand);
       try {
-        const resp = await fetch(`/api/studio/uploads?brand=${encodeURIComponent(activeBrand)}`, {
-          method: 'POST',
-          body: form,
-        });
-        const data = await resp.json().catch(() => ({}));
-        if (!resp.ok || !data?.url) {
-          throw new Error(data?.error || 'Upload failed');
-        }
-        setBackground('image', data.url);
-      } catch (e) {
-        setBgUploadError(e instanceof Error ? e.message : 'Upload failed');
+        const result = await uploadWithOfflineFallback(files[0], activeBrand);
+        if (result.url) setBackground('image', result.url);
+        else if (result.error) setBgUploadError(result.error);
       } finally {
         if (bgFileRef.current) bgFileRef.current.value = '';
       }

@@ -15,6 +15,10 @@ import {
   ArrowLeft,
   LayoutTemplate,
   Moon,
+  WifiOff,
+  Cloud,
+  RefreshCw,
+  AlertCircle,
 } from 'lucide-react';
 import { useEditor, CANVAS_SIZES } from '../context';
 import { ImportTemplateModal } from './ImportTemplateModal';
@@ -37,6 +41,10 @@ export function Toolbar() {
     exportPNG,
     saveDesign,
     saving,
+    isOnline,
+    syncStatus,
+    pendingSyncCount,
+    retrySync,
     activeDesign,
     renameDesign,
     navigate,
@@ -347,8 +355,56 @@ export function Toolbar() {
             ) : (
               <Save size={13} />
             )}
-            {saving ? 'Saving...' : 'Save'}
+            {saving ? 'Saving…' : 'Save'}
           </button>
+
+          {/* Compact network & offline-sync pill */}
+          <div aria-live="polite" className="flex items-center">
+            {(!isOnline || syncStatus === 'offline-saved') && (
+              <button
+                type="button"
+                onClick={retrySync}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-300 hover:bg-amber-100 cursor-pointer"
+                title={pendingSyncCount > 0 ? `${pendingSyncCount} change(s) saved locally — tap to retry sync` : 'Working offline — edits save locally'}
+              >
+                <WifiOff size={12} />
+                <span>{pendingSyncCount > 0 ? `Offline · ${pendingSyncCount} queued` : 'Offline'}</span>
+              </button>
+            )}
+            {isOnline && syncStatus === 'syncing' && (
+              <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-semibold bg-sky-50 text-sky-700 border border-sky-200">
+                <RefreshCw size={11} className="animate-spin" />
+                <span>Syncing…</span>
+              </span>
+            )}
+            {isOnline && syncStatus === 'saved' && (
+              <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <Cloud size={12} />
+                <span>Saved</span>
+              </span>
+            )}
+            {isOnline && syncStatus === 'error' && (
+              pendingSyncCount > 0 ? (
+                <button
+                  type="button"
+                  onClick={retrySync}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-semibold bg-red-50 text-red-700 border border-red-200 hover:bg-red-100 cursor-pointer"
+                  title={`${pendingSyncCount} change(s) failed to sync — tap to retry`}
+                >
+                  <AlertCircle size={12} />
+                  <span>Sync error</span>
+                </button>
+              ) : (
+                <span
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-semibold bg-red-50 text-red-700 border border-red-200"
+                  title="Sync error — some changes could not be saved"
+                >
+                  <AlertCircle size={12} />
+                  <span>Sync error</span>
+                </span>
+              )
+            )}
+          </div>
         </div>
       </div>
 
