@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Flame, Image as ImageIcon, RefreshCw, Sparkles, X } from 'lucide-react';
 import { readCache, writeCache } from '@/components/studio/lib/offline-store';
 
@@ -63,25 +63,49 @@ export function LaunchedAdsDrawer({ open, brand, onClose, onIterate }: LaunchedA
   const [error, setError] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [broken, setBroken] = useState<Record<string, boolean>>({});
+  const requestSeqRef = useRef(0);
 
   const load = async () => {
+    const reqId = ++requestSeqRef.current;
+    const reqBrand = brand;
+    const reqCacheKey = cacheKey;
+    if (reqBrand.toLowerCase().includes('safari')) {
+      setAds([]);
+      setTotals(null);
+      setError(null);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/launched-ads?brand=${encodeURIComponent(brand)}`);
+      const res = await fetch(`/api/launched-ads?brand=${encodeURIComponent(reqBrand)}`);
       const data = await res.json();
+      if (reqId !== requestSeqRef.current) return;
       if (!res.ok) throw new Error(data.error || 'Failed to load launched ads');
       const list = Array.isArray(data.ads) ? (data.ads as LaunchedAdItem[]) : [];
       const nextTotals = (data.totals || null) as LaunchedAdsTotals | null;
       setAds(list);
       setTotals(nextTotals);
-      writeCache(cacheKey, { ads: list, totals: nextTotals });
+      writeCache(reqCacheKey, { ads: list, totals: nextTotals });
     } catch (err) {
+      if (reqId !== requestSeqRef.current) return;
       setError(err instanceof Error ? err.message : 'Offline: showing cached launched ads');
     } finally {
-      setLoading(false);
+      if (reqId === requestSeqRef.current) setLoading(false);
     }
   };
+
+  useEffect(() => {
+    requestSeqRef.current += 1;
+    const cached = readCache<{ ads?: LaunchedAdItem[]; totals?: LaunchedAdsTotals | null }>(cacheKey, {});
+    setAds(brand.toLowerCase().includes('safari') ? [] : (Array.isArray(cached.ads) ? cached.ads : []));
+    setTotals(brand.toLowerCase().includes('safari') ? null : (cached.totals ?? null));
+    setExpandedId(null);
+    setBroken({});
+    setError(null);
+    setLoading(false);
+  }, [cacheKey, brand]);
 
   useEffect(() => {
     if (!open) return;

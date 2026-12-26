@@ -129,13 +129,13 @@ export function resolvePlateFile(
         if (isSafeDirInside(resolvedBase, thumbsDir)) {
           try {
             const entries = fs.readdirSync(thumbsDir);
-            const match = entries.find((entry) => {
-              if (!entry.toLowerCase().endsWith('.webp')) return false;
-              return (
-                entry.startsWith(`${stem}_`) ||
-                (safeStem.length > 0 && entry.startsWith(`${safeStem}_`))
-              );
-            });
+            const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const candidateStems = safeStem.length > 0 && safeStem !== stem ? [stem, safeStem] : [stem];
+            const hashThumbPattern = new RegExp(
+              `^(?:${candidateStems.map(escapeRegExp).join('|')})_[0-9a-f]{6,16}\\.webp$`,
+              'i'
+            );
+            const match = entries.find((entry) => hashThumbPattern.test(entry));
             if (match) {
               const candidate = path.resolve(thumbsDir, match);
               if (isSafeFileInside(resolvedBase, candidate)) {

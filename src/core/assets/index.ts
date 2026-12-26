@@ -268,7 +268,8 @@ function scanPlateSubdir(
   plateDir: string,
   subdir: '' | 'fresh_agy' | 'launched',
   records: Map<string, AssetRecord>,
-  seenKeys: Set<string>
+  seenKeys: Set<string>,
+  suppressedKeys: Set<string>
 ) {
   const targetDir = subdir ? path.join(plateDir, subdir) : plateDir;
   if (!fs.existsSync(targetDir)) return;
@@ -278,7 +279,7 @@ function scanPlateSubdir(
       if (!filename || !IMAGE_EXT.test(filename)) continue;
       const key = subdir ? `${subdir}/${filename}` : filename;
       seenKeys.add(key);
-      if (records.has(key)) continue;
+      if (records.has(key) || suppressedKeys.has(key)) continue;
       const meta = subdir === '' ? STATIC_BY_FILENAME.get(filename) : undefined;
       const classification: AssetClassification =
         subdir === 'fresh_agy'
@@ -342,17 +343,22 @@ export function listAssets(options: ListAssetsOptions = {}): AssetRecord[] {
   if (!isSafari) {
     const plateDir = getSandhaPlateDir();
     const seenKeys = new Set<string>();
+    const suppressedKeys = new Set<string>();
 
     // 1. Merge hub/manifest.json first for authoritative deduped classifications
     const hubManifest = readHubManifest();
     if (hubManifest) {
       for (const entry of hubManifest.assets) {
+        const key = entry.dockerFile ? entry.dockerFile.replace(/^\/+/, '') : entry.filename;
         if (entry.md5) {
-          if (seenMd5.has(entry.md5)) continue;
+          if (seenMd5.has(entry.md5)) {
+            seenKeys.add(key);
+            suppressedKeys.add(key);
+            continue;
+          }
           seenMd5.add(entry.md5);
         }
         const { url, thumbUrl, dir } = urlsFromHubEntry(entry.dockerFile, entry.thumbFile);
-        const key = entry.dockerFile ? entry.dockerFile.replace(/^\/+/, '') : entry.filename;
         const isFlagged =
           Boolean(entry.hardBlock) ||
           FLAGGED_CLASSIFICATIONS.has(entry.classification) ||
@@ -389,20 +395,24 @@ export function listAssets(options: ListAssetsOptions = {}): AssetRecord[] {
 
     // 2. Scan live SANDHA_PLATE_DIR (root + fresh_agy + launched)
     if (plateDir && fs.existsSync(plateDir)) {
-      scanPlateSubdir(plateDir, 'fresh_agy', records, seenKeys);
-      scanPlateSubdir(plateDir, 'launched', records, seenKeys);
-      scanPlateSubdir(plateDir, '', records, seenKeys);
+      scanPlateSubdir(plateDir, 'fresh_agy', records, seenKeys, suppressedKeys);
+      scanPlateSubdir(plateDir, 'launched', records, seenKeys, suppressedKeys);
+      scanPlateSubdir(plateDir, '', records, seenKeys, suppressedKeys);
     }
 
     // 3. Preset metadata keeps the drawer populated even before Docker volume mounts
     for (const presetRecord of presetPlateMetadata()) {
-      if (seenKeys.has(presetRecord.filename) || records.has(presetRecord.filename)) continue;
+      if (
+        seenKeys.has(presetRecord.filename) ||
+        records.has(presetRecord.filename) ||
+        suppressedKeys.has(presetRecord.filename)
+      ) continue;
       records.set(presetRecord.filename, presetRecord);
     }
 
     // 4. Full 65-plate static classification
     for (const meta of STATIC_INDEX) {
-      if (records.has(meta.filename)) continue;
+      if (records.has(meta.filename) || suppressedKeys.has(meta.filename)) continue;
       const exists = Boolean(plateDir && fs.existsSync(path.join(plateDir, meta.filename)));
       const classification = defaultClassificationFromStatus(meta.status);
       records.set(meta.filename, {

@@ -35,12 +35,23 @@ const NETWORK_FIRST_API_PREFIXES = [
   "/api/studio/designs",
 ];
 
+function isCacheablePage(res) {
+  if (!res || !res.ok || res.redirected) return false;
+  try {
+    return !res.url || new URL(res.url, self.location.origin).pathname !== "/login";
+  } catch {
+    return false;
+  }
+}
+
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(STATIC_CACHE).then((cache) =>
       Promise.allSettled(
         PRECACHE_URLS.map((url) =>
-          cache.add(new Request(url, { cache: "reload" })).catch(() => undefined)
+          fetch(new Request(url, { cache: "reload" }))
+            .then((res) => (isCacheablePage(res) ? cache.put(url, res) : undefined))
+            .catch(() => undefined)
         )
       )
     )
@@ -151,7 +162,7 @@ async function networkFirstNavigation(request, event) {
   const timer = setTimeout(() => controller.abort(), 6000);
   try {
     const res = await fetch(request, { signal: controller.signal });
-    if (res && res.ok) {
+    if (isCacheablePage(res)) {
       event.waitUntil(cache.put(request, res.clone()).catch(() => undefined));
     }
     return res;

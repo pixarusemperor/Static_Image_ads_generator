@@ -75,25 +75,39 @@ export function AssetDrawer({ open, brand, onClose, onAttach }: AssetDrawerProps
   const [includeFlagged, setIncludeFlagged] = useState(false);
   const [broken, setBroken] = useState<Record<string, boolean>>({});
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const requestSeqRef = useRef(0);
 
   const loadAssets = async (withFlagged = includeFlagged) => {
+    const reqId = ++requestSeqRef.current;
+    const reqBrand = brand;
+    const reqCacheKey = cacheKey;
     setLoading(true);
     setError(null);
     try {
-      const qs = new URLSearchParams({ brand });
+      const qs = new URLSearchParams({ brand: reqBrand });
       if (withFlagged) qs.set('includeFlagged', '1');
       const res = await fetch(`/api/assets?${qs.toString()}`);
       const data = await res.json();
+      if (reqId !== requestSeqRef.current) return;
       if (!res.ok) throw new Error(data.error || 'Failed to load assets');
       const list = Array.isArray(data.assets) ? (data.assets as WorkbenchAsset[]) : [];
       setAssets(list);
-      if (!withFlagged) writeCache(cacheKey, list);
+      if (!withFlagged) writeCache(reqCacheKey, list);
     } catch (err) {
+      if (reqId !== requestSeqRef.current) return;
       setError(err instanceof Error ? err.message : 'Offline: showing cached assets');
     } finally {
-      setLoading(false);
+      if (reqId === requestSeqRef.current) setLoading(false);
     }
   };
+
+  useEffect(() => {
+    requestSeqRef.current += 1;
+    setAssets(readCache<WorkbenchAsset[]>(cacheKey, []));
+    setBroken({});
+    setError(null);
+    setLoading(false);
+  }, [cacheKey]);
 
   useEffect(() => {
     if (!open) return;

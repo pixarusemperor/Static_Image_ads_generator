@@ -77,6 +77,19 @@ test('plate-store serves allowlisted subdirs, hash-suffixed WebP thumbs, fallbac
     assert.equal(fallback.isThumb, false);
     assert.equal(fallback.contentType, 'image/jpeg');
 
+    // Hash-suffixed thumb lookup must not match a sibling plate sharing the same prefix
+    fs.writeFileSync(path.join(dir, 'scene.jpg'), Buffer.from('scene-orig'));
+    fs.writeFileSync(path.join(dir, 'scene_v2.jpg'), Buffer.from('scene-v2-orig'));
+    fs.writeFileSync(path.join(dir, 'thumbs', 'scene_v2_deadbeef.webp'), Buffer.from('scene-v2-thumb'));
+    const sceneThumb = resolvePlateFile('scene.jpg', { thumb: true });
+    assert.ok(sceneThumb);
+    assert.equal(sceneThumb.isThumb, false);
+    assert.equal(path.basename(sceneThumb.filePath), 'scene.jpg');
+    const sceneV2Thumb = resolvePlateFile('scene_v2.jpg', { thumb: true });
+    assert.ok(sceneV2Thumb);
+    assert.equal(sceneV2Thumb.isThumb, true);
+    assert.equal(path.basename(sceneV2Thumb.filePath), 'scene_v2_deadbeef.webp');
+
     // Strict allowlist + traversal rejections
     assert.equal(sanitizePlateDir('launched'), 'launched');
     assert.equal(sanitizePlateDir('fresh_agy'), 'fresh_agy');

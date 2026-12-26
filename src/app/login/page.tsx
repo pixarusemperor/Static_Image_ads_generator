@@ -29,7 +29,17 @@ export default function LoginPage() {
       }
       const params = new URLSearchParams(window.location.search);
       const next = params.get('next') || '/';
-      const safeNext = next.startsWith('/') && !next.startsWith('//') ? next : '/';
+      let safeNext = '/';
+      if (next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\')) {
+        try {
+          const parsed = new URL(next, window.location.origin);
+          if (parsed.origin === window.location.origin) {
+            safeNext = `${parsed.pathname}${parsed.search}${parsed.hash}`;
+          }
+        } catch {
+          safeNext = '/';
+        }
+      }
       window.location.href = safeNext;
     } catch {
       setError('Network error. Try again.');

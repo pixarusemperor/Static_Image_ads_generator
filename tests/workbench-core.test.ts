@@ -31,6 +31,7 @@ import {
 } from '@/core/workbench/diversity';
 import { appendTasteEvent, readTasteEvents } from '@/core/workbench/taste';
 import { listAssets, saveUploadedAsset } from '@/core/assets';
+import { readReviews, upsertReview } from '@/core/hub';
 
 const ALL_TEMPLATE_IDS: TemplateId[] = [
   '1-a',
@@ -228,11 +229,29 @@ test('deterministic compliance linter blocks tracking codes & Q49 leaks while wa
   assert.ok(blockCodes.has('cross-brand-leak'));
   assert.ok(blockCodes.has('tracking-code-leak'));
 
-  const approved = lintCompliance('Protocole 50.000F ou 10.000F / 30 ml à Douala, livraison discrète.', {
+  const approved = lintCompliance('Protocole 50.000F, 50 000F ou 10.000F / 30 ml à Douala, livraison discrète.', {
     brand: 'AZADI',
   });
   assert.equal(approved.ok, true);
   assert.equal(approved.blocked, false);
+
+  for (const unapproved of ['25000 FCFA', '20000F', '5000F', '100000F']) {
+    const res = lintCompliance(`Offre speciale ${unapproved} a Douala`, { brand: 'AZADI' });
+    assert.ok(
+      res.warnings.some((issue) => issue.code === 'unapproved-price'),
+      `expected unapproved-price warning for ${unapproved}`
+    );
+  }
+
+  const twelveBatch = generateBatch({
+    brand: 'AZADI · Sandha Oil',
+    conceptText: 'Un concept simple sans tiret long.',
+    count: 12,
+  });
+  const socialPost = twelveBatch.variants.find((v) => v.templateId === '3-b');
+  assert.ok(socialPost, 'expected 3-b variant in 12-template batch');
+  assert.equal(String(socialPost.variables.postContent || '').includes('\u2014'), false);
+  assert.equal(socialPost.compliance.ok, true);
 
   const safariLeak = lintCompliance('Offre Sandha Oil 4X réservée Safari', { brand: 'Safari' });
   assert.equal(safariLeak.blocked, true);
@@ -317,6 +336,79 @@ test('assets index + taste log respect brand isolation and state dir persistence
     assert.equal(events.length, 1);
     assert.equal(events[0].action, 'keep');
     assert.ok(fs.existsSync(getTasteFile()));
+  } finally {
+    if (previousState === undefined) delete process.env.SUPERADS_STATE_DIR;
+    else process.env.SUPERADS_STATE_DIR = previousState;
+    if (previousPlates === undefined) delete process.env.SANDHA_PLATE_DIR;
+    else process.env.SANDHA_PLATE_DIR = previousPlates;
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+test('reviews reader/writer refuse to overwrite corrupt reviews.json', () => {
+  const previousState = process.env.SUPERADS_STATE_DIR;
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'superads-reviews-'));
+  process.env.SUPERADS_STATE_DIR = temp;
+  try {
+    const hubDir = path.join(temp, 'hub');
+    fs.mkdirSync(hubDir, { recursive: true });
+    const reviewsPath = path.join(hubDir, 'reviews.json');
+    fs.writeFileSync(reviewsPath, '{corrupt json', 'utf-8');
+
+    assert.throws(() => readReviews());
+    assert.throws(() => upsertReview({ id: 'AD_01', status: 'approved', note: 'test' }));
+    assert.equal(fs.readFileSync(reviewsPath, 'utf-8'), '{corrupt json');
+  } finally {
+    if (previousState === undefined) delete process.env.SUPERADS_STATE_DIR;
+    else process.env.SUPERADS_STATE_DIR = previousState;
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+test('listAssets does not resurrect MD5-deduped manifest duplicates from disk scan', () => {
+  const previousState = process.env.SUPERADS_STATE_DIR;
+  const previousPlates = process.env.SANDHA_PLATE_DIR;
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'superads-md5-dedup-'));
+  process.env.SUPERADS_STATE_DIR = path.join(temp, 'state');
+  process.env.SANDHA_PLATE_DIR = path.join(temp, 'plates');
+  try {
+    const hubDir = path.join(process.env.SUPERADS_STATE_DIR, 'hub');
+    const freshDir = path.join(process.env.SANDHA_PLATE_DIR, 'fresh_agy');
+    fs.mkdirSync(hubDir, { recursive: true });
+    fs.mkdirSync(freshDir, { recursive: true });
+    fs.writeFileSync(path.join(freshDir, 'primary.jpg'), Buffer.from('same-bytes'));
+    fs.writeFileSync(path.join(freshDir, 'dup_copy.jpg'), Buffer.from('same-bytes'));
+    fs.writeFileSync(
+      path.join(hubDir, 'manifest.json'),
+      JSON.stringify({
+        assets: [
+          {
+            id: 'a1',
+            md5: 'deadbeef00001111',
+            filename: 'primary.jpg',
+            classification: 'policy-risk',
+            hardBlock: true,
+            dockerFile: 'fresh_agy/primary.jpg',
+          },
+          {
+            id: 'a2',
+            md5: 'deadbeef00001111',
+            filename: 'dup_copy.jpg',
+            classification: 'fresh-agy',
+            hardBlock: false,
+            dockerFile: 'fresh_agy/dup_copy.jpg',
+          },
+        ],
+      })
+    );
+
+    const visible = listAssets({ brand: 'AZADI', includeFlagged: false });
+    assert.equal(visible.some((a) => a.filename === 'primary.jpg'), false);
+    assert.equal(visible.some((a) => a.filename === 'dup_copy.jpg'), false);
+
+    const withFlagged = listAssets({ brand: 'AZADI', includeFlagged: true });
+    assert.equal(withFlagged.some((a) => a.filename === 'primary.jpg'), true);
+    assert.equal(withFlagged.some((a) => a.filename === 'dup_copy.jpg'), false);
   } finally {
     if (previousState === undefined) delete process.env.SUPERADS_STATE_DIR;
     else process.env.SUPERADS_STATE_DIR = previousState;

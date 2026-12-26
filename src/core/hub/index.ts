@@ -405,12 +405,21 @@ function normalizeReviewStatus(value: unknown): ReviewStatus {
 
 export function readReviews(): { reviews: ReviewsMap; source: 'hub' | 'seeded' } {
   const file = reviewsFilePath();
-  const raw = safeReadJson<Record<string, unknown>>(file);
-  if (!raw || typeof raw !== 'object') {
-    return { reviews: { ...SEEDED_REVIEWS }, source: 'seeded' };
+  let text: string;
+  try {
+    text = fs.readFileSync(file, 'utf-8');
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') {
+      return { reviews: { ...SEEDED_REVIEWS }, source: 'seeded' };
+    }
+    throw err;
+  }
+  const raw = JSON.parse(text) as unknown;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error(`Invalid reviews.json format in ${file}`);
   }
   const normalized: ReviewsMap = {};
-  for (const [id, entry] of Object.entries(raw)) {
+  for (const [id, entry] of Object.entries(raw as Record<string, unknown>)) {
     if (!entry || typeof entry !== 'object') continue;
     const rec = entry as Record<string, unknown>;
     normalized[id] = {

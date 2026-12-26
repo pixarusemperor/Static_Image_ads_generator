@@ -425,8 +425,26 @@ export function Workbench() {
       .then((data) => {
         if (cancelled || !data?.reviews) return;
         const serverReviews = data.reviews as Record<string, ReviewEntry>;
+        const pendingReviewIds = new Set(
+          readQueue()
+            .filter((item) => item.key.startsWith('review:'))
+            .map((item) => item.key.slice('review:'.length))
+        );
         setReviews((prev) => {
-          const merged = { ...serverReviews, ...prev };
+          const merged: Record<string, ReviewEntry> = { ...serverReviews };
+          for (const [id, localEntry] of Object.entries(prev)) {
+            if (pendingReviewIds.has(id)) {
+              merged[id] = localEntry;
+              continue;
+            }
+            const serverEntry = serverReviews[id];
+            if (!serverEntry) continue;
+            const localTs = localEntry?.updatedAt ? Date.parse(localEntry.updatedAt) : NaN;
+            const serverTs = serverEntry?.updatedAt ? Date.parse(serverEntry.updatedAt) : NaN;
+            if (Number.isFinite(localTs) && (!Number.isFinite(serverTs) || localTs > serverTs)) {
+              merged[id] = localEntry;
+            }
+          }
           writeCache('workbench:reviews', merged);
           return merged;
         });
@@ -659,6 +677,7 @@ export function Workbench() {
   useEffect(() => {
     if (studioOpen || assetsOpen || launchedOpen || promptsOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName?.toLowerCase() || '';
       if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) return;
@@ -785,12 +804,22 @@ export function Workbench() {
       );
       // Batch stacking: prepend new variants while keeping prior batches intact!
       setBrandVariants((current) => {
-        const existingIds = new Set(generated.map((g) => g.id));
-        const suffix = Date.now().toString(36).slice(-4);
-        const stamped = generated.map((g) =>
-          current.some((c) => c.id === g.id) ? { ...g, id: `${g.id}-${suffix}` } : g
-        );
-        return [...stamped, ...current.filter((c) => !existingIds.has(c.id) || stamped.length === generated.length)];
+        const takenIds = new Set(current.map((c) => c.id));
+        const stamped = generated.map((g) => {
+          if (!takenIds.has(g.id)) {
+            takenIds.add(g.id);
+            return g;
+          }
+          let n = 2;
+          let nextId = `${g.id}-${n}`;
+          while (takenIds.has(nextId)) {
+            n += 1;
+            nextId = `${g.id}-${n}`;
+          }
+          takenIds.add(nextId);
+          return { ...g, id: nextId };
+        });
+        return [...stamped, ...current];
       });
       setPrompts((prev) => [...(Array.isArray(data.prompts) ? data.prompts : []), ...prev]);
       if (data.tasteSteering) setTasteSummary(data.tasteSteering);
@@ -1070,7 +1099,14 @@ export function Workbench() {
                   key={item}
                   type="button"
                   onClick={() => {
+                    if (item === brand) return;
                     setBrand(item);
+                    setConceptText('');
+                    setConceptImages([]);
+                    setWinnerPresetId(undefined);
+                    setReviseTargetId(null);
+                    setReviseNote('');
+                    setTasteSummary(null);
                     setPrompts([]);
                     setError(null);
                     setFocusedIndex(0);

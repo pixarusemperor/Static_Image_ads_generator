@@ -47,12 +47,28 @@ function readHubJson(filename) {
   }
 }
 
+function readHubReviewsStrict() {
+  const filePath = path.join(CONTEXT_HUB_DIR, 'reviews.json');
+  let text;
+  try {
+    text = fs.readFileSync(filePath, 'utf-8');
+  } catch (err) {
+    if (err && err.code === 'ENOENT') return {};
+    throw err;
+  }
+  const parsed = JSON.parse(text);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error(`Invalid reviews.json format in ${filePath}`);
+  }
+  return parsed;
+}
+
 function writeHubReviewAtomic({ id, status, note = '', brand = 'AZADI' }) {
   if (!fs.existsSync(CONTEXT_HUB_DIR)) {
     fs.mkdirSync(CONTEXT_HUB_DIR, { recursive: true });
   }
   const target = path.join(CONTEXT_HUB_DIR, 'reviews.json');
-  const current = readHubJson('reviews.json') || {};
+  const current = readHubReviewsStrict();
   const entry = {
     status,
     note: String(note || '').slice(0, 1000),
@@ -1119,7 +1135,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
               return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
             }
           } catch (err) {
-            console.error('[mcp-server] /api/orchestrate fetch failed, falling back to headless runner:', err.message);
+            console.error('[mcp-server] /api/orchestrate fetch failed:', err.message);
           }
         }
 
@@ -1153,7 +1169,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
               return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
             }
           } catch (err) {
-            console.error('[mcp-server] /api/adapt fetch failed, falling back to headless runner:', err.message);
+            console.error('[mcp-server] /api/adapt fetch failed:', err.message);
           }
         }
 
@@ -1177,7 +1193,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
               return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
             }
           } catch (err) {
-            console.error('[mcp-server] /api/studio/designs fetch failed, falling back to headless runner:', err.message);
+            console.error('[mcp-server] /api/studio/designs fetch failed:', err.message);
           }
         }
 
@@ -1208,7 +1224,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
               return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
             }
           } catch (err) {
-            console.error('[mcp-server] /api/studio/import-template fetch failed, falling back to headless runner:', err.message);
+            console.error('[mcp-server] /api/studio/import-template fetch failed:', err.message);
           }
         }
 
@@ -1230,7 +1246,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
               return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
             }
           } catch (err) {
-            console.error('[mcp-server] /api/studio/designs GET failed, falling back to headless runner:', err.message);
+            console.error('[mcp-server] /api/studio/designs GET failed:', err.message);
           }
         }
 
@@ -1266,15 +1282,34 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
       case 'iterate_launched_ad': {
         const adId = String(args?.adId || '').trim();
-        const hubData = readHubJson('launched-ads.json');
-        const ads = Array.isArray(hubData?.ads) ? hubData.ads : [];
+        const endpoint = await getLiveEndpoint(args?.endpoint);
+        let ads = null;
+        if (endpoint) {
+          try {
+            const listRes = await fetch(`${endpoint.replace(/\/$/, '')}/api/launched-ads?brand=AZADI`, {
+              headers: apiHeaders(),
+              signal: AbortSignal.timeout(5000),
+            });
+            if (listRes.ok) {
+              const listData = await listRes.json();
+              if (listData?.source === 'hub' && Array.isArray(listData.ads)) {
+                ads = listData.ads;
+              } else if (Array.isArray(listData?.ads) && listData.ads.length > 0) {
+                ads = listData.ads;
+              }
+            }
+          } catch {}
+        }
+        if (!ads) {
+          const hubData = readHubJson('launched-ads.json');
+          ads = Array.isArray(hubData?.ads) ? hubData.ads : [];
+        }
         const target = ads.find((a) => a.id === adId || String(a.postNumber) === adId || a.adName === adId);
         if (!target) {
-          throw new Error(`Launched ad "${adId}" not found in context_hub/launched-ads.json.`);
+          throw new Error(`Launched ad "${adId}" not found via SuperAds API or context_hub/launched-ads.json.`);
         }
         const conceptText = `Variante inspirée de ${target.label}: ${(target.hook || target.copy || '').split('\n').slice(0, 3).join(' ').trim()}`;
         const priceTier = target.priceXaf === 10000 ? '10.000F' : '50.000F';
-        const endpoint = await getLiveEndpoint(args?.endpoint);
         if (endpoint) {
           const res = await fetch(`${endpoint.replace(/\/$/, '')}/api/workbench/generate`, {
             method: 'POST',
@@ -1455,7 +1490,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           } catch {}
         }
         if (!reviews) {
-          reviews = readHubJson('reviews.json') || {};
+          reviews = readHubReviewsStrict();
         }
         const approved = Object.entries(reviews)
           .filter(([, entry]) => entry && entry.status === 'approved')

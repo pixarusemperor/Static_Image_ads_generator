@@ -42,12 +42,18 @@ function resolvePlatePool(
   }
 
   const userPlates: PlateCandidate[] = [];
+  const attachedFilenames = new Set<string>();
+  const attachedUrls = new Set<string>();
   for (const rawId of imageIds) {
     const id = String(rawId || '').trim();
     if (!id) continue;
     const asset = byId.get(id);
     if (asset) {
+      if (attachedFilenames.has(asset.filename)) continue;
       const url = asset.url || asset.thumbUrl || '/templates/assets/subject_couple.png';
+      attachedFilenames.add(asset.filename);
+      if (asset.url) attachedUrls.add(asset.url);
+      if (asset.thumbUrl) attachedUrls.add(asset.thumbUrl);
       userPlates.push({
         plateId: `user:${asset.filename}`,
         filename: asset.filename,
@@ -59,6 +65,8 @@ function resolvePlatePool(
         flagReason: asset.flagReason,
       });
     } else if (/^(data:image\/|\/|https?:\/\/)/.test(id)) {
+      if (attachedUrls.has(id)) continue;
+      attachedUrls.add(id);
       const shortId = id.startsWith('data:') ? `data:${id.length}:${id.slice(-24)}` : id;
       userPlates.push({
         plateId: `user:${shortId}`,
@@ -79,7 +87,14 @@ function resolvePlatePool(
   };
 
   const reusable = assets
-    .filter((asset) => asset.reusable && asset.status !== 'blocked' && !asset.flagged && Boolean(asset.url || asset.thumbUrl))
+    .filter((asset) => {
+      if (!asset.reusable || asset.status === 'blocked' || asset.flagged) return false;
+      if (!asset.url && !asset.thumbUrl) return false;
+      if (attachedFilenames.has(asset.filename)) return false;
+      if (asset.url && attachedUrls.has(asset.url)) return false;
+      if (asset.thumbUrl && attachedUrls.has(asset.thumbUrl)) return false;
+      return true;
+    })
     .sort((a, b) => rank(a) - rank(b))
     .map((asset) => {
       const fallback = '/templates/assets/subject_couple.png';

@@ -274,7 +274,11 @@ function simpleHash(input: string): number {
 }
 
 function normalizePrice(value: string): string {
-  return value.replace(/\s+/g, '').replace(/,/g, '.').toLowerCase();
+  return value
+    .replace(/\s+/g, '')
+    .replace(/[.,](?=\d{3}(?!\d))/g, '')
+    .replace(/,/g, '.')
+    .toLowerCase();
 }
 
 /**
@@ -380,11 +384,10 @@ export function lintCompliance(
   }
 
   // NON-BLOCKING WARNING: Unapproved prices outside L100-A2 defaults
-  const pricePattern = /\b\d{1,3}(?:[.\s]\d{3})*(?:\s*(?:FCFA|XAF|F|€|\$))?\b/gi;
+  const pricePattern = /\b(?:\d{1,3}(?:[.,\s]\d{3})+|\d+(?:[.,]\d{1,2})?)(?:\s*(?:FCFA|XAF|F|€|\$))(?=\b|\s|$|[.,;:!?)\]/])/gi;
   let priceMatch: RegExpExecArray | null;
   while ((priceMatch = pricePattern.exec(source)) !== null) {
     const raw = priceMatch[0];
-    if (!/(FCFA|XAF|F|€|\$)/i.test(raw)) continue;
     const normalized = normalizePrice(raw);
     if (!approvedPrices.has(normalized)) {
       pushIssue({
@@ -612,7 +615,7 @@ function buildVariables(params: {
       postAuthor: 'Quartier 237',
       postHandle: '@cameroun237',
       postAvatar: '/templates/assets/avatar_profile.jpg',
-      postContent: `${plainHeadline} — ${shortLine}`,
+      postContent: `${plainHeadline} - ${shortLine}`,
       postStats: '1.4k J’aime • 312 Commentaires',
       fadeBaked,
     };
@@ -922,13 +925,55 @@ export function generateBatch(input: GenerateInput): GenerateBatchResult {
       funnelConfig,
     });
 
+    const renderedTextFields = [
+      'headline',
+      'headlineCopy',
+      'headlineWhite',
+      'headlineYellow',
+      'title',
+      'subtitle',
+      'headerTitle',
+      'headerLine1',
+      'headerLine2',
+      'bodyParagraph',
+      'badgeText',
+      'alertBadgeText',
+      'priceBadgeText',
+      'calloutBadge',
+      'messageText',
+      'senderName',
+      'timestamp',
+      'sourceText',
+      'bottomNotice',
+      'footerTag',
+      'footerText',
+      'footerLine1',
+      'footerLine2',
+      'footerReassurance',
+      'footerSalary',
+      'footerCommissions',
+      'postAuthor',
+      'postHandle',
+      'postContent',
+      'postStats',
+    ];
+    const layerTexts = Array.isArray(variables.layers)
+      ? variables.layers
+          .map((layer) =>
+            layer && typeof layer === 'object' && typeof (layer as { text?: unknown }).text === 'string'
+              ? (layer as { text: string }).text
+              : ''
+          )
+          .filter(Boolean)
+      : [];
     const textToLint = [
       copy.headline,
       copy.footerTag,
       copy.primaryText,
       copy.cta,
       copy.badgeText || '',
-      format.templateId === 'hd-native-alert' ? String(variables.messageText || '') : '',
+      ...renderedTextFields.map((field) => (typeof variables[field] === 'string' ? String(variables[field]) : '')),
+      ...layerTexts,
     ].join('\n');
 
     const compliance = lintCompliance(textToLint, {
