@@ -184,6 +184,7 @@ export function LeftSidebar() {
   );
   const [renamingLayerIdx, setRenamingLayerIdx] = useState<number | null>(null);
   const [renameLayerValue, setRenameLayerValue] = useState('');
+  const renameSettledRef = useRef(false);
   const [studioAssets, setStudioAssets] = useState<StudioAssetItem[]>([]);
   const [studioAssetsLoading, setStudioAssetsLoading] = useState(false);
   const [assetFilter, setAssetFilter] = useState('clean-plate');
@@ -522,14 +523,19 @@ export function LeftSidebar() {
                               value={renameLayerValue}
                               onChange={(e) => setRenameLayerValue(e.target.value)}
                               onBlur={() => {
+                                if (renameSettledRef.current) return;
+                                renameSettledRef.current = true;
                                 if (renameLayerValue.trim()) renameLayer(layer.index, renameLayerValue);
                                 setRenamingLayerIdx(null);
                               }}
                               onKeyDown={(e) => {
                                 if (e.key === 'Enter') {
+                                  if (renameSettledRef.current) return;
+                                  renameSettledRef.current = true;
                                   if (renameLayerValue.trim()) renameLayer(layer.index, renameLayerValue);
                                   setRenamingLayerIdx(null);
                                 } else if (e.key === 'Escape') {
+                                  renameSettledRef.current = true;
                                   setRenamingLayerIdx(null);
                                 }
                               }}
@@ -597,6 +603,7 @@ export function LeftSidebar() {
                             title="Rename layer"
                             className="p-0.5 rounded bg-transparent border-none cursor-pointer text-zinc-400 hover:text-zinc-800"
                             onClick={() => {
+                              renameSettledRef.current = false;
                               setRenamingLayerIdx(layer.index);
                               setRenameLayerValue(layer.name);
                             }}
@@ -622,8 +629,15 @@ export function LeftSidebar() {
                           <button
                             type="button"
                             aria-label={`Delete ${layer.name}`}
-                            title="Delete layer"
-                            className="p-0.5 rounded bg-transparent border-none cursor-pointer text-zinc-400 hover:text-red-500"
+                            title={
+                              layer.isFade
+                                ? 'Use Dark Fade toggle to remove'
+                                : layer.locked
+                                  ? 'Unlock layer to delete'
+                                  : 'Delete layer'
+                            }
+                            disabled={layer.locked}
+                            className="p-0.5 rounded bg-transparent border-none cursor-pointer text-zinc-400 hover:text-red-500 disabled:cursor-not-allowed disabled:opacity-40"
                             onClick={() => deleteLayer(layer.index)}
                           >
                             <Trash2 size={10} />

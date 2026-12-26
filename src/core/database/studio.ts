@@ -226,6 +226,9 @@ export async function createStudioDesign(params: {
     }
     const { error: pageError } = await supabase.from('studio_pages').insert(firstPage);
     if (pageError) {
+      try {
+        await supabase.from('studio_designs').delete().eq('id', id);
+      } catch {}
       throw new Error(`Failed to create studio page: ${pageError.message}`);
     }
   }

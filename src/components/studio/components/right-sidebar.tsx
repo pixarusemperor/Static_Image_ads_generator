@@ -69,6 +69,8 @@ export function RightSidebar() {
   const [imageUploading, setImageUploading] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
   const [highlightHexDraft, setHighlightHexDraft] = useState('#E50914');
+  const [textFillHexDraft, setTextFillHexDraft] = useState('#ffffff');
+  const [shapeFillHexDraft, setShapeFillHexDraft] = useState('#6366f1');
   const uploadInputRef = useRef<HTMLInputElement>(null);
   const fontRequestSeqRef = useRef(0);
   const imageRequestSeqRef = useRef(0);
@@ -227,10 +229,24 @@ export function RightSidebar() {
       })()
     : { rawText: '', highlightColor: '#E50914' };
   const activeHighlightColor = normalizeHexColor(activeTextInfo.highlightColor, '#e50914');
+  const activeTextFillHex = isText
+    ? normalizeHexColor((selectedObject as any).fill, '#ffffff')
+    : '#ffffff';
+  const activeShapeFillHex = isShape
+    ? normalizeHexColor(selectedObject.fill, '#6366f1')
+    : '#6366f1';
 
   useEffect(() => {
     setHighlightHexDraft(activeHighlightColor);
   }, [selectedObject, activeHighlightColor]);
+
+  useEffect(() => {
+    setTextFillHexDraft(activeTextFillHex);
+  }, [selectedObject, activeTextFillHex]);
+
+  useEffect(() => {
+    setShapeFillHexDraft(activeShapeFillHex);
+  }, [selectedObject, activeShapeFillHex]);
 
   if (!selectedObject) {
     return (
@@ -615,9 +631,21 @@ export function RightSidebar() {
                 />
                 <input
                   type="text"
+                  aria-label="Text color hex"
                   className="flex-1 bg-white border border-zinc-300 rounded-md text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500 font-mono"
-                  value={normalizeHexColor((selectedObject as any).fill, '#ffffff')}
-                  onChange={(e) => updateSelectedObject({ fill: e.target.value })}
+                  value={textFillHexDraft}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setTextFillHexDraft(next);
+                    if (/^#[0-9a-f]{6}$/i.test(next)) {
+                      updateSelectedObject({ fill: next });
+                    }
+                  }}
+                  onBlur={() => {
+                    if (!/^#[0-9a-f]{6}$/i.test(textFillHexDraft)) {
+                      setTextFillHexDraft(activeTextFillHex);
+                    }
+                  }}
                 />
               </div>
             </div>
@@ -776,9 +804,21 @@ export function RightSidebar() {
                   />
                   <input
                     type="text"
+                    aria-label="Fill color hex"
                     className="flex-1 bg-white border border-zinc-300 rounded-md text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500 font-mono"
-                    value={normalizeHexColor(selectedObject.fill, '#6366f1')}
-                    onChange={(e) => updateSelectedObject({ fill: e.target.value })}
+                    value={shapeFillHexDraft}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      setShapeFillHexDraft(next);
+                      if (/^#[0-9a-f]{6}$/i.test(next)) {
+                        updateSelectedObject({ fill: next });
+                      }
+                    }}
+                    onBlur={() => {
+                      if (!/^#[0-9a-f]{6}$/i.test(shapeFillHexDraft)) {
+                        setShapeFillHexDraft(activeShapeFillHex);
+                      }
+                    }}
                   />
                 </div>
               </div>

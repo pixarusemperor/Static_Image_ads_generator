@@ -210,7 +210,17 @@ export function useCanvasState() {
     setCanRedo(hist.index < hist.entries.length - 1);
   }, []);
 
+  const clearPendingSliderHistory = useCallback((pageId?: string) => {
+    if (!sliderHistoryTimerRef.current) return;
+    if (!pageId || pendingSliderHistoryPageRef.current === pageId) {
+      clearTimeout(sliderHistoryTimerRef.current);
+      sliderHistoryTimerRef.current = null;
+      pendingSliderHistoryPageRef.current = null;
+    }
+  }, []);
+
   const saveHistory = useCallback((pageId: string) => {
+    clearPendingSliderHistory(pageId);
     if (isRestoringRef.current.has(pageId)) return;
     const canvas = canvasMapRef.current.get(pageId);
     if (!canvas) return;
@@ -230,16 +240,14 @@ export function useCanvasState() {
     }
     committedHistoryIndexRef.current.set(pageId, hist.index);
     updateUndoRedoState(pageId);
-  }, [updateUndoRedoState]);
+  }, [clearPendingSliderHistory, updateUndoRedoState]);
 
   const scheduleHistorySave = useCallback(
     (pageId: string) => {
-      if (sliderHistoryTimerRef.current) {
-        clearTimeout(sliderHistoryTimerRef.current);
-      }
       if (pendingSliderHistoryPageRef.current && pendingSliderHistoryPageRef.current !== pageId) {
         saveHistory(pendingSliderHistoryPageRef.current);
       }
+      clearPendingSliderHistory();
       pendingSliderHistoryPageRef.current = pageId;
       sliderHistoryTimerRef.current = setTimeout(() => {
         sliderHistoryTimerRef.current = null;
@@ -248,17 +256,14 @@ export function useCanvasState() {
         if (targetPageId) saveHistory(targetPageId);
       }, 250);
     },
-    [saveHistory]
+    [clearPendingSliderHistory, saveHistory]
   );
 
   useEffect(() => {
     return () => {
-      if (sliderHistoryTimerRef.current) {
-        clearTimeout(sliderHistoryTimerRef.current);
-        sliderHistoryTimerRef.current = null;
-      }
+      clearPendingSliderHistory();
     };
-  }, []);
+  }, [clearPendingSliderHistory]);
 
   const runInHistoryTransaction = useCallback(
     (pageId: string, canvas: fabric.Canvas, fn: () => void) => {
@@ -316,6 +321,9 @@ export function useCanvasState() {
 
       const seq = (canvasLoadSeqRef.current.get(pageId) ?? 0) + 1;
       canvasLoadSeqRef.current.set(pageId, seq);
+      if (options?.resetHistory) {
+        clearPendingSliderHistory(pageId);
+      }
       isRestoringRef.current.add(pageId);
       if (activeCanvasIdRef.current === pageId) setCanvasLoading(true);
 
@@ -522,6 +530,7 @@ export function useCanvasState() {
   }, [captureObjectSnapshot, syncTransformDerivedState, saveHistory, bumpLayers, runCanvasLoad, seedInitialHistory]);
 
   const unregisterCanvas = useCallback((pageId: string) => {
+    clearPendingSliderHistory(pageId);
     canvasMapRef.current.delete(pageId);
     historyMapRef.current.delete(pageId);
     committedHistoryIndexRef.current.delete(pageId);
@@ -529,7 +538,7 @@ export function useCanvasState() {
     activeCanvasLoadsRef.current.delete(pageId);
     pendingCanvasLoadsRef.current.delete(pageId);
     isRestoringRef.current.delete(pageId);
-  }, []);
+  }, [clearPendingSliderHistory]);
 
   const setActiveCanvas = useCallback((pageId: string) => {
     const prevId = activeCanvasIdRef.current;
@@ -1528,7 +1537,9 @@ export function useCanvasState() {
       const pageId = activeCanvasIdRef.current;
       const obj = layerObjects()[index];
       const trimmed = name.trim();
-      if (!canvas || !pageId || !obj || !trimmed) return;
+      if (!canvas || !pageId || !obj || !trimmed || trimmed === String((obj as any).name || '')) {
+        return;
+      }
       (obj as any).name = trimmed;
       saveHistory(pageId);
       bumpLayers();
@@ -1562,7 +1573,7 @@ export function useCanvasState() {
       const pageId = activeCanvasIdRef.current;
       const objects = layerObjects();
       const obj = objects[index];
-      if (!canvas || !pageId || !obj) return;
+      if (!canvas || !pageId || !obj || isLayerLocked(obj)) return;
       bindLegacyHelperParents(objects);
       const toRemove = new Set<fabric.FabricObject>([obj, ...getAttachedHelpers(obj, objects)]);
       runInHistoryTransaction(pageId, canvas, () => {
@@ -1572,7 +1583,6 @@ export function useCanvasState() {
           setSelectedObject(null);
         }
       });
-      if ((obj as any).role === 'fade-baked') setFadeBaked(false);
     },
     [getActiveCanvas, layerObjects, runInHistoryTransaction]
   );
@@ -1586,11 +1596,12 @@ export function useCanvasState() {
       if (!canvas || !pageId) return;
       const hist = historyMapRef.current.get(pageId);
       if (!hist || index < 0 || index >= hist.entries.length) return;
+      clearPendingSliderHistory(pageId);
       if (runCanvasLoad(pageId, canvas, hist.entries[index], { historyIndex: index })) {
         hist.index = index;
       }
     },
-    [getActiveCanvas, runCanvasLoad]
+    [clearPendingSliderHistory, getActiveCanvas, runCanvasLoad]
   );
 
   const undo = useCallback(() => {
