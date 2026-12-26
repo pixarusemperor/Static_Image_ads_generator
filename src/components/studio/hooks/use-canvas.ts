@@ -144,6 +144,8 @@ export function useCanvasState() {
   const pendingCanvasLoadsRef = useRef<Map<string, CanvasLoadTask>>(new Map());
   const committedHistoryIndexRef = useRef<Map<string, number>>(new Map());
   const transformSnapshotsRef = useRef<WeakMap<object, TransformSnapshot>>(new WeakMap());
+  const sliderHistoryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingSliderHistoryPageRef = useRef<string | null>(null);
 
   // Helper to get the active canvas
   const getActiveCanvas = useCallback((): fabric.Canvas | null => {
@@ -229,6 +231,34 @@ export function useCanvasState() {
     committedHistoryIndexRef.current.set(pageId, hist.index);
     updateUndoRedoState(pageId);
   }, [updateUndoRedoState]);
+
+  const scheduleHistorySave = useCallback(
+    (pageId: string) => {
+      if (sliderHistoryTimerRef.current) {
+        clearTimeout(sliderHistoryTimerRef.current);
+      }
+      if (pendingSliderHistoryPageRef.current && pendingSliderHistoryPageRef.current !== pageId) {
+        saveHistory(pendingSliderHistoryPageRef.current);
+      }
+      pendingSliderHistoryPageRef.current = pageId;
+      sliderHistoryTimerRef.current = setTimeout(() => {
+        sliderHistoryTimerRef.current = null;
+        const targetPageId = pendingSliderHistoryPageRef.current;
+        pendingSliderHistoryPageRef.current = null;
+        if (targetPageId) saveHistory(targetPageId);
+      }, 250);
+    },
+    [saveHistory]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (sliderHistoryTimerRef.current) {
+        clearTimeout(sliderHistoryTimerRef.current);
+        sliderHistoryTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const runInHistoryTransaction = useCallback(
     (pageId: string, canvas: fabric.Canvas, fn: () => void) => {
@@ -1269,18 +1299,31 @@ export function useCanvasState() {
       if (contrast !== 0) filtersList.push(new fabric.filters.Contrast({ contrast }));
       if (saturation !== 0) filtersList.push(new fabric.filters.Saturation({ saturation }));
 
+      const prevFilters = active.filters;
       active.filters = filtersList;
-      active.applyFilters();
+      try {
+        active.applyFilters();
+      } catch (err) {
+        active.filters = prevFilters;
+        const msg =
+          err instanceof Error && /tainted|security/i.test(err.message)
+            ? 'Image filters blocked by a cross-origin image without CORS headers. Replace the image from Assets or upload it.'
+            : err instanceof Error
+              ? `Image filter error: ${err.message}`
+              : 'Failed to apply image filters';
+        setExportError(msg);
+        return;
+      }
       activeAny.imageBrightness = brightness;
       activeAny.imageContrast = contrast;
       activeAny.imageSaturation = saturation;
       canvas.requestRenderAll();
-      saveHistory(pageId);
+      scheduleHistorySave(pageId);
       setSelectedObject(
         Object.assign(Object.create(Object.getPrototypeOf(active)), active) as fabric.FabricObject
       );
     },
-    [getActiveCanvas, saveHistory]
+    [getActiveCanvas, scheduleHistorySave]
   );
 
   // ── Alignment ──────────────────────────────────────────────────────
@@ -1497,7 +1540,15 @@ export function useCanvasState() {
     async (index: number) => {
       const canvas = getActiveCanvas();
       const obj = layerObjects()[index];
-      if (!canvas || !obj || (obj as any).role === 'fade-baked') return;
+      if (
+        !canvas ||
+        !obj ||
+        obj.visible === false ||
+        isLayerLocked(obj) ||
+        (obj as any).role === 'fade-baked'
+      ) {
+        return;
+      }
       canvas.setActiveObject(obj);
       setSelectedObject(obj);
       await duplicateSelected();
@@ -1600,9 +1651,9 @@ export function useCanvasState() {
       if (existing.length === 0) return;
       existing.forEach((obj) => obj.set({ opacity: clamped }));
       canvas.requestRenderAll();
-      saveHistory(pageId);
+      scheduleHistorySave(pageId);
     },
-    [getActiveCanvas, saveHistory]
+    [getActiveCanvas, scheduleHistorySave]
   );
 
   const toggleFadeBaked = useCallback(() => {
@@ -1631,11 +1682,12 @@ export function useCanvasState() {
     if (!canvas) return;
     setExportError(null);
     const run = async () => {
+      let activeObj: fabric.FabricObject | undefined;
       try {
         if (typeof document !== 'undefined' && document.fonts?.ready) {
           await document.fonts.ready;
         }
-        const activeObj = canvas.getActiveObject();
+        activeObj = canvas.getActiveObject() ?? undefined;
         canvas.discardActiveObject();
         canvas.renderAll();
 
@@ -1652,11 +1704,6 @@ export function useCanvasState() {
         document.body.appendChild(link);
         link.click();
         link.remove();
-
-        if (activeObj) {
-          canvas.setActiveObject(activeObj);
-          canvas.requestRenderAll();
-        }
       } catch (err) {
         const msg =
           err instanceof Error && /tainted|security/i.test(err.message)
@@ -1665,6 +1712,11 @@ export function useCanvasState() {
               ? err.message
               : 'PNG export failed';
         setExportError(msg);
+      } finally {
+        if (activeObj) {
+          canvas.setActiveObject(activeObj);
+          canvas.requestRenderAll();
+        }
       }
     };
     void run();

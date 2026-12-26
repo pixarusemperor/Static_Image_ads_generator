@@ -157,6 +157,7 @@ test('service worker v3 caches /api/fonts and ?preview=1 cache-first while never
 
   let fetchCalls = 0;
   let nextStatus = 200;
+  let nextHeaders: Record<string, string> = {};
   const listeners = new Map<string, (ev: any) => void>();
 
   const sandbox = {
@@ -174,11 +175,13 @@ test('service worker v3 caches /api/fonts and ?preview=1 cache-first while never
       body: string;
       ok: boolean;
       type: string;
-      constructor(body: string, init: { status?: number; statusText?: string } = {}) {
+      headers: Headers;
+      constructor(body: string, init: { status?: number; statusText?: string; headers?: Record<string, string> } = {}) {
         this.body = body;
         this.status = init.status ?? 200;
         this.ok = this.status >= 200 && this.status < 300;
         this.type = 'basic';
+        this.headers = new Headers(init.headers);
       }
       clone() {
         return this;
@@ -205,7 +208,7 @@ test('service worker v3 caches /api/fonts and ?preview=1 cache-first while never
     },
     fetch: async () => {
       fetchCalls += 1;
-      return new sandbox.Response(`body-${fetchCalls}`, { status: nextStatus });
+      return new sandbox.Response(`body-${fetchCalls}`, { status: nextStatus, headers: nextHeaders });
     },
     setTimeout,
     clearTimeout,
@@ -233,7 +236,10 @@ test('service worker v3 caches /api/fonts and ?preview=1 cache-first while never
     return { intercepted: true, res };
   };
 
-  // 1. Immutable /api/fonts is cache-first
+  // 1. Immutable /api/fonts?family=... is cache-first; bare /api/fonts catalog bypasses SW
+  const fontCatalog = await dispatch('https://superads.orizongroup.online/api/fonts');
+  assert.equal(fontCatalog.intercepted, false, 'dynamic /api/fonts catalog must not be cached indefinitely');
+
   const fontUrl = 'https://superads.orizongroup.online/api/fonts?family=Anton&weight=400&style=normal';
   const f1 = await dispatch(fontUrl);
   assert.equal(f1.intercepted, true);
@@ -243,13 +249,21 @@ test('service worker v3 caches /api/fonts and ?preview=1 cache-first while never
   assert.equal(f2.intercepted, true);
   assert.equal(fetchCalls, 1, 'second font request must be served from SW cache without network fetch');
 
-  // 2. ?preview=1 plate is cache-first
+  // 2. ?preview=1 plate is cache-first only when not falling back to original
+  nextHeaders = { 'X-Plate-Variant': 'original' };
+  const fallbackPreviewUrl = 'https://superads.orizongroup.online/api/presets/plate/nopreview.jpg?preview=1';
+  const pf = await dispatch(fallbackPreviewUrl);
+  assert.equal(pf.intercepted, true);
+  assert.equal(store.has(fallbackPreviewUrl), false, 'X-Plate-Variant: original fallback must not be cached permanently');
+
+  nextHeaders = { 'X-Plate-Variant': 'preview-webp' };
   const previewUrl = 'https://superads.orizongroup.online/api/presets/plate/hero.jpg?preview=1';
   const p1 = await dispatch(previewUrl);
   assert.equal(p1.intercepted, true);
-  assert.equal(fetchCalls, 2);
+  assert.equal(fetchCalls, 3);
   await dispatch(previewUrl);
-  assert.equal(fetchCalls, 2, 'second ?preview=1 request must hit SW cache');
+  assert.equal(fetchCalls, 3, 'second ?preview=1 WebP request must hit SW cache');
+  nextHeaders = {};
 
   // 3. 401 response MUST NOT be cached
   nextStatus = 401;

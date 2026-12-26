@@ -40,30 +40,38 @@ export async function GET(
     return NextResponse.json({ error: `Plate "${filename}" not found` }, { status: 404 });
   }
 
+  const variant = resolved.isPreview
+    ? 'preview-webp'
+    : resolved.isThumb
+      ? 'thumb-webp'
+      : 'original';
+  const isVariantFallback =
+    (wantPreview || wantThumb) &&
+    cleanDir !== 'previews' &&
+    cleanDir !== 'thumbs' &&
+    variant === 'original';
+  const cacheControl = isVariantFallback ? 'public, max-age=300' : IMMUTABLE_CACHE;
+
   const ifNoneMatch = request.headers.get('if-none-match');
   if (ifNoneMatch && (ifNoneMatch === resolved.etag || ifNoneMatch === '*')) {
     return new NextResponse(null, {
       status: 304,
       headers: {
         ETag: resolved.etag,
-        'Cache-Control': IMMUTABLE_CACHE,
+        'Cache-Control': cacheControl,
+        'X-Plate-Variant': variant,
       },
     });
   }
 
   const buffer = fs.readFileSync(resolved.filePath);
-  const variant = resolved.isPreview
-    ? 'preview-webp'
-    : resolved.isThumb
-      ? 'thumb-webp'
-      : 'original';
   return new NextResponse(new Uint8Array(buffer), {
     status: 200,
     headers: {
       'Content-Type': resolved.contentType,
       'Content-Length': String(buffer.length),
       ETag: resolved.etag,
-      'Cache-Control': IMMUTABLE_CACHE,
+      'Cache-Control': cacheControl,
       'X-Plate-Variant': variant,
     },
   });

@@ -607,8 +607,13 @@ export function LeftSidebar() {
                             <button
                               type="button"
                               aria-label={`Duplicate ${layer.name}`}
-                              title="Duplicate layer"
-                              className="p-0.5 rounded bg-transparent border-none cursor-pointer text-zinc-400 hover:text-indigo-600"
+                              title={
+                                layer.locked || !layer.visible
+                                  ? 'Unlock and show layer to duplicate'
+                                  : 'Duplicate layer'
+                              }
+                              disabled={layer.locked || !layer.visible}
+                              className="p-0.5 rounded bg-transparent border-none cursor-pointer text-zinc-400 hover:text-indigo-600 disabled:cursor-not-allowed disabled:opacity-40"
                               onClick={() => void duplicateLayer(layer.index)}
                             >
                               <Copy size={10} />

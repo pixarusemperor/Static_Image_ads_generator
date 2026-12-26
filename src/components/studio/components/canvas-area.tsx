@@ -26,15 +26,18 @@ export function CanvasArea() {
 
   const wrapperRef = useRef<HTMLDivElement>(null);
   const pageRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const zoomRef = useRef(zoom);
+  const fitScaleRef = useRef(0.58);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const renameRef = useRef<HTMLInputElement>(null);
 
-  // Calculate fit scale (both axes) on mount & resize
   useEffect(() => {
     const wrapper = wrapperRef.current;
     if (!wrapper) return;
     const fit = computeFitScale(wrapper.clientWidth, wrapper.clientHeight, canvasWidth, canvasHeight);
+    fitScaleRef.current = fit;
+    zoomRef.current = fit;
     setFitScale(fit);
     setZoomRaw(fit);
   }, [canvasWidth, canvasHeight, setFitScale, setZoomRaw]);
@@ -44,8 +47,11 @@ export function CanvasArea() {
     if (!wrapper) return;
     const obs = new ResizeObserver(() => {
       const fit = computeFitScale(wrapper.clientWidth, wrapper.clientHeight, canvasWidth, canvasHeight);
+      const prevFit = fitScaleRef.current;
+      fitScaleRef.current = fit;
       setFitScale(fit);
-      if (Math.abs(zoomRef.current - fit) < 0.08) {
+      if (Math.abs(zoomRef.current - prevFit) < 0.02) {
+        zoomRef.current = fit;
         setZoomRaw(fit);
       }
     });
@@ -53,8 +59,6 @@ export function CanvasArea() {
     return () => obs.disconnect();
   }, [canvasWidth, canvasHeight, setFitScale, setZoomRaw]);
 
-  // Cmd+wheel zoom towards mouse position
-  const zoomRef = useRef(zoom);
   useEffect(() => {
     zoomRef.current = zoom;
   }, [zoom]);

@@ -226,9 +226,7 @@ export function RightSidebar() {
         return fabricTextToMarkup(plainText, activeTextObj.styles, fallbackColor);
       })()
     : { rawText: '', highlightColor: '#E50914' };
-  const activeHighlightColor = /^#[0-9a-f]{6}$/i.test(activeTextInfo.highlightColor)
-    ? activeTextInfo.highlightColor
-    : '#E50914';
+  const activeHighlightColor = normalizeHexColor(activeTextInfo.highlightColor, '#e50914');
 
   useEffect(() => {
     setHighlightHexDraft(activeHighlightColor);
@@ -794,7 +792,7 @@ export function RightSidebar() {
                   type="color"
                   aria-label="Stroke color"
                   className="w-8 h-8 rounded border border-zinc-300 cursor-pointer bg-transparent shrink-0"
-                  value={(selectedObject.stroke as string) || '#000000'}
+                  value={normalizeHexColor(selectedObject.stroke, '#000000')}
                   onChange={(e) => updateSelectedObject({ stroke: e.target.value })}
                 />
                 <input
@@ -1061,7 +1059,7 @@ export function RightSidebar() {
                     type="color"
                     aria-label="Border color"
                     className="w-8 h-8 rounded border border-zinc-300 cursor-pointer bg-transparent shrink-0"
-                    value={/^#[0-9a-f]{6}$/i.test(imageBorderColor) ? imageBorderColor : '#ffffff'}
+                    value={normalizeHexColor(imageBorderColor, '#ffffff')}
                     onChange={(e) => setSelectedImageBorder({ color: e.target.value })}
                   />
                   <input

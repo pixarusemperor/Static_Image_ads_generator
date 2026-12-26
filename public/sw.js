@@ -82,7 +82,7 @@ function isPlateThumbOrPreview(url) {
 }
 
 function isImmutableFont(url) {
-  return url.pathname === "/api/fonts";
+  return url.pathname === "/api/fonts" && Boolean(url.searchParams.get("family"));
 }
 
 function isStaticAsset(pathname) {
@@ -112,7 +112,12 @@ async function cacheFirst(request, event) {
   if (hit) return hit;
   try {
     const res = await fetch(request);
-    if (res && res.ok && res.type === "basic") {
+    const isOriginalPlateFallback =
+      isPlateThumbOrPreview(url) &&
+      res.headers &&
+      typeof res.headers.get === "function" &&
+      res.headers.get("X-Plate-Variant") === "original";
+    if (res && res.ok && res.type === "basic" && !isOriginalPlateFallback) {
       event.waitUntil(cache.put(request, res.clone()).catch(() => undefined));
     }
     return res;
