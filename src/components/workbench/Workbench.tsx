@@ -483,7 +483,10 @@ export function Workbench() {
       if (statusFilter === 'draft' && (isBlocked || rev !== 'pending')) return false;
       if (templateFilter !== 'all' && v.templateId !== templateFilter) return false;
       if (angleFilter !== 'all' && v.angle !== angleFilter) return false;
-      if (priceFilter !== 'all' && (v.funnelConfig?.workflow || 'W25') !== priceFilter) return false;
+      if (
+        priceFilter !== 'all' &&
+        (v.funnelConfig?.workflow || (/safari/i.test(v.brand) ? 'SAFARI' : 'W25')) !== priceFilter
+      ) return false;
       return true;
     });
   }, [allBrandVariants, getReviewStatus, statusFilter, templateFilter, angleFilter, priceFilter]);
@@ -785,6 +788,7 @@ export function Workbench() {
       setUndoStack([]);
       setTasteSummary(null);
       setPrompts([]);
+      setPriceFilter('all');
       setError(null);
       setFocusedIndex(0);
       setUploadingConcept(false);
@@ -1254,16 +1258,18 @@ export function Workbench() {
                 ))}
               </select>
 
-              <select
-                aria-label="Price funnel"
-                value={priceTier}
-                onChange={(e) => setPriceTier(e.target.value as 'mixed' | '50.000F' | '10.000F')}
-                className="min-h-[44px] rounded-xl border border-zinc-700 bg-zinc-900/80 px-3 text-[11px] font-semibold text-zinc-200 outline-none focus:border-indigo-500"
-              >
-                <option value="mixed">Split: W25 + W68</option>
-                <option value="50.000F">W25 · 50.000F</option>
-                <option value="10.000F">W68 · 10.000F / 30 ml</option>
-              </select>
+              {brand !== 'Safari' && (
+                <select
+                  aria-label="Price funnel"
+                  value={priceTier}
+                  onChange={(e) => setPriceTier(e.target.value as 'mixed' | '50.000F' | '10.000F')}
+                  className="min-h-[44px] rounded-xl border border-zinc-700 bg-zinc-900/80 px-3 text-[11px] font-semibold text-zinc-200 outline-none focus:border-indigo-500"
+                >
+                  <option value="mixed">Split: W25 + W68</option>
+                  <option value="50.000F">W25 · 50.000F</option>
+                  <option value="10.000F">W68 · 10.000F / 30 ml</option>
+                </select>
+              )}
 
               <select
                 aria-label="Variant count"
@@ -1389,16 +1395,18 @@ export function Workbench() {
                 <option key={a} value={a}>{a}</option>
               ))}
             </select>
-            <select
-              aria-label="Filter by funnel"
-              value={priceFilter}
-              onChange={(e) => setPriceFilter(e.target.value as 'all' | 'W25' | 'W68')}
-              className="min-h-[34px] rounded-lg border border-zinc-800 bg-zinc-900/70 px-2 text-[10px] text-zinc-300 outline-none"
-            >
-              <option value="all">All funnels</option>
-              <option value="W25">W25 · 50.000F</option>
-              <option value="W68">W68 · 10.000F</option>
-            </select>
+            {brand !== 'Safari' && (
+              <select
+                aria-label="Filter by funnel"
+                value={priceFilter}
+                onChange={(e) => setPriceFilter(e.target.value as 'all' | 'W25' | 'W68')}
+                className="min-h-[34px] rounded-lg border border-zinc-800 bg-zinc-900/70 px-2 text-[10px] text-zinc-300 outline-none"
+              >
+                <option value="all">All funnels</option>
+                <option value="W25">W25 · 50.000F</option>
+                <option value="W68">W68 · 10.000F</option>
+              </select>
+            )}
             <button
               type="button"
               onClick={() => setFeedPreviewMode((prev) => !prev)}

@@ -1,11 +1,11 @@
-/* SuperAds Service Worker — Offline-First Acceleration (v1)
- * - Cache-first: /templates/*, /_next/static/*, fonts, icons
- * - Stale-while-revalidate: GET /api/studio/templates, /api/templates
+/* SuperAds Service Worker — Offline-First Acceleration (v2)
+ * - Cache-first: /templates/*, /_next/static/*, fonts, icons, plate WebP thumbs (?thumb=1 or ?dir=thumbs)
+ * - Stale-while-revalidate: GET /api/studio/templates, /api/templates, /api/presets, /api/assets, /api/launched-ads
  * - Network-first (fallback to cache): GET /api/studio/designs and HTML navigations
- * - Bypass: mutations (POST/PUT/DELETE/PATCH) and dynamic AI/upload endpoints
+ * - Bypass: mutations (POST/PUT/DELETE/PATCH), full original plates, and dynamic AI/upload endpoints
  */
 
-const CACHE_VERSION = "superads-v1";
+const CACHE_VERSION = "superads-v2";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const API_CACHE = `${CACHE_VERSION}-api`;
 
@@ -29,6 +29,9 @@ const PRECACHE_URLS = [
 const SWR_API_PREFIXES = [
   "/api/studio/templates",
   "/api/templates",
+  "/api/presets",
+  "/api/assets",
+  "/api/launched-ads",
 ];
 
 const NETWORK_FIRST_API_PREFIXES = [
@@ -72,7 +75,13 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
+function isPlateThumb(url) {
+  if (!url.pathname.startsWith("/api/presets/plate/")) return false;
+  return url.searchParams.get("thumb") === "1" || url.searchParams.get("dir") === "thumbs";
+}
+
 function isStaticAsset(pathname) {
+  if (pathname.startsWith("/api/presets/plate/")) return false;
   return (
     pathname.startsWith("/_next/static/") ||
     pathname.startsWith("/templates/") ||
@@ -85,6 +94,7 @@ function isStaticAsset(pathname) {
 }
 
 function isSwrApi(pathname) {
+  if (pathname.startsWith("/api/presets/plate/")) return false;
   return SWR_API_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(prefix + "/"));
 }
 
@@ -113,25 +123,23 @@ async function cacheFirst(request, event) {
 async function staleWhileRevalidate(request, event) {
   const cache = await caches.open(API_CACHE);
   const cached = await cache.match(request);
-  const networkPromise = fetch(request)
-    .then((res) => {
-      if (res && res.ok) {
-        return cache.put(request, res.clone()).catch(() => undefined).then(() => res);
-      }
+  try {
+    const res = await fetch(request);
+    if (res && res.status === 401) {
+      event.waitUntil(cache.delete(request).catch(() => undefined));
       return res;
-    })
-    .catch(() => null);
-
-  if (cached) {
-    event.waitUntil(networkPromise);
-    return cached;
+    }
+    if (res && res.ok && res.type === "basic") {
+      event.waitUntil(cache.put(request, res.clone()).catch(() => undefined));
+    }
+    return res;
+  } catch {
+    if (cached) return cached;
+    return new Response(JSON.stringify({ error: "offline", cached: false }), {
+      status: 503,
+      headers: { "Content-Type": "application/json" },
+    });
   }
-  const fresh = await networkPromise;
-  if (fresh) return fresh;
-  return new Response(JSON.stringify({ error: "offline", cached: false }), {
-    status: 503,
-    headers: { "Content-Type": "application/json" },
-  });
 }
 
 async function networkFirstApi(request, event) {
@@ -189,8 +197,11 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(networkFirstNavigation(request, event));
     return;
   }
-  if (isStaticAsset(url.pathname)) {
+  if (isPlateThumb(url) || isStaticAsset(url.pathname)) {
     event.respondWith(cacheFirst(request, event));
+    return;
+  }
+  if (url.pathname.startsWith("/api/presets/plate/")) {
     return;
   }
   if (isNetworkFirstApi(url.pathname)) {

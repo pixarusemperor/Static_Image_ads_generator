@@ -1066,18 +1066,23 @@ export function generateBatch(input: GenerateInput): GenerateBatchResult {
       'postHandle',
       'postContent',
       'postStats',
+      'backgroundImage',
+      'subjectImage',
+      'topBackgroundImage',
+      'bodyImage',
       'insetImage',
       'productImage',
       'mysteryImage',
     ];
-    const layerTexts = Array.isArray(variables.layers)
-      ? variables.layers
-          .map((layer) =>
-            layer && typeof layer === 'object' && typeof (layer as { text?: unknown }).text === 'string'
-              ? (layer as { text: string }).text
-              : ''
-          )
-          .filter(Boolean)
+    const layerStrings = Array.isArray(variables.layers)
+      ? variables.layers.flatMap((layer) => {
+          if (!layer || typeof layer !== 'object') return [];
+          const rec = layer as { text?: unknown; imageUrl?: unknown };
+          return [
+            typeof rec.text === 'string' ? rec.text : '',
+            typeof rec.imageUrl === 'string' ? rec.imageUrl : '',
+          ].filter(Boolean);
+        })
       : [];
     const textToLint = [
       copy.headline,
@@ -1085,9 +1090,10 @@ export function generateBatch(input: GenerateInput): GenerateBatchResult {
       copy.primaryText,
       copy.cta,
       copy.badgeText || '',
-      isSafari ? plate.url : '',
+      plate.url,
+      plate.filename || '',
       ...renderedTextFields.map((field) => (typeof variables[field] === 'string' ? String(variables[field]) : '')),
-      ...layerTexts,
+      ...layerStrings,
     ].join('\n');
 
     const compliance = lintCompliance(textToLint, {

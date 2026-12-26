@@ -74,6 +74,10 @@ function lookupAttachedAsset(
   return undefined;
 }
 
+function assetPoolKey(asset: { dir?: string; filename: string }): string {
+  return asset.dir ? `${asset.dir}/${asset.filename}` : asset.filename;
+}
+
 function resolvePlatePool(
   imageIds: string[],
   assets: ReturnType<typeof listAssets>,
@@ -104,23 +108,24 @@ function resolvePlatePool(
   }
 
   const userPlates: PlateCandidate[] = [];
-  const attachedFilenames = new Set<string>();
+  const attachedKeys = new Set<string>();
   const attachedUrls = new Set<string>();
   for (const rawId of imageIds) {
     const id = String(rawId || '').trim();
     if (!id) continue;
     const asset = lookupAttachedAsset(id, byId);
     if (asset) {
-      if (attachedFilenames.has(asset.filename)) continue;
+      const key = assetPoolKey(asset);
+      if (attachedKeys.has(key)) continue;
       const url = asset.url || asset.thumbUrl || '/templates/assets/subject_couple.png';
-      attachedFilenames.add(asset.filename);
+      attachedKeys.add(key);
       attachedUrls.add(id);
       const idNorm = normalizedUrlKey(id);
       if (idNorm) attachedUrls.add(idNorm);
       if (asset.url) attachedUrls.add(asset.url);
       if (asset.thumbUrl) attachedUrls.add(asset.thumbUrl);
       userPlates.push({
-        plateId: `user:${asset.filename}`,
+        plateId: `user:${key}`,
         filename: asset.filename,
         url,
         thumbUrl: asset.thumbUrl || url,
@@ -168,7 +173,7 @@ function resolvePlatePool(
     .filter((asset) => {
       if (!asset.reusable || asset.status === 'blocked' || asset.flagged) return false;
       if (!asset.url && !asset.thumbUrl) return false;
-      if (attachedFilenames.has(asset.filename)) return false;
+      if (attachedKeys.has(assetPoolKey(asset))) return false;
       if (asset.url && attachedUrls.has(asset.url)) return false;
       if (asset.thumbUrl && attachedUrls.has(asset.thumbUrl)) return false;
       return true;
@@ -178,7 +183,7 @@ function resolvePlatePool(
       const fallback = '/templates/assets/subject_couple.png';
       const url = asset.available === false && asset.source !== 'upload' ? fallback : asset.url || asset.thumbUrl || fallback;
       return {
-        plateId: asset.filename,
+        plateId: assetPoolKey(asset),
         filename: asset.filename,
         url,
         thumbUrl: asset.available === false && asset.source !== 'upload' ? fallback : asset.thumbUrl || url,

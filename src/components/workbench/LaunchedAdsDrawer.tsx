@@ -195,6 +195,7 @@ export function LaunchedAdsDrawer({ open, brand, onClose, onIterate }: LaunchedA
                           src={imgSrc}
                           alt={ad.label}
                           loading="lazy"
+                          decoding="async"
                           className="w-full h-full object-cover"
                           onError={() => setBroken((prev) => ({ ...prev, [ad.id]: true }))}
                         />

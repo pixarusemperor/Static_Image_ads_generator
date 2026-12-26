@@ -60,7 +60,11 @@ export function VariantPreview({
     <div
       ref={ref}
       className={`relative w-full overflow-hidden bg-black ${className}`}
-      style={{ aspectRatio: `${width} / ${height}` }}
+      style={{
+        aspectRatio: `${width} / ${height}`,
+        contentVisibility: 'auto',
+        containIntrinsicSize: '280px 350px',
+      }}
     >
       <div
         style={{

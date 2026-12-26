@@ -273,6 +273,7 @@ export function AssetDrawer({ open, brand, onClose, onAttach }: AssetDrawerProps
                           src={imgSrc}
                           alt={asset.filename}
                           loading="lazy"
+                          decoding="async"
                           className="w-full h-full object-cover"
                           onError={() =>
                             setBroken((prev) => ({ ...prev, [asset.id]: true }))
