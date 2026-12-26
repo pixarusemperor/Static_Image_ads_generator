@@ -227,8 +227,13 @@ export async function createStudioDesign(params: {
     const { error: pageError } = await supabase.from('studio_pages').insert(firstPage);
     if (pageError) {
       try {
-        await supabase.from('studio_designs').delete().eq('id', id);
-      } catch {}
+        const { error: deleteError } = await supabase.from('studio_designs').delete().eq('id', id);
+        if (deleteError) {
+          console.error(`Failed to rollback studio design ${id}: ${deleteError.message}`);
+        }
+      } catch (rollbackErr) {
+        console.error(`Failed to rollback studio design ${id}:`, rollbackErr);
+      }
       throw new Error(`Failed to create studio page: ${pageError.message}`);
     }
   }
@@ -309,9 +314,8 @@ export async function addStudioPage(
   params: { title?: string; canvas_json?: string; after_sort_order?: number }
 ): Promise<StudioPage> {
   const supabase = getSupabaseClient();
-  let pages = inMemoryPages.get(designId);
-  let loadedFullList = false;
-  if (!pages && supabase) {
+  let pages: StudioPage[];
+  if (supabase) {
     const { data, error } = await supabase
       .from('studio_pages')
       .select('*')
@@ -321,9 +325,10 @@ export async function addStudioPage(
       throw new Error(`Failed to load studio pages: ${error.message}`);
     }
     pages = (data || []) as StudioPage[];
-    loadedFullList = true;
+  } else {
+    pages = inMemoryPages.get(designId) || [];
   }
-  const working = (pages || []).map((p) => ({ ...p }));
+  const working = pages.map((p) => ({ ...p }));
   const pageId = generateId('pg');
   const now = new Date().toISOString();
   const title = params.title || `Page ${working.length + 1}`;
@@ -368,9 +373,7 @@ export async function addStudioPage(
 
   working.push(newPage);
   working.sort((a, b) => a.sort_order - b.sort_order);
-  if (loadedFullList || inMemoryPages.has(designId) || !supabase) {
-    inMemoryPages.set(designId, working);
-  }
+  inMemoryPages.set(designId, working);
 
   return newPage;
 }
@@ -417,16 +420,6 @@ export async function updateStudioPage(
 }
 
 export async function duplicateStudioPage(pageId: string): Promise<StudioPage | null> {
-  for (const [designId, pages] of inMemoryPages.entries()) {
-    const orig = pages.find((p) => p.id === pageId);
-    if (orig) {
-      return addStudioPage(designId, {
-        title: `${orig.title} (copy)`,
-        canvas_json: orig.canvas_json,
-        after_sort_order: orig.sort_order,
-      });
-    }
-  }
   const supabase = getSupabaseClient();
   if (supabase) {
     const { data, error } = await supabase.from('studio_pages').select('*').eq('id', pageId).single();
@@ -442,28 +435,21 @@ export async function duplicateStudioPage(pageId: string): Promise<StudioPage | 
       after_sort_order: orig.sort_order,
     });
   }
+  for (const [designId, pages] of inMemoryPages.entries()) {
+    const orig = pages.find((p) => p.id === pageId);
+    if (orig) {
+      return addStudioPage(designId, {
+        title: `${orig.title} (copy)`,
+        canvas_json: orig.canvas_json,
+        after_sort_order: orig.sort_order,
+      });
+    }
+  }
   return null;
 }
 
 export async function deleteStudioPage(pageId: string): Promise<boolean> {
   const supabase = getSupabaseClient();
-  for (const [designId, pages] of inMemoryPages.entries()) {
-    const idx = pages.findIndex((p) => p.id === pageId);
-    if (idx !== -1) {
-      if (pages.length <= 1) {
-        throw new Error('Cannot delete the last page');
-      }
-      if (supabase) {
-        const { error } = await supabase.from('studio_pages').delete().eq('id', pageId);
-        if (error) {
-          throw new Error(`Failed to delete studio page: ${error.message}`);
-        }
-      }
-      pages.splice(idx, 1);
-      inMemoryPages.set(designId, pages);
-      return true;
-    }
-  }
   if (supabase) {
     const { data, error } = await supabase.from('studio_pages').select('*').eq('id', pageId).single();
     if (error) {
@@ -486,7 +472,25 @@ export async function deleteStudioPage(pageId: string): Promise<boolean> {
     if (deleteError) {
       throw new Error(`Failed to delete studio page: ${deleteError.message}`);
     }
+    const cached = inMemoryPages.get(orig.design_id);
+    if (cached) {
+      inMemoryPages.set(
+        orig.design_id,
+        cached.filter((p) => p.id !== pageId)
+      );
+    }
     return true;
+  }
+  for (const [designId, pages] of inMemoryPages.entries()) {
+    const idx = pages.findIndex((p) => p.id === pageId);
+    if (idx !== -1) {
+      if (pages.length <= 1) {
+        throw new Error('Cannot delete the last page');
+      }
+      pages.splice(idx, 1);
+      inMemoryPages.set(designId, pages);
+      return true;
+    }
   }
   return false;
 }

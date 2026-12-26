@@ -636,7 +636,7 @@ export function LeftSidebar() {
                                   ? 'Unlock layer to delete'
                                   : 'Delete layer'
                             }
-                            disabled={layer.locked}
+                            disabled={layer.locked || layer.isFade}
                             className="p-0.5 rounded bg-transparent border-none cursor-pointer text-zinc-400 hover:text-red-500 disabled:cursor-not-allowed disabled:opacity-40"
                             onClick={() => deleteLayer(layer.index)}
                           >

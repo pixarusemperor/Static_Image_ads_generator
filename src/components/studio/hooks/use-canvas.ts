@@ -1323,6 +1323,7 @@ export function useCanvasState() {
         setExportError(msg);
         return;
       }
+      setExportError(null);
       activeAny.imageBrightness = brightness;
       activeAny.imageContrast = contrast;
       activeAny.imageSaturation = saturation;
@@ -1573,7 +1574,9 @@ export function useCanvasState() {
       const pageId = activeCanvasIdRef.current;
       const objects = layerObjects();
       const obj = objects[index];
-      if (!canvas || !pageId || !obj || isLayerLocked(obj)) return;
+      if (!canvas || !pageId || !obj || isLayerLocked(obj) || (obj as any).role === 'fade-baked') {
+        return;
+      }
       bindLegacyHelperParents(objects);
       const toRemove = new Set<fabric.FabricObject>([obj, ...getAttachedHelpers(obj, objects)]);
       runInHistoryTransaction(pageId, canvas, () => {

@@ -40,16 +40,13 @@ export async function GET(
     return NextResponse.json({ error: `Plate "${filename}" not found` }, { status: 404 });
   }
 
-  const variant = resolved.isPreview
-    ? 'preview-webp'
-    : resolved.isThumb
-      ? 'thumb-webp'
-      : 'original';
-  const isVariantFallback =
-    (wantPreview || wantThumb) &&
-    cleanDir !== 'previews' &&
-    cleanDir !== 'thumbs' &&
-    variant === 'original';
+  const variant =
+    resolved.isPreview || cleanDir === 'previews'
+      ? 'preview-webp'
+      : resolved.isThumb || cleanDir === 'thumbs'
+        ? 'thumb-webp'
+        : 'original';
+  const isVariantFallback = (wantPreview || wantThumb) && variant === 'original';
   const cacheControl = isVariantFallback ? 'public, max-age=300' : IMMUTABLE_CACHE;
 
   const ifNoneMatch = request.headers.get('if-none-match');
