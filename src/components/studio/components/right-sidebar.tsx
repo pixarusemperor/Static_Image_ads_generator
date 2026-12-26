@@ -430,7 +430,7 @@ export function RightSidebar() {
                   <input
                     type="text"
                     aria-label="Highlight color hex"
-                    className="flex-1 bg-white border border-zinc-300 rounded-md text-base lg:text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500 font-mono"
+                    className="flex-1 min-w-0 bg-white border border-zinc-300 rounded-md text-base lg:text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500 font-mono"
                     value={highlightHexDraft}
                     onChange={(e) => {
                       const next = e.target.value;
@@ -632,7 +632,7 @@ export function RightSidebar() {
                 <input
                   type="text"
                   aria-label="Text color hex"
-                  className="flex-1 bg-white border border-zinc-300 rounded-md text-base lg:text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500 font-mono"
+                  className="flex-1 min-w-0 bg-white border border-zinc-300 rounded-md text-base lg:text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500 font-mono"
                   value={textFillHexDraft}
                   onChange={(e) => {
                     const next = e.target.value;
@@ -805,7 +805,7 @@ export function RightSidebar() {
                   <input
                     type="text"
                     aria-label="Fill color hex"
-                    className="flex-1 bg-white border border-zinc-300 rounded-md text-base lg:text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500 font-mono"
+                    className="flex-1 min-w-0 bg-white border border-zinc-300 rounded-md text-base lg:text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500 font-mono"
                     value={shapeFillHexDraft}
                     onChange={(e) => {
                       const next = e.target.value;

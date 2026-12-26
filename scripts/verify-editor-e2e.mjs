@@ -190,6 +190,10 @@ async function main() {
     const footerTag = await fabricObject('footerTag');
     assert.ok(footerTag && footerTag.visible !== false, 'footer tag layer must be present and visible');
     assert.ok(footerTag.top + footerTag.height <= 1350, 'footer tag must sit inside 1080x1350 canvas');
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForLoadState('networkidle', { timeout: 15000 });
+    await page.waitForTimeout(250);
+    await page.evaluate(() => document.fonts.ready);
     trackingFonts = false;
     const seenFontKeys = new Map();
     const dupFonts = [];

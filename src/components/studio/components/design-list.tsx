@@ -52,7 +52,7 @@ export function DesignList() {
         >
           {editingId === d.id ? (
             <input
-              className="flex-1 bg-zinc-100 border border-indigo-500 rounded text-zinc-700 text-base lg:text-xs px-1.5 py-0.5 outline-none"
+              className="flex-1 min-w-0 bg-zinc-100 border border-indigo-500 rounded text-zinc-700 text-base lg:text-xs px-1.5 py-0.5 outline-none"
               value={editName}
               onChange={(e) => setEditName(e.target.value)}
               onBlur={finishRename}

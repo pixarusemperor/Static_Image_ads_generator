@@ -251,7 +251,7 @@ export function Toolbar() {
           <div className="relative hidden lg:block">
             <button
               type="button"
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium text-zinc-600 bg-zinc-100 border border-zinc-200 cursor-pointer hover:text-zinc-900 hover:border-zinc-400 transition-all"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium text-zinc-600 bg-zinc-100 border border-zinc-200 cursor-pointer hover:text-zinc-900 hover:border-zinc-400 transition-all whitespace-nowrap"
               onClick={() => setShowSizeDropdown(!showSizeDropdown)}
             >
               {sizeLabel}
@@ -357,7 +357,7 @@ export function Toolbar() {
                 <LayoutTemplate size={13} className="absolute left-2 text-indigo-500 pointer-events-none" />
                 <select
                   aria-label="Load Template or Sandha Preset"
-                  className="pl-7 pr-2 py-1.5 rounded-lg text-[11px] font-semibold border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 outline-none cursor-pointer max-w-[145px] xl:max-w-[210px]"
+                  className="pl-7 pr-2 py-1.5 rounded-lg text-[11px] font-semibold border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 outline-none cursor-pointer max-w-[128px] xl:max-w-[210px]"
                   value={workbenchPicker}
                   onChange={(e) => handleWorkbenchLoad(e.target.value)}
                   title="Load Template or Sandha Preset into Studio"
