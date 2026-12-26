@@ -79,8 +79,9 @@ export interface ResolvedPlateFile {
 
 /**
  * Safely resolves a plate image or its pre-generated WebP thumbnail inside SANDHA_PLATE_DIR.
- * Subdirectories are strictly allowlisted (`''`, `'launched'`, `'fresh_agy'`).
- * When `thumb` is true, checks `thumbs/<basename>.webp` first and falls back to the original file.
+ * Subdirectories are strictly allowlisted (`''`, `'launched'`, `'fresh_agy'`, `'thumbs'`; `'root'` maps to `''`).
+ * When `thumb` is true, checks `thumbs/<stem>.webp` (per-dir, dir-prefixed, and root) and hash-suffixed
+ * `thumbs/<stem>_<hash>.webp` first, then falls back to the original file.
  */
 export function resolvePlateFile(
   filename: string,
