@@ -4,23 +4,31 @@ import { FONT_CATALOG, normalizeFontFamily } from '@/core/layers/font-catalog';
 const loadedFaces = new Set<string>();
 const inFlightFaces = new Map<string, Promise<void>>();
 
-/** Checks whether a matching CSS `@font-face` (e.g. bundled Inter/Anton/Lato) is already active. */
-function isFontFaceAlreadyLoaded(canonical: string, weight: string, style: 'normal' | 'italic'): boolean {
-  if (typeof document === 'undefined' || !document.fonts) return false;
+/** Finds a matching CSS `@font-face` (preferring loaded, then loading, then unloaded). */
+function findMatchingFontFace(
+  canonical: string,
+  weight: string,
+  style: 'normal' | 'italic'
+): FontFace | null {
+  if (typeof document === 'undefined' || !document.fonts) return null;
   const targetFamily = canonical.toLowerCase();
   const targetWeight = String(weight);
+  let loadingMatch: FontFace | null = null;
+  let unloadedMatch: FontFace | null = null;
   for (const face of document.fonts) {
     const faceFamily = face.family.replace(/['"]/g, '').trim().toLowerCase();
     if (
-      faceFamily === targetFamily &&
-      String(face.weight) === targetWeight &&
-      face.style === style &&
-      face.status === 'loaded'
+      faceFamily !== targetFamily ||
+      String(face.weight) !== targetWeight ||
+      face.style !== style
     ) {
-      return true;
+      continue;
     }
+    if (face.status === 'loaded') return face;
+    if (face.status === 'loading' && !loadingMatch) loadingMatch = face;
+    if (face.status === 'unloaded' && !unloadedMatch) unloadedMatch = face;
   }
-  return false;
+  return loadingMatch ?? unloadedMatch;
 }
 
 /** Lazily registers a font from the local cache API as a browser FontFace. */
@@ -36,7 +44,8 @@ export async function loadBrowserFont(
   const weightStr = String(weight);
   const key = `${canonical}:${weightStr}:${style}`;
   if (loadedFaces.has(key)) return;
-  if (isFontFaceAlreadyLoaded(canonical, weightStr, style)) {
+  const existingFace = findMatchingFontFace(canonical, weightStr, style);
+  if (existingFace?.status === 'loaded') {
     loadedFaces.add(key);
     return;
   }
@@ -45,9 +54,15 @@ export async function loadBrowserFont(
   const url = `/api/fonts?family=${encodeURIComponent(canonical)}&weight=${encodeURIComponent(weightStr)}&style=${style}`;
   const promise = (async () => {
     try {
-      const face = new FontFace(canonical, `url("${url}")`, { weight: weightStr, style });
-      await face.load();
-      document.fonts.add(face);
+      if (existingFace?.status === 'loading') {
+        await existingFace.loaded;
+      } else if (existingFace?.status === 'unloaded') {
+        await existingFace.load();
+      } else {
+        const face = new FontFace(canonical, `url("${url}")`, { weight: weightStr, style });
+        await face.load();
+        document.fonts.add(face);
+      }
       loadedFaces.add(key);
       cache.clearFontCache(canonical);
     } catch {

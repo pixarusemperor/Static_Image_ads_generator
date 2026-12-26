@@ -334,7 +334,7 @@ test('guardFabricHiddenTextarea pins Fabric v6 textarea to (0,0) fixed 16px and 
   assert.deepEqual(fakeTextbox._calcTextareaPosition(), {
     left: '0px',
     top: '0px',
-    fontSize: '0px',
+    fontSize: '16px',
   });
 
   // Calling initHiddenTextarea pins the created textarea & wraps focus with preventScroll: true
@@ -350,21 +350,4 @@ test('guardFabricHiddenTextarea pins Fabric v6 textarea to (0,0) fixed 16px and 
 
   fakeTextarea.focus();
   assert.deepEqual(focusCalls, [{ preventScroll: true }]);
-});
-
-test('globals.css keeps canonical font URLs (zero duplicate Studio fetches) and pins Fabric textarea', () => {
-  const cssPath = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../src/app/globals.css');
-  const css = fs.readFileSync(cssPath, 'utf-8');
-
-  // Every /api/fonts?family=... declaration must include explicit &style= to match browser-fonts.ts
-  const fontUrls = css.match(/\/api\/fonts\?family=[^'")\s]+/g) || [];
-  assert.ok(fontUrls.length >= 4, `expected at least 4 @font-face URLs, got ${fontUrls.length}`);
-  for (const url of fontUrls) {
-    assert.ok(url.includes('&style='), `font URL missing canonical &style= param: ${url}`);
-  }
-
-  // CSS belt-and-suspenders guard for Fabric v6 hiddenTextarea
-  assert.ok(css.includes('textarea[data-fabric="textarea"]'), 'missing Fabric hiddenTextarea CSS guard');
-  assert.ok(css.includes('position: fixed !important'), 'Fabric hiddenTextarea must be position: fixed');
-  assert.ok(css.includes('font-size: 16px !important'), 'Fabric hiddenTextarea must use 16px font-size');
 });

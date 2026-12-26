@@ -666,7 +666,7 @@ export function RightSidebar() {
                   aria-label="Text stroke width"
                   min={0}
                   max={20}
-                  className="w-20 bg-white border border-zinc-300 rounded-md text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500"
+                  className="w-20 bg-white border border-zinc-300 rounded-md text-base lg:text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500"
                   value={Number((selectedObject as any).strokeWidth || 0)}
                   onChange={(e) =>
                     updateSelectedObject({
@@ -805,7 +805,7 @@ export function RightSidebar() {
                   <input
                     type="text"
                     aria-label="Fill color hex"
-                    className="flex-1 bg-white border border-zinc-300 rounded-md text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500 font-mono"
+                    className="flex-1 bg-white border border-zinc-300 rounded-md text-base lg:text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500 font-mono"
                     value={shapeFillHexDraft}
                     onChange={(e) => {
                       const next = e.target.value;
@@ -837,7 +837,7 @@ export function RightSidebar() {
                 />
                 <input
                   type="number"
-                  className="w-20 bg-white border border-zinc-300 rounded-md text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500"
+                  className="w-20 bg-white border border-zinc-300 rounded-md text-base lg:text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500"
                   value={selectedObject.strokeWidth || 0}
                   min={0}
                   placeholder="Width"
@@ -956,7 +956,7 @@ export function RightSidebar() {
                   type="url"
                   aria-label="Image URL"
                   placeholder="Paste image URL…"
-                  className="flex-1 min-w-0 bg-white border border-zinc-300 rounded-md text-[11px] text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500"
+                  className="flex-1 min-w-0 bg-white border border-zinc-300 rounded-md text-base lg:text-[11px] text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500"
                   value={urlInput}
                   onChange={(e) => setUrlInput(e.target.value)}
                   onKeyDown={(e) => {
@@ -1107,7 +1107,7 @@ export function RightSidebar() {
                     aria-label="Border width"
                     min={0}
                     max={40}
-                    className="w-20 bg-white border border-zinc-300 rounded-md text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500"
+                    className="w-20 bg-white border border-zinc-300 rounded-md text-base lg:text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500"
                     value={imageBorderWidth}
                     onChange={(e) =>
                       setSelectedImageBorder({ width: Math.max(0, parseInt(e.target.value, 10) || 0) })

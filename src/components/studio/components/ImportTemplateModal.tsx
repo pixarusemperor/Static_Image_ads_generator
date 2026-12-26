@@ -146,7 +146,7 @@ export function ImportTemplateModal({
                 type="text"
                 value={templateName}
                 onChange={(e) => setTemplateName(e.target.value)}
-                className="w-full px-3.5 py-2 rounded-xl border border-zinc-300 text-xs text-zinc-800 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none"
+                className="w-full px-3.5 py-2 rounded-xl border border-zinc-300 text-base lg:text-xs text-zinc-800 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none"
                 placeholder="e.g. Minimalist Tech Promo"
               />
             </div>
@@ -156,7 +156,7 @@ export function ImportTemplateModal({
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value as any)}
-                className="w-full px-3.5 py-2 rounded-xl border border-zinc-300 text-xs text-zinc-800 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none cursor-pointer bg-white"
+                className="w-full px-3.5 py-2 rounded-xl border border-zinc-300 text-base lg:text-xs text-zinc-800 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none cursor-pointer bg-white"
               >
                 <option value="direct-response">Direct-Response Product (CTR)</option>
                 <option value="publisher">Publisher / Tabloid News Card</option>

@@ -146,7 +146,7 @@ export function PagesBar() {
                   {renamingId === page.id ? (
                     <input
                       ref={renameRef}
-                      className="w-full text-center text-[10px] text-zinc-800 bg-zinc-100 border border-indigo-500 rounded px-1 py-0 outline-none"
+                      className="w-full text-center text-base lg:text-[10px] text-zinc-800 bg-zinc-100 border border-indigo-500 rounded px-1 py-0 outline-none"
                       value={renameValue}
                       onChange={(e) => setRenameValue(e.target.value)}
                       onBlur={finishRename}

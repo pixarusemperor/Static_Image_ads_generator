@@ -60,10 +60,24 @@ async function main() {
   const consoleErrors = [];
   const pageErrors = [];
   const httpErrors = [];
+  let trackingFonts = true;
+  const fontRequests = [];
   page.on('console', (msg) => {
     if (msg.type() === 'error') consoleErrors.push(msg.text());
   });
   page.on('pageerror', (err) => pageErrors.push(err.message || String(err)));
+  page.on('request', (req) => {
+    if (!trackingFonts) return;
+    try {
+      const url = new URL(req.url());
+      if (url.pathname === '/api/fonts' && url.searchParams.has('family')) {
+        const key = `${(url.searchParams.get('family') || '').toLowerCase()}:${url.searchParams.get('weight') || '400'}:${url.searchParams.get('style') || 'normal'}`;
+        fontRequests.push({ key, url: `${url.pathname}${url.search}` });
+      }
+    } catch {
+      // ignore invalid URLs
+    }
+  });
   page.on('response', (res) => {
     if (res.status() >= 400) httpErrors.push(`${res.status()} ${res.url()}`);
   });
@@ -176,6 +190,15 @@ async function main() {
     const footerTag = await fabricObject('footerTag');
     assert.ok(footerTag && footerTag.visible !== false, 'footer tag layer must be present and visible');
     assert.ok(footerTag.top + footerTag.height <= 1350, 'footer tag must sit inside 1080x1350 canvas');
+    trackingFonts = false;
+    const seenFontKeys = new Map();
+    const dupFonts = [];
+    for (const req of fontRequests) {
+      const prev = seenFontKeys.get(req.key);
+      if (prev) dupFonts.push(`${req.key} (${prev} vs ${req.url})`);
+      else seenFontKeys.set(req.key, req.url);
+    }
+    assert.equal(dupFonts.length, 0, `duplicate /api/fonts requests on cold Studio load: ${dupFonts.join(', ')}`);
     await page.screenshot({ path: path.join(SHOT_DIR, 'e2e-editor-before.png') });
 
     // c/d/g. Layers panel: select Background Image, replace from Assets; replace Circle Inset.
@@ -401,6 +424,8 @@ async function main() {
       const labels = [
         'Toggle tools panel',
         'Back to Gallery',
+        'Undo',
+        'Redo',
         'Export PNG',
         'Toggle properties panel',
       ];
@@ -496,31 +521,28 @@ async function main() {
     assert.ok(desktopHeadlinePoint, 'headline coordinates should be computable on desktop');
     await page.mouse.dblclick(desktopHeadlinePoint.x, desktopHeadlinePoint.y);
     await page.waitForTimeout(250);
-    const desktopEditState = await page.evaluate(() => ({
-      scrollX: window.scrollX,
-      scrollY: window.scrollY,
-      scrollWidth: document.documentElement.scrollWidth,
-      innerWidth: window.innerWidth,
-      isEditing: Boolean(document.querySelector('canvas')?.__fabricCanvas?.getActiveObject()?.isEditing),
-    }));
+    const desktopEditState = await page.evaluate(() => {
+      const fc = document.querySelector('canvas')?.__fabricCanvas;
+      const ao = fc?.getActiveObject();
+      const ht = ao?.hiddenTextarea || document.querySelector('textarea[data-fabric="textarea"]');
+      const htStyle = ht ? getComputedStyle(ht) : null;
+      return {
+        scrollX: window.scrollX,
+        scrollY: window.scrollY,
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+        isEditing: Boolean(ao?.isEditing),
+        htPos: htStyle?.position,
+        htFontSize: htStyle?.fontSize,
+      };
+    });
     assert.equal(desktopEditState.isEditing, true, 'double-clicking headline on desktop enters inline editing');
     assert.equal(desktopEditState.scrollY, 0, `desktop scrolled on text edit: ${JSON.stringify(desktopEditState)}`);
     assert.ok(desktopEditState.scrollWidth <= desktopEditState.innerWidth);
+    assert.equal(desktopEditState.htPos, 'fixed');
+    assert.equal(desktopEditState.htFontSize, '16px');
     await page.keyboard.press('Escape');
     await page.waitForTimeout(150);
-
-    // Regression: /api/studio/designs metadata list omits heavy canvas_json blobs by default.
-    const listCheck = await page.evaluate(async () => {
-      const res = await fetch('/api/studio/designs');
-      const rows = await res.json();
-      return {
-        status: res.status,
-        count: Array.isArray(rows) ? rows.length : -1,
-        anyCanvasBlob: Array.isArray(rows) ? rows.some((r) => Boolean(r.canvas_json)) : true,
-      };
-    });
-    assert.equal(listCheck.status, 200);
-    assert.equal(listCheck.anyCanvasBlob, false, 'GET /api/studio/designs must omit canvas_json blobs by default');
 
     // f. Dark fade is a smooth gradient and non-blocking; clicking canvas behind it selects photo.
     const fade = await fabricObject('fade-baked');
@@ -565,6 +587,22 @@ async function main() {
       const button = [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Save');
       return Boolean(button && !button.disabled);
     });
+
+    // Regression: /api/studio/designs metadata list returns saved design without canvas_json blobs.
+    const listCheck = await page.evaluate(async (savedId) => {
+      const res = await fetch('/api/studio/designs');
+      const rows = await res.json();
+      return {
+        status: res.status,
+        count: Array.isArray(rows) ? rows.length : -1,
+        hasSaved: Array.isArray(rows) ? rows.some((r) => r.id === savedId) : false,
+        anyCanvasBlob: Array.isArray(rows) ? rows.some((r) => Boolean(r.canvas_json)) : true,
+      };
+    }, savedDesign.id);
+    assert.equal(listCheck.status, 200);
+    assert.ok(listCheck.count >= 1, `expected at least 1 saved design in list, got ${listCheck.count}`);
+    assert.equal(listCheck.hasSaved, true, 'saved design must appear immediately after cache invalidation');
+    assert.equal(listCheck.anyCanvasBlob, false, 'GET /api/studio/designs must omit canvas_json blobs by default');
 
     await page.reload({ waitUntil: 'networkidle', timeout: 90000 });
     await page.waitForSelector('article', { timeout: 30000 });

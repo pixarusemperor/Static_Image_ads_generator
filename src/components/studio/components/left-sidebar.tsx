@@ -539,7 +539,7 @@ export function LeftSidebar() {
                                   setRenamingLayerIdx(null);
                                 }
                               }}
-                              className="flex-1 min-w-0 bg-white border border-indigo-500 rounded px-1 py-0.5 text-[11px] text-zinc-800 outline-none"
+                              className="flex-1 min-w-0 bg-white border border-indigo-500 rounded px-1 py-0.5 text-base lg:text-[11px] text-zinc-800 outline-none"
                             />
                           ) : (
                             <button

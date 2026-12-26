@@ -131,11 +131,66 @@ export function Toolbar() {
     setEditingName(false);
   };
 
+  const showMobileSyncBar =
+    !isOnline ||
+    syncStatus === 'offline-saved' ||
+    syncStatus === 'syncing' ||
+    syncStatus === 'error';
+
+  const renderSyncPill = (includeSaved: boolean) => (
+    <>
+      {(!isOnline || syncStatus === 'offline-saved') && (
+        <button
+          type="button"
+          onClick={retrySync}
+          className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-300 hover:bg-amber-100 cursor-pointer"
+          title={pendingSyncCount > 0 ? `${pendingSyncCount} change(s) saved locally — tap to retry sync` : 'Working offline — edits save locally'}
+        >
+          <WifiOff size={12} />
+          <span>{pendingSyncCount > 0 ? `Offline · ${pendingSyncCount} queued` : 'Offline'}</span>
+        </button>
+      )}
+      {isOnline && syncStatus === 'syncing' && (
+        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-semibold bg-sky-50 text-sky-700 border border-sky-200">
+          <RefreshCw size={11} className="animate-spin" />
+          <span>Syncing…</span>
+        </span>
+      )}
+      {includeSaved && isOnline && syncStatus === 'saved' && (
+        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+          <Cloud size={12} />
+          <span>Saved</span>
+        </span>
+      )}
+      {isOnline && syncStatus === 'error' && (
+        pendingSyncCount > 0 ? (
+          <button
+            type="button"
+            onClick={retrySync}
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-semibold bg-red-50 text-red-700 border border-red-200 hover:bg-red-100 cursor-pointer"
+            title={`${pendingSyncCount} change(s) failed to sync — tap to retry`}
+          >
+            <AlertCircle size={12} />
+            <span>Sync error</span>
+          </button>
+        ) : (
+          <span
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-semibold bg-red-50 text-red-700 border border-red-200"
+            title="Sync error — some changes could not be saved"
+          >
+            <AlertCircle size={12} />
+            <span>Sync error</span>
+          </span>
+        )
+      )}
+    </>
+  );
+
   return (
     <>
-      <div className="flex items-center justify-between gap-1.5 lg:gap-2 px-2 sm:px-4 py-2 bg-white border-b border-zinc-200 shrink-0 select-none">
+      <div className="flex items-center justify-between gap-1.5 xl:gap-2 px-2 xl:px-4 py-2 bg-white border-b border-zinc-200 shrink-0 select-none">
         {/* Left: Tools + Back + Home + Design name + Canvas size */}
-        <div className="flex items-center gap-1 sm:gap-2 lg:gap-3 min-w-0">
+        <div className="flex items-center gap-1 sm:gap-2 min-w-0">
           <button
             type="button"
             className="lg:hidden p-1.5 rounded-lg text-zinc-600 bg-zinc-100 border border-zinc-200 cursor-pointer hover:bg-zinc-200 shrink-0"
@@ -151,13 +206,13 @@ export function Toolbar() {
           {workbench?.onBackToGallery && (
             <button
               type="button"
-              className="inline-flex items-center gap-1 px-2 lg:px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-all cursor-pointer shrink-0"
+              className="inline-flex items-center gap-1 px-2 xl:px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-all cursor-pointer shrink-0"
               onClick={workbench.onBackToGallery}
               aria-label="Back to Gallery"
               title="Back to Gallery"
             >
               <ArrowLeft size={13} />
-              <span className="hidden sm:inline">Back to Gallery</span>
+              <span className="hidden sm:inline lg:hidden xl:inline">Back to Gallery</span>
             </button>
           )}
           <button
@@ -184,7 +239,7 @@ export function Toolbar() {
               />
             ) : (
               <span
-                className="hidden md:inline text-xs font-semibold text-zinc-700 cursor-pointer hover:text-zinc-900 transition-colors truncate max-w-[160px] xl:max-w-[240px]"
+                className="hidden md:inline lg:hidden xl:inline text-xs font-semibold text-zinc-700 cursor-pointer hover:text-zinc-900 transition-colors truncate max-w-[160px] xl:max-w-[240px]"
                 onDoubleClick={startRename}
                 title="Double click to rename"
               >
@@ -257,8 +312,8 @@ export function Toolbar() {
         </div>
 
         {/* Right: Zoom + Import as Template + Export + Save + Properties */}
-        <div className="flex items-center gap-1 lg:gap-2 shrink-0">
-          <div className="hidden lg:flex items-center gap-1 bg-zinc-50 rounded-lg p-0.5 border border-zinc-200">
+        <div className="flex items-center gap-1 xl:gap-2 shrink-0">
+          <div className="hidden lg:flex items-center gap-0.5 xl:gap-1 bg-zinc-50 rounded-lg p-0.5 border border-zinc-200">
             <button
               type="button"
               className="p-1 rounded text-zinc-500 hover:text-zinc-900 bg-transparent border-none cursor-pointer"
@@ -294,15 +349,15 @@ export function Toolbar() {
             </button>
           </div>
 
-          <div className="hidden lg:block w-px h-5 bg-zinc-200 mx-0.5" />
+          <div className="hidden xl:block w-px h-5 bg-zinc-200 mx-0.5" />
 
           {workbench && (
-            <div className="hidden xl:flex items-center gap-2">
+            <div className="hidden lg:flex items-center gap-1 xl:gap-2">
               <div className="relative inline-flex items-center">
                 <LayoutTemplate size={13} className="absolute left-2 text-indigo-500 pointer-events-none" />
                 <select
                   aria-label="Load Template or Sandha Preset"
-                  className="pl-7 pr-2 py-1.5 rounded-lg text-[11px] font-semibold border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 outline-none cursor-pointer max-w-[210px]"
+                  className="pl-7 pr-2 py-1.5 rounded-lg text-[11px] font-semibold border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 outline-none cursor-pointer max-w-[145px] xl:max-w-[210px]"
                   value={workbenchPicker}
                   onChange={(e) => handleWorkbenchLoad(e.target.value)}
                   title="Load Template or Sandha Preset into Studio"
@@ -329,7 +384,7 @@ export function Toolbar() {
 
               <button
                 type="button"
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-all cursor-pointer ${
+                className={`inline-flex items-center gap-1 xl:gap-1.5 px-2 xl:px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-all cursor-pointer shrink-0 ${
                   fadeBaked
                     ? 'border-indigo-500 bg-indigo-600 text-white hover:bg-indigo-700'
                     : 'border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50'
@@ -338,27 +393,32 @@ export function Toolbar() {
                 title="Toggle baked-text dark bottom fade overlay"
               >
                 <Moon size={13} />
-                <span>Dark fade {fadeBaked ? 'On' : 'Off'}</span>
+                <span>
+                  <span className="hidden xl:inline">Dark </span>fade {fadeBaked ? 'On' : 'Off'}
+                </span>
               </button>
 
-              <div className="w-px h-5 bg-zinc-200 mx-0.5" />
+              <div className="hidden xl:block w-px h-5 bg-zinc-200 mx-0.5" />
             </div>
           )}
 
           {/* Import to SuperAds Template Button */}
           <button
             type="button"
-            className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 hover:border-indigo-300 transition-all cursor-pointer shadow-sm"
+            className="hidden lg:inline-flex items-center gap-1 xl:gap-1.5 px-2 xl:px-3 py-1.5 rounded-lg text-xs font-semibold border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 hover:border-indigo-300 transition-all cursor-pointer shadow-sm shrink-0"
             onClick={() => setIsImportModalOpen(true)}
+            aria-label="Import as Template"
             title="Export this design as an automated SuperAds template contract"
           >
             <Sparkles size={14} className="text-indigo-600" />
-            <span>Import as Template</span>
+            <span>
+              <span className="hidden xl:inline">Import as </span>Template
+            </span>
           </button>
 
           <button
             type="button"
-            className="inline-flex items-center gap-1.5 px-2 lg:px-3 py-1.5 rounded-lg text-xs font-semibold border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 transition-all cursor-pointer shadow-sm shrink-0"
+            className="inline-flex items-center gap-1.5 px-2 xl:px-3 py-1.5 rounded-lg text-xs font-semibold border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 transition-all cursor-pointer shadow-sm shrink-0"
             onClick={exportPNG}
             aria-label="Export PNG"
             title="Export as PNG (1080×1350)"
@@ -369,7 +429,7 @@ export function Toolbar() {
 
           <button
             type="button"
-            className="inline-flex items-center gap-1.5 px-2.5 lg:px-3.5 py-1.5 rounded-lg text-xs font-semibold border-none cursor-pointer transition-all bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 shadow-sm shrink-0"
+            className="inline-flex items-center gap-1.5 px-2.5 xl:px-3.5 py-1.5 rounded-lg text-xs font-semibold border-none cursor-pointer transition-all bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 shadow-sm shrink-0"
             onClick={saveDesign}
             disabled={saving || canvasLoading || !activeDesign}
           >
@@ -396,52 +456,20 @@ export function Toolbar() {
 
           {/* Compact network & offline-sync pill */}
           <div aria-live="polite" className="hidden sm:flex items-center shrink-0">
-            {(!isOnline || syncStatus === 'offline-saved') && (
-              <button
-                type="button"
-                onClick={retrySync}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-300 hover:bg-amber-100 cursor-pointer"
-                title={pendingSyncCount > 0 ? `${pendingSyncCount} change(s) saved locally — tap to retry sync` : 'Working offline — edits save locally'}
-              >
-                <WifiOff size={12} />
-                <span>{pendingSyncCount > 0 ? `Offline · ${pendingSyncCount} queued` : 'Offline'}</span>
-              </button>
-            )}
-            {isOnline && syncStatus === 'syncing' && (
-              <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-semibold bg-sky-50 text-sky-700 border border-sky-200">
-                <RefreshCw size={11} className="animate-spin" />
-                <span>Syncing…</span>
-              </span>
-            )}
-            {isOnline && syncStatus === 'saved' && (
-              <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                <Cloud size={12} />
-                <span>Saved</span>
-              </span>
-            )}
-            {isOnline && syncStatus === 'error' && (
-              pendingSyncCount > 0 ? (
-                <button
-                  type="button"
-                  onClick={retrySync}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-semibold bg-red-50 text-red-700 border border-red-200 hover:bg-red-100 cursor-pointer"
-                  title={`${pendingSyncCount} change(s) failed to sync — tap to retry`}
-                >
-                  <AlertCircle size={12} />
-                  <span>Sync error</span>
-                </button>
-              ) : (
-                <span
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-semibold bg-red-50 text-red-700 border border-red-200"
-                  title="Sync error — some changes could not be saved"
-                >
-                  <AlertCircle size={12} />
-                  <span>Sync error</span>
-                </span>
-              )
-            )}
+            {renderSyncPill(true)}
           </div>
         </div>
+      </div>
+
+      <div
+        aria-live="polite"
+        className={`sm:hidden ${
+          showMobileSyncBar
+            ? 'flex items-center justify-center px-2 py-1 bg-zinc-50 border-b border-zinc-200 shrink-0'
+            : 'sr-only'
+        }`}
+      >
+        {showMobileSyncBar && renderSyncPill(false)}
       </div>
 
       <ImportTemplateModal

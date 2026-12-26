@@ -135,8 +135,10 @@ const DESIGNS_META_COLUMNS = 'id, name, width, height, thumbnail_url, created_at
 
 let designsMetaCache: { rows: StudioDesign[]; expiresAt: number } | null = null;
 let designsFullCache: { rows: StudioDesign[]; expiresAt: number } | null = null;
+let designsCacheGeneration = 0;
 
-export function invalidateStudioDesignsCache(): void {
+function invalidateStudioDesignsCache(): void {
+  designsCacheGeneration += 1;
   designsMetaCache = null;
   designsFullCache = null;
 }
@@ -144,8 +146,6 @@ export function invalidateStudioDesignsCache(): void {
 export interface ListStudioDesignsOptions {
   /** Include full `canvas_json` blobs (default true for server callers; false in GET list route). */
   includeCanvas?: boolean;
-  /** Skip the short read-through cache. */
-  bypassCache?: boolean;
 }
 
 export async function listStudioDesigns(
@@ -153,13 +153,12 @@ export async function listStudioDesigns(
 ): Promise<StudioDesign[]> {
   const includeCanvas = options.includeCanvas ?? true;
   const now = Date.now();
-  if (!options.bypassCache) {
-    const cached = includeCanvas ? designsFullCache : designsMetaCache;
-    if (cached && cached.expiresAt > now) {
-      return cached.rows;
-    }
+  const cached = includeCanvas ? designsFullCache : designsMetaCache;
+  if (cached && cached.expiresAt > now) {
+    return cached.rows;
   }
 
+  const generation = designsCacheGeneration;
   const supabase = getSupabaseClient();
   if (supabase) {
     try {
@@ -178,9 +177,11 @@ export async function listStudioDesigns(
           created_at: String(row.created_at ?? ''),
           updated_at: String(row.updated_at ?? ''),
         }));
-        const entry = { rows, expiresAt: now + DESIGNS_LIST_CACHE_TTL_MS };
-        if (includeCanvas) designsFullCache = entry;
-        else designsMetaCache = entry;
+        if (generation === designsCacheGeneration) {
+          const entry = { rows, expiresAt: Date.now() + DESIGNS_LIST_CACHE_TTL_MS };
+          if (includeCanvas) designsFullCache = entry;
+          else designsMetaCache = entry;
+        }
         return rows;
       }
     } catch {
@@ -312,12 +313,14 @@ export async function updateStudioDesign(
     if (error) {
       if (isNotFoundError(error)) {
         inMemoryDesigns.delete(id);
+        invalidateStudioDesignsCache();
         return null;
       }
       throw new Error(`Failed to update studio design: ${error.message}`);
     }
     if (!data) {
       inMemoryDesigns.delete(id);
+      invalidateStudioDesignsCache();
       return null;
     }
     const updated = data as StudioDesign;

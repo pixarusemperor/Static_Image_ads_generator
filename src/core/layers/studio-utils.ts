@@ -197,7 +197,7 @@ export function guardFabricHiddenTextarea(obj: unknown): boolean {
 
   if (!target.__hiddenTextareaGuarded) {
     target.__hiddenTextareaGuarded = true;
-    target._calcTextareaPosition = () => ({ left: '0px', top: '0px', fontSize: '0px' });
+    target._calcTextareaPosition = () => ({ left: '0px', top: '0px', fontSize: '16px' });
 
     if (typeof target.initHiddenTextarea === 'function') {
       const origInit = target.initHiddenTextarea.bind(target);
