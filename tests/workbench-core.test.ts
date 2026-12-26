@@ -247,6 +247,12 @@ test('deterministic compliance linter blocks tracking codes & Q49 leaks while wa
     brand: 'AZADI · Sandha Oil',
     conceptText: 'Un concept simple sans tiret long.',
     count: 12,
+    platePool: Array.from({ length: 12 }, (_, index) => ({
+      plateId: `test-plate-${index + 1}`,
+      filename: `test-plate-${index + 1}.jpg`,
+      url: `/api/presets/plate/test-plate-${index + 1}.jpg`,
+      status: 'clean' as const,
+    })),
   });
   const socialPost = twelveBatch.variants.find((v) => v.templateId === '3-b');
   assert.ok(socialPost, 'expected 3-b variant in 12-template batch');
