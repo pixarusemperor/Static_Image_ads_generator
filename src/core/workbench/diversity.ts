@@ -395,7 +395,7 @@ export function lintCompliance(
 
   // HARD BLOCK 2: Q49 cross-brand isolation (AZADI/Sandha <-> Safari)
   const forbiddenBrand = /safari/i.test(brand)
-    ? /azadi|sandha|bangala|bitter\s+cola|huile\s+indienne|inset-amber-cork|(?<![A-Za-z0-9])(w25|w68)(?![A-Za-z0-9])/gi
+    ? /azadi|sandha|bangala|bitter[\s_-]+cola|huile[\s_-]+indienne|inset-amber-cork|(?<![A-Za-z0-9])(w25|w68)(?![A-Za-z0-9])/gi
     : /safari/gi;
   let brandMatch: RegExpExecArray | null;
   while ((brandMatch = forbiddenBrand.exec(source)) !== null) {

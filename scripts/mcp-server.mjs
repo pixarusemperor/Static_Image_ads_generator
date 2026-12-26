@@ -16,6 +16,7 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 
@@ -76,7 +77,7 @@ function writeHubReviewAtomic({ id, status, note = '', brand = 'AZADI' }) {
     brand,
   };
   const next = { ...current, [id]: entry };
-  const tmp = `${target}.${process.pid}.${Date.now()}.tmp`;
+  const tmp = `${target}.${process.pid}.${Date.now()}.${crypto.randomBytes(4).toString('hex')}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(next, null, 2) + '\n', 'utf-8');
   fs.renameSync(tmp, target);
   return { id, entry, total: Object.keys(next).length, source: 'host-context-hub' };

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { getStateDir } from '@/lib/state-dir';
@@ -457,7 +458,7 @@ export function upsertReview(params: {
 
   const next: ReviewsMap = { ...current, [id]: entry };
   const target = reviewsFilePath();
-  const tmp = `${target}.${process.pid}.${Date.now()}.tmp`;
+  const tmp = `${target}.${process.pid}.${Date.now()}.${crypto.randomBytes(4).toString('hex')}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(next, null, 2) + '\n', 'utf-8');
   fs.renameSync(tmp, target);
 

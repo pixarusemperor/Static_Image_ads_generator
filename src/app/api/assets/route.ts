@@ -12,12 +12,17 @@ export async function GET(request: NextRequest) {
     if (!file) {
       return NextResponse.json({ error: 'Asset not found' }, { status: 404 });
     }
+    const headers: Record<string, string> = {
+      'Content-Type': file.mimeType,
+      'Cache-Control': 'private, max-age=3600',
+      'X-Content-Type-Options': 'nosniff',
+    };
+    if (file.mimeType === 'image/svg+xml') {
+      headers['Content-Disposition'] = 'attachment';
+    }
     return new NextResponse(new Uint8Array(file.buffer), {
       status: 200,
-      headers: {
-        'Content-Type': file.mimeType,
-        'Cache-Control': 'private, max-age=3600',
-      },
+      headers,
     });
   }
 
@@ -71,6 +76,9 @@ export async function POST(request: NextRequest) {
       const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
       if (!match) {
         return NextResponse.json({ error: 'Invalid data URL format' }, { status: 400 });
+      }
+      if (!match[1].toLowerCase().startsWith('image/')) {
+        return NextResponse.json({ error: 'Only image uploads are supported' }, { status: 400 });
       }
       const buffer = Buffer.from(match[2], 'base64');
       if (buffer.length === 0 || buffer.length > 25 * 1024 * 1024) {

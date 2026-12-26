@@ -61,12 +61,10 @@ function lookupAttachedAsset(
     if (ref.pathname.startsWith('/api/presets/plate/')) {
       const extracted = extractPlateFilename(ref.pathname);
       if (extracted) {
-        if (ref.dir) {
-          const keyed = byId.get(`${ref.dir}/${extracted}`);
-          if (keyed) return keyed;
-        }
-        return byId.get(extracted);
+        const matched = ref.dir ? byId.get(`${ref.dir}/${extracted}`) : byId.get(extracted);
+        if (matched && (matched.dir || '') === ref.dir) return matched;
       }
+      return undefined;
     } else if (ref.pathname === '/api/assets' && ref.file) {
       return byId.get(ref.file) || byId.get(`upload-${ref.file}`);
     }
@@ -92,8 +90,8 @@ function resolvePlatePool(
   };
   for (const asset of assets) {
     indexAsset(asset.id, asset);
-    indexAsset(asset.filename, asset);
-    if (asset.dir) indexAsset(`${asset.dir}/${asset.filename}`, asset);
+    if (!asset.dir) indexAsset(asset.filename, asset);
+    else indexAsset(`${asset.dir}/${asset.filename}`, asset);
     if (asset.url) {
       indexAsset(asset.url, asset);
       const normKey = normalizedUrlKey(asset.url);
