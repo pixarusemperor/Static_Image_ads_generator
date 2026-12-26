@@ -46,6 +46,8 @@ graph TD
 
 ## 2. MCP Server Configuration
 
+When `SUPERADS_PASSWORD` is configured on the server, set `SUPERADS_MCP_API_KEY` in the MCP process `env` so `scripts/mcp-server.mjs` sends `Authorization: Bearer <key>`. To override the default host context hub directory (`/root/Sandha_oil/context_hub`), set `SANDHA_CONTEXT_HUB_DIR`. See `.env.example` for the full list of variables.
+
 ### Claude Desktop Configuration
 Add the server definition to your `claude_desktop_config.json` (`~/.config/Claude/claude_desktop_config.json` or `%APPDATA%\Claude\claude_desktop_config.json`):
 
@@ -97,6 +99,8 @@ Add to `/home/stevenjossu/.gemini/antigravity-cli/mcp/static-ads-generator/confi
 ---
 
 ## 3. Tool Reference
+
+The examples below cover a subset of the original tools. See `scripts/mcp-server.mjs` for the authoritative schema of all 21 tools, including the 7 Sandha hub / workbench tools (`list_launched_ads`, `iterate_launched_ad`, `list_raw_plates`, `search_sandha_context`, `generate_diverse_variants`, `record_review`, `export_approved_batch`).
 
 ### 1. `list_templates`
 Discovers available ad templates, dimensions, categories, and editable variable fields.

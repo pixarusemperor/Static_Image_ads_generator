@@ -55,8 +55,6 @@ The deployed `superads` app has three disconnected editors (`Ad Generator` hardc
 
 ## Consequences
 
-> **Slice 1 scope note (2026-12-22):** Single founder password auth (`SUPERADS_PASSWORD`) is deferred to Slice 2 so AGY CLI and OpenCode keep working immediately, and the existing dark purple/indigo visual skin is kept for Slice 1 (neutral canvas chrome can be revisited later).
-
 - Zero deploy wipes of saved designs/drafts; zero unauthenticated exposure of the VPS agent subscription.
 - ~98% lower disk growth per batch.
 - Clean superseding chain (`0002`, `0005` → `0008`) and unambiguous shared terminology in `GLOSSARY.md`.

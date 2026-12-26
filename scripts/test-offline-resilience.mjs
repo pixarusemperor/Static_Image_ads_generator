@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 // Run directly against the TypeScript module using Node 22+ native type stripping
@@ -269,4 +270,139 @@ test('public/templates/thumbnails WebP assets exist and are >=10x smaller than P
   }
   const ratio = pngSum / webpSum;
   assert.ok(ratio >= 10, `Expected >=10x thumbnail reduction, got ${ratio.toFixed(1)}x`);
+});
+
+test('public/sw.js uses superads-v2, caches plate thumbs only, and returns 401 directly without stale cache', async () => {
+  const swPath = path.join(repoRoot, 'public/sw.js');
+  const swSource = fs.readFileSync(swPath, 'utf-8');
+  const listeners = new Map();
+  const cacheStore = new Map();
+  const fetchCalls = [];
+  let fetchHandler = async () => new Response('ok', { status: 200 });
+
+  function getBucket(name) {
+    if (!cacheStore.has(name)) cacheStore.set(name, new Map());
+    return cacheStore.get(name);
+  }
+
+  const cachesMock = {
+    open: async (name) => {
+      const bucket = getBucket(name);
+      return {
+        match: async (req) => {
+          const key = typeof req === 'string' ? req : req.url;
+          return bucket.get(key) || null;
+        },
+        put: async (req, res) => {
+          const key = typeof req === 'string' ? req : req.url;
+          bucket.set(key, res);
+        },
+        delete: async (req) => {
+          const key = typeof req === 'string' ? req : req.url;
+          return bucket.delete(key);
+        },
+      };
+    },
+    keys: async () => [...cacheStore.keys()],
+    delete: async (name) => cacheStore.delete(name),
+  };
+
+  const sandbox = {
+    URL,
+    Request,
+    Response,
+    Headers,
+    AbortController,
+    setTimeout,
+    clearTimeout,
+    caches: cachesMock,
+    fetch: async (req, init) => {
+      const url = typeof req === 'string' ? req : req.url;
+      fetchCalls.push(url);
+      return fetchHandler(url, init);
+    },
+    self: {
+      location: { origin: 'https://superads.test' },
+      addEventListener: (type, fn) => listeners.set(type, fn),
+      skipWaiting: () => {},
+      clients: { claim: () => {} },
+    },
+  };
+
+  vm.runInNewContext(swSource, sandbox, { filename: 'public/sw.js' });
+  assert.equal(vm.runInNewContext('CACHE_VERSION', sandbox), 'superads-v2');
+
+  const dispatchFetch = async (url, mode = 'cors') => {
+    let responsePromise = null;
+    const waitUntils = [];
+    const req = { url, method: 'GET', mode };
+    listeners.get('fetch')({
+      request: req,
+      respondWith: (p) => { responsePromise = p; },
+      waitUntil: (p) => { waitUntils.push(p); },
+    });
+    const res = responsePromise ? await responsePromise : null;
+    await Promise.allSettled(waitUntils);
+    return res;
+  };
+
+  const makeBasicResponse = (body, status = 200, url = '') => {
+    const res = new Response(body, { status });
+    Object.defineProperty(res, 'type', { value: 'basic' });
+    Object.defineProperty(res, 'url', { value: url });
+    return res;
+  };
+
+  const thumbUrl1 = 'https://superads.test/api/presets/plate/scene.jpg?thumb=1';
+  const thumbUrl2 = 'https://superads.test/api/presets/plate/scene_deadbeef.webp?dir=thumbs';
+  const origUrl1 = 'https://superads.test/api/presets/plate/scene.jpg';
+  const origUrl2 = 'https://superads.test/api/presets/plate/scene.webp';
+
+  fetchHandler = async (url) => makeBasicResponse(`bytes:${url}`, 200, url);
+
+  const t1First = await dispatchFetch(thumbUrl1);
+  assert.equal(await t1First.text(), `bytes:${thumbUrl1}`);
+  const callsAfterFirst = fetchCalls.length;
+  const t1Second = await dispatchFetch(thumbUrl1);
+  assert.equal(await t1Second.text(), `bytes:${thumbUrl1}`);
+  assert.equal(fetchCalls.length, callsAfterFirst, '?thumb=1 must hit cache-first');
+
+  const t2First = await dispatchFetch(thumbUrl2);
+  assert.equal(await t2First.text(), `bytes:${thumbUrl2}`);
+  const callsAfterT2 = fetchCalls.length;
+  const t2Second = await dispatchFetch(thumbUrl2);
+  assert.equal(await t2Second.text(), `bytes:${thumbUrl2}`);
+  assert.equal(fetchCalls.length, callsAfterT2, '?dir=thumbs must hit cache-first');
+
+  assert.equal(await dispatchFetch(origUrl1), null, 'full original .jpg plate must bypass SW cache-first');
+  assert.equal(await dispatchFetch(origUrl2), null, 'full original .webp plate must bypass SW cache-first');
+
+  const assetsUrl = 'https://superads.test/api/assets?brand=AZADI';
+  let lastSignal = null;
+  fetchHandler = async (url, init) => {
+    lastSignal = init?.signal || null;
+    return makeBasicResponse(JSON.stringify({ assets: ['cached'] }), 200, url);
+  };
+  const okRes = await dispatchFetch(assetsUrl);
+  assert.equal(okRes.status, 200);
+  assert.ok(lastSignal, 'network-first API fetch must pass AbortController signal');
+  assert.ok(cacheStore.get('superads-v2-api')?.has(assetsUrl));
+
+  fetchHandler = async () => { throw new Error('timeout'); };
+  const fallbackRes = await dispatchFetch(assetsUrl);
+  assert.equal(fallbackRes.status, 200, 'timeout/offline must fall back to cached 200');
+
+  fetchHandler = async (url) => makeBasicResponse(JSON.stringify({ error: 'unauthorized' }), 401, url);
+  const unauthRes = await dispatchFetch(assetsUrl);
+  assert.equal(unauthRes.status, 401, '401 on /api/assets must return 401 directly instead of stale cached 200');
+  assert.equal(cacheStore.get('superads-v2-api')?.has(assetsUrl), false, 'stale entry should be cleared on 401');
+
+  const designsUrl = 'https://superads.test/api/studio/designs';
+  fetchHandler = async (url) => makeBasicResponse(JSON.stringify({ designs: ['d1'] }), 200, url);
+  await dispatchFetch(designsUrl);
+  assert.ok(cacheStore.get('superads-v2-api')?.has(designsUrl));
+  fetchHandler = async (url) => makeBasicResponse(JSON.stringify({ error: 'unauthorized' }), 401, url);
+  const designsUnauth = await dispatchFetch(designsUrl);
+  assert.equal(designsUnauth.status, 401);
+  assert.equal(cacheStore.get('superads-v2-api')?.has(designsUrl), false, 'stale /api/studio/designs entry must be cleared on 401');
 });

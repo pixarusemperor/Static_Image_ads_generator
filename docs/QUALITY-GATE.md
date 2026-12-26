@@ -96,7 +96,10 @@ and fix what they find:
 - Keep all existing OpenDesign Studio power: multi-page, undo/redo, zoom/fit,
   duplicate, rename, shapes, alignment, drag/resize, and export.
 - Keep the existing dark purple/indigo Gallery visual skin.
-- No password auth yet (deferred to Slice 2).
+- Single-founder password auth (`SUPERADS_PASSWORD`) is enforced via
+  `src/lib/auth.ts` and `src/middleware.ts` (safe open rollout with warning
+  banner when unset; Bearer `SUPERADS_MCP_API_KEY` for MCP/headless clients;
+  `/api/health` stays unauthenticated). Never hardcode secrets.
 - Never trigger a manual Coolify deploy; deploys happen only through the
   existing `build-and-push.yml` workflow.
 - Preserve confidential brand separation and never invent claims or copy.

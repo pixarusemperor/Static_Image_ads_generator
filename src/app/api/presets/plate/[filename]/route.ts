@@ -1,19 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
 import fs from 'fs';
-import path from 'path';
-import { getPlateFilePath, sanitizePlateFilename } from '@/core/presets/plate-store';
+import {
+  resolvePlateFile,
+  sanitizePlateDir,
+  sanitizePlateFilename,
+} from '@/core/presets/plate-store';
 
 export const dynamic = 'force-dynamic';
 
-function contentTypeFor(filename: string): string {
-  const ext = path.extname(filename).toLowerCase();
-  if (ext === '.png') return 'image/png';
-  if (ext === '.webp') return 'image/webp';
-  return 'image/jpeg';
-}
+const IMMUTABLE_CACHE = 'public, max-age=31536000, immutable';
 
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   context: { params: Promise<{ filename: string }> }
 ) {
   const { filename: rawFilename } = await context.params;
@@ -29,17 +27,38 @@ export async function GET(
     return NextResponse.json({ error: 'Invalid plate filename' }, { status: 400 });
   }
 
-  const filePath = getPlateFilePath(filename);
-  if (!filePath) {
+  const rawDir = request.nextUrl.searchParams.get('dir');
+  const cleanDir = sanitizePlateDir(rawDir);
+  if (cleanDir === null) {
+    return NextResponse.json({ error: 'Invalid plate directory' }, { status: 400 });
+  }
+
+  const wantThumb = request.nextUrl.searchParams.get('thumb') === '1';
+  const resolved = resolvePlateFile(filename, { dir: cleanDir, thumb: wantThumb });
+  if (!resolved) {
     return NextResponse.json({ error: `Plate "${filename}" not found` }, { status: 404 });
   }
 
-  const buffer = fs.readFileSync(filePath);
+  const ifNoneMatch = request.headers.get('if-none-match');
+  if (ifNoneMatch && (ifNoneMatch === resolved.etag || ifNoneMatch === '*')) {
+    return new NextResponse(null, {
+      status: 304,
+      headers: {
+        ETag: resolved.etag,
+        'Cache-Control': IMMUTABLE_CACHE,
+      },
+    });
+  }
+
+  const buffer = fs.readFileSync(resolved.filePath);
   return new NextResponse(new Uint8Array(buffer), {
     status: 200,
     headers: {
-      'Content-Type': contentTypeFor(filename),
-      'Cache-Control': 'public, max-age=3600',
+      'Content-Type': resolved.contentType,
+      'Content-Length': String(buffer.length),
+      ETag: resolved.etag,
+      'Cache-Control': IMMUTABLE_CACHE,
+      'X-Plate-Variant': resolved.isThumb ? 'thumb-webp' : 'original',
     },
   });
 }
