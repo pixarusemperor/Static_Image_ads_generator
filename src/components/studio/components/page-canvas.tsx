@@ -34,13 +34,12 @@ export function PageCanvas({ page, isActive, width, height, onActivate }: PageCa
       preserveObjectStacking: true,
       selection: true,
       controlsAboveOverlay: true,
+      enableRetinaScaling: true,
     });
 
-    // Retina rendering
-    const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-    c.setDimensions({ width: width * dpr, height: height * dpr }, { cssOnly: false });
-    c.setDimensions({ width, height }, { cssOnly: true });
-    c.setViewportTransform([dpr, 0, 0, dpr, 0, 0]);
+    // Keep logical Fabric dimensions at width x height; Fabric handles Retina DPR natively.
+    c.setDimensions({ width, height });
+    c.setViewportTransform([1, 0, 0, 1, 0, 0]);
 
     // Custom control styling
     const CONTROL_STYLE = {
@@ -144,10 +143,8 @@ export function PageCanvas({ page, isActive, width, height, onActivate }: PageCa
   useEffect(() => {
     const c = fabricRef.current;
     if (!c) return;
-    const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-    c.setDimensions({ width: width * dpr, height: height * dpr }, { cssOnly: false });
-    c.setDimensions({ width, height }, { cssOnly: true });
-    c.setViewportTransform([dpr, 0, 0, dpr, 0, 0]);
+    c.setDimensions({ width, height });
+    c.setViewportTransform([1, 0, 0, 1, 0, 0]);
     c.requestRenderAll();
   }, [width, height]);
 

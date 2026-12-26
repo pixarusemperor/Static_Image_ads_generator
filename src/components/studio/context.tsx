@@ -11,11 +11,22 @@ export interface CanvasSize {
 }
 
 export const CANVAS_SIZES: CanvasSize[] = [
-  { label: 'LinkedIn Square', width: 1080, height: 1080 },
-  { label: 'LinkedIn Landscape', width: 1200, height: 627 },
-  { label: 'LinkedIn Portrait', width: 1200, height: 1500 },
-  { label: 'Instagram Story', width: 1080, height: 1920 },
+  { label: '4:5 Meta Feed', width: 1080, height: 1350 },
+  { label: '1:1 Square', width: 1080, height: 1080 },
+  { label: '9:16 Story / Reel', width: 1080, height: 1920 },
+  { label: '1.91:1 Link Ad', width: 1200, height: 628 },
 ];
+
+export type AdElementKind =
+  | 'red-circle'
+  | 'red-arrow'
+  | 'badge-actu'
+  | 'badge-info'
+  | 'badge-alerte'
+  | 'badge-nouveau'
+  | 'underline-bar'
+  | 'whatsapp-bubble'
+  | 'dark-scrim';
 
 export interface EditorLayer {
   index: number;
@@ -35,6 +46,8 @@ export interface EditorContextValue {
   setActiveCanvas: (pageId: string) => void;
   activeCanvasId: string | null;
   canvas: fabric.Canvas | null;
+  canvasLoading: boolean;
+  exportError: string | null;
   selectedObject: fabric.FabricObject | null;
   layers: EditorLayer[];
   canvasWidth: number;
@@ -47,17 +60,28 @@ export interface EditorContextValue {
   // Canvas actions
   addText: (preset: 'heading' | 'subheading' | 'body') => void;
   addShape: (type: 'rect' | 'circle' | 'line' | 'triangle') => void;
+  addAdElement: (kind: AdElementKind) => void;
   addImage: (url: string) => void;
   setBackground: (type: 'color' | 'gradient' | 'image', value: string) => void;
   updateSelectedObject: (props: Record<string, unknown>) => void;
   replaceSelectedImage: (url: string) => Promise<void>;
   setSelectedImageFit: (mode: 'cover' | 'contain' | 'fill') => void;
   setSelectedImageBorder: (props: { color?: string; width?: number }) => void;
+  toggleSelectedImageCircleMask: () => void;
+  setSelectedImageFilters: (filters: {
+    brightness?: number;
+    contrast?: number;
+    saturation?: number;
+  }) => void;
   updateSelectedText: (rawText: string, highlightColor?: string) => void;
+  alignSelected: (alignment: 'left' | 'center-h' | 'right' | 'top' | 'center-v' | 'bottom') => void;
   selectLayer: (index: number) => void;
   toggleLayerVisibility: (index: number) => void;
   toggleLayerLock: (index: number) => void;
   moveLayer: (index: number, direction: 1 | -1) => void;
+  renameLayer: (index: number, name: string) => void;
+  duplicateLayer: (index: number) => Promise<void>;
+  deleteLayer: (index: number) => void;
   duplicateSelected: () => Promise<void>;
   deleteSelected: () => void;
   undo: () => void;
@@ -72,6 +96,12 @@ export interface EditorContextValue {
   getCanvasJSON: () => string;
   getCanvasJSONForPage: (pageId: string) => string;
   loadTemplate: (template: Template) => void;
+
+  // Responsive drawer state
+  mobileLeftOpen: boolean;
+  setMobileLeftOpen: (open: boolean) => void;
+  mobileRightOpen: boolean;
+  setMobileRightOpen: (open: boolean) => void;
 
   // Navigation / View
   navigate: (to: string) => void;
@@ -108,7 +138,9 @@ export interface EditorContextValue {
   // Workbench bridge (optional, added by the Gallery screen)
   workbench?: WorkbenchStudioConfig;
   fadeBaked: boolean;
+  fadeOpacity: number;
   setFadeBakedRaw: (value: boolean) => void;
+  setFadeOpacity: (opacity: number) => void;
   toggleFadeBaked: () => void;
 
   // State

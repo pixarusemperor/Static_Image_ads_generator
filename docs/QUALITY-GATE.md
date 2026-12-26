@@ -46,13 +46,17 @@ E2E_BASE_URL=http://127.0.0.1:3000 npm run test:e2e
   - **b.** `Edit` opens Studio at **Fit** zoom with the complete `1080×1350`
     card visible inside `1440×900` (footer tag included).
   - **c.** **Layers** → hide/show, lock/unlock, and reorder controls mutate the
-    live Fabric canvas, then **Background Image** → **Replace from Assets**
-    changes the Fabric background image `src`.
+    live Fabric canvas; `/api/presets/plate/` backgrounds load with `?preview=1`;
+    then **Background Image** → **Replace from Assets** changes the Fabric
+    background image `src` (using `?preview=1` for non-thumb plate URLs).
   - **d.** **Layers** → **Circle Inset** → **Replace from Assets** changes the
     inset image `src` and keeps its circular clip path.
   - **e.** **Layers** → **Headline Text** → changes font to `Bebas Neue`, edits
-    text while preserving the `[highlight]` span, and changes the highlight
-    color with the rendered Fabric styles updated.
+    text while preserving the `[highlight]` span (and pressing `Backspace` inside
+    `#studio-text-markup` does not delete the layer), changes the highlight
+    color with rendered Fabric styles updated, adds and deletes a **Red Circle**
+    markup element from the **Elements** tab, and checks that a `390×844` mobile
+    viewport collapses sidebars so the canvas stays visible.
   - **f.** **Dark Fade Overlay** is a smooth bottom-to-top alpha gradient with
     `selectable: false` and `evented: false`; clicking through it over the photo
     selects the background image.

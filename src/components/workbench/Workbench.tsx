@@ -25,7 +25,7 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
-import { OpenDesignStudio } from '@/components/studio/OpenDesignStudio';
+import dynamic from 'next/dynamic';
 import {
   enqueueMutation,
   flushQueue,
@@ -33,14 +33,29 @@ import {
   readQueue,
   writeCache,
 } from '@/components/studio/lib/offline-store';
+import type { Design, Page } from '@/components/studio/types';
 import { TEMPLATE_GROUPS, TEMPLATES_REGISTRY } from '@/components/templates/template-registry';
 import type { TemplateGroupId } from '@/components/templates/template-registry';
 import { toFabricCanvasJson, toStudioDesign } from '@/core/layers/to-studio-design';
 import { buildZipArchive, ZipEntryInput } from '@/lib/zip';
 import type { BulkPrompt, ComplianceIssue } from '@/core/workbench/diversity';
 import { VariantPreview } from './VariantPreview';
-import { AssetDrawer, WorkbenchAsset } from './AssetDrawer';
-import { LaunchedAdItem, LaunchedAdsDrawer } from './LaunchedAdsDrawer';
+import type { WorkbenchAsset } from './AssetDrawer';
+import type { LaunchedAdItem } from './LaunchedAdsDrawer';
+
+// Lazy-load heavy Studio (Fabric.js) and drawers so Gallery initial JS stays tiny.
+const OpenDesignStudio = dynamic(
+  () => import('@/components/studio/OpenDesignStudio').then((m) => m.OpenDesignStudio),
+  { ssr: false }
+);
+const AssetDrawer = dynamic(
+  () => import('./AssetDrawer').then((m) => m.AssetDrawer),
+  { ssr: false }
+);
+const LaunchedAdsDrawer = dynamic(
+  () => import('./LaunchedAdsDrawer').then((m) => m.LaunchedAdsDrawer),
+  { ssr: false }
+);
 
 const BRANDS = ['AZADI · Sandha Oil', 'Safari'] as const;
 type BrandName = (typeof BRANDS)[number];
@@ -308,6 +323,7 @@ export function Workbench() {
   const [openingStudio, setOpeningStudio] = useState(false);
   const [studioOpen, setStudioOpen] = useState(false);
   const [studioDesignId, setStudioDesignId] = useState<string | null>(null);
+  const [studioInitialDesign, setStudioInitialDesign] = useState<(Design & { pages?: Page[] }) | null>(null);
   const [tasteSummary, setTasteSummary] = useState<{
     topKeptAngles: string[];
     topKeptTemplates: string[];
@@ -353,7 +369,7 @@ export function Workbench() {
     };
   }, [drainOutbox, refreshQueueCount]);
 
-  // Load health (authConfigured + hubMounted)
+  // Load health (authConfigured + hubMounted) + idle prefetch Studio chunk
   useEffect(() => {
     let cancelled = false;
     fetch('/api/health')
@@ -362,8 +378,12 @@ export function Workbench() {
         if (!cancelled && data) setHealth(data as HealthInfo);
       })
       .catch(() => undefined);
+    const prefetchTimer = setTimeout(() => {
+      void import('@/components/studio/OpenDesignStudio');
+    }, 1500);
     return () => {
       cancelled = true;
+      clearTimeout(prefetchTimer);
     };
   }, []);
 
@@ -1005,6 +1025,7 @@ export function Workbench() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to open Studio');
+      setStudioInitialDesign(data as Design & { pages?: Page[] });
       setStudioDesignId(data.id);
       setStudioOpen(true);
     } catch (err) {
@@ -1098,6 +1119,7 @@ export function Workbench() {
         <OpenDesignStudio
           key={studioDesignId}
           initialDesignId={studioDesignId}
+          initialDesign={studioInitialDesign}
           workbench={{
             brand,
             templates: TEMPLATES_REGISTRY.map((template) => ({

@@ -117,6 +117,8 @@ export const TemplateLadbible237: React.FC<TemplateLadbible237Props> = ({
         <img
           src={backgroundImage}
           alt="Background Plate"
+          loading="lazy"
+          decoding="async"
           style={{
             width: '100%',
             height: '100%',
@@ -170,6 +172,8 @@ export const TemplateLadbible237: React.FC<TemplateLadbible237Props> = ({
             <img
               src={insetImage}
               alt="Mystery Oil Inset"
+              loading="lazy"
+              decoding="async"
               style={{
                 width: '100%',
                 height: '100%',

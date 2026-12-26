@@ -33,6 +33,19 @@ function normalizedUrl(value, base = BASE_URL) {
   }
 }
 
+function expectedEditorPlateUrl(value, base = BASE_URL) {
+  try {
+    const url = new URL(value, base);
+    if (url.pathname.startsWith('/api/presets/plate/') && url.searchParams.get('dir') !== 'thumbs') {
+      url.searchParams.delete('thumb');
+      url.searchParams.set('preview', '1');
+    }
+    return `${url.pathname}${url.search}`;
+  } catch {
+    return String(value || '');
+  }
+}
+
 async function main() {
   fs.mkdirSync(SHOT_DIR, { recursive: true });
   const chromePath = findChrome();
@@ -229,15 +242,20 @@ async function main() {
       const fc = document.querySelector('canvas')?.__fabricCanvas;
       return fc?.getObjects().find((o) => o.role === 'background')?.imageFit === 'cover';
     });
-    const beforeBg = normalizedUrl((await fabricObject('background')).src);
+    const beforeBgRaw = (await fabricObject('background')).src;
+    if (beforeBgRaw.includes('/api/presets/plate/')) {
+      assert.ok(beforeBgRaw.includes('preview=1'), `expected ?preview=1 editing preview URL, got ${beforeBgRaw}`);
+    }
+    const beforeBg = normalizedUrl(beforeBgRaw);
     await page.getByRole('button', { name: 'Replace from Assets' }).click();
     await page.waitForSelector('[data-testid="asset-option"]', { timeout: 20000 });
     const bgOptions = await page.locator('[data-testid="asset-option"]').evaluateAll((els) =>
       els.map((el) => el.getAttribute('data-asset-url') || '')
     );
-    const bgOptionIndex = bgOptions.findIndex((url) => url && normalizedUrl(url) !== beforeBg);
+    const bgOptionIndex = bgOptions.findIndex((url) => url && expectedEditorPlateUrl(url) !== beforeBg);
     assert.ok(bgOptionIndex >= 0, 'expected a different asset option for background');
     const chosenBg = bgOptions[bgOptionIndex];
+    const expectedBg = expectedEditorPlateUrl(chosenBg);
     await page.locator('[data-testid="asset-option"]').nth(bgOptionIndex).click();
     await page.waitForFunction(
       (expected) => {
@@ -250,12 +268,12 @@ async function main() {
           return raw === expected;
         }
       },
-      normalizedUrl(chosenBg),
+      expectedBg,
       { timeout: 20000 }
     );
     const afterBg = normalizedUrl((await fabricObject('background')).src);
     assert.notEqual(afterBg, beforeBg, 'background image src must change after Replace from Assets');
-    assert.equal(afterBg, normalizedUrl(chosenBg));
+    assert.equal(afterBg, expectedBg);
 
     // Select Circle Inset -> border controls + Replace from Assets -> src changes and clipPath stays.
     await page.locator('[data-testid="layer-row"][data-layer-role="insetImage"] button').first().click();
@@ -274,9 +292,10 @@ async function main() {
     const insetOptions = await page.locator('[data-testid="asset-option"]').evaluateAll((els) =>
       els.map((el) => el.getAttribute('data-asset-url') || '')
     );
-    const insetOptionIndex = insetOptions.findIndex((url) => url && normalizedUrl(url) !== beforeInset);
+    const insetOptionIndex = insetOptions.findIndex((url) => url && expectedEditorPlateUrl(url) !== beforeInset);
     assert.ok(insetOptionIndex >= 0, 'expected a different asset option for circle inset');
     const chosenInset = insetOptions[insetOptionIndex];
+    const expectedInset = expectedEditorPlateUrl(chosenInset);
     await page.locator('[data-testid="asset-option"]').nth(insetOptionIndex).click();
     await page.waitForFunction(
       (expected) => {
@@ -289,12 +308,12 @@ async function main() {
           return raw === expected;
         }
       },
-      normalizedUrl(chosenInset),
+      expectedInset,
       { timeout: 20000 }
     );
     const insetAfter = await fabricObject('insetImage');
     assert.notEqual(normalizedUrl(insetAfter.src), beforeInset, 'inset image src must change after replacement');
-    assert.equal(normalizedUrl(insetAfter.src), normalizedUrl(chosenInset));
+    assert.equal(normalizedUrl(insetAfter.src), expectedInset);
     assert.equal(insetAfter.clipPath, true, 'circle inset keeps its circular clip after replacement');
 
     // e. Headline Text: change font, edit text keeping [highlight], adjust highlight color.
@@ -310,7 +329,17 @@ async function main() {
       { timeout: 20000 }
     );
     const newHeadlineMarkup = 'E2E TEST [HIGHLIGHT VERT] DOUALA';
-    await page.locator('#studio-text-markup').fill(newHeadlineMarkup);
+    const textInput = page.locator('#studio-text-markup');
+    await textInput.fill(newHeadlineMarkup);
+    // Regression: Backspace inside the sidebar textarea MUST NOT delete the Headline layer from canvas!
+    await textInput.focus();
+    await page.keyboard.press('Backspace');
+    await page.waitForTimeout(100);
+    const headlineStillPresent = await page.evaluate(() =>
+      Boolean(document.querySelector('canvas')?.__fabricCanvas?.getObjects().find((o) => o.role === 'headline'))
+    );
+    assert.equal(headlineStillPresent, true, 'Backspace inside #studio-text-markup must not delete the Headline layer');
+    await textInput.fill(newHeadlineMarkup);
     await page.waitForFunction(
       () => {
         const fc = document.querySelector('canvas')?.__fabricCanvas;
@@ -345,6 +374,29 @@ async function main() {
     assert.equal(headlineAfter.rawText, newHeadlineMarkup);
     assert.equal(headlineAfter.highlightColor.toLowerCase(), '#00ff00');
     await page.screenshot({ path: path.join(SHOT_DIR, 'e2e-editor-after.png') });
+
+    // Add one-click Meta ad markup element (Red Circle) via Elements tab.
+    await page.locator('button[title="Elements"]').click();
+    await page.locator('[data-testid="add-element-red-circle"]').click();
+    await page.waitForFunction(
+      () => Boolean(document.querySelector('canvas')?.__fabricCanvas?.getObjects().find((o) => o.role === 'markup-circle')),
+      null,
+      { timeout: 10000 }
+    );
+    // Remove added markup before saving so the reload check stays focused on core layers.
+    await page.getByRole('button', { name: 'Delete object' }).click();
+
+    // e. Mobile viewport (390x844): sidebars collapse by default so the canvas is visible & interactive.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(300);
+    const mobileCanvasBox = await page.locator('canvas').first().boundingBox();
+    assert.ok(mobileCanvasBox, 'canvas must be rendered on mobile viewport');
+    assert.ok(
+      mobileCanvasBox.x >= 0 && mobileCanvasBox.x < 390 && mobileCanvasBox.width >= 200,
+      `canvas should be visible on 390x844 mobile viewport, got ${JSON.stringify(mobileCanvasBox)}`
+    );
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForTimeout(300);
 
     // f. Dark fade is a smooth gradient and non-blocking; clicking canvas behind it selects photo.
     const fade = await fabricObject('fade-baked');
@@ -429,16 +481,16 @@ async function main() {
         );
       },
       {
-        bg: normalizedUrl(chosenBg),
-        inset: normalizedUrl(chosenInset),
+        bg: expectedBg,
+        inset: expectedInset,
         markup: newHeadlineMarkup,
       },
       { timeout: 30000 }
     );
     const reloadedBg = await fabricObject('background');
-    assert.equal(normalizedUrl(reloadedBg.src), normalizedUrl(chosenBg), 'background edit persisted after reload');
+    assert.equal(normalizedUrl(reloadedBg.src), expectedBg, 'background edit persisted after reload');
     const reloadedInset = await fabricObject('insetImage');
-    assert.equal(normalizedUrl(reloadedInset.src), normalizedUrl(chosenInset), 'inset edit persisted after reload');
+    assert.equal(normalizedUrl(reloadedInset.src), expectedInset, 'inset edit persisted after reload');
     const reloadedHeadline = await fabricObject('headline');
     assert.equal(reloadedHeadline.fontFamily, 'Bebas Neue', 'font persisted after reload');
     assert.equal(reloadedHeadline.rawText, newHeadlineMarkup, 'highlight markup persisted after reload');

@@ -1,11 +1,14 @@
 import fs from 'fs';
 import path from 'path';
+import { withPlatePreviewParam } from '../layers/studio-utils.ts';
+
+export { withPlatePreviewParam };
 
 export const PLATE_ROUTE_PREFIX = '/api/presets/plate/';
 export const PLATE_TOKEN_PREFIX = '{{SANDHA_PLATE_DIR}}/';
 
-export type AllowedPlateDir = '' | 'launched' | 'fresh_agy' | 'thumbs';
-const ALLOWED_PLATE_DIRS = new Set<string>(['', 'launched', 'fresh_agy', 'thumbs']);
+export type AllowedPlateDir = '' | 'launched' | 'fresh_agy' | 'thumbs' | 'previews';
+const ALLOWED_PLATE_DIRS = new Set<string>(['', 'launched', 'fresh_agy', 'thumbs', 'previews']);
 
 export function getSandhaPlateDir(): string {
   return (process.env.SANDHA_PLATE_DIR || '').trim();
@@ -72,20 +75,20 @@ export interface ResolvedPlateFile {
   filePath: string;
   contentType: string;
   isThumb: boolean;
+  isPreview: boolean;
   size: number;
   mtimeMs: number;
   etag: string;
 }
 
 /**
- * Safely resolves a plate image or its pre-generated WebP thumbnail inside SANDHA_PLATE_DIR.
- * Subdirectories are strictly allowlisted (`''`, `'launched'`, `'fresh_agy'`, `'thumbs'`; `'root'` maps to `''`).
- * When `thumb` is true, checks `thumbs/<stem>.webp` (per-dir, dir-prefixed, and root) and hash-suffixed
- * `thumbs/<stem>_<hash>.webp` first, then falls back to the original file.
+ * Safely resolves a plate image, its 1080px WebP editing preview (`previews/<stem>.webp`),
+ * or its small WebP thumbnail (`thumbs/<stem>.webp`) inside SANDHA_PLATE_DIR.
+ * Subdirectories are strictly allowlisted (`''`, `'launched'`, `'fresh_agy'`, `'thumbs'`, `'previews'`; `'root'` maps to `''`).
  */
 export function resolvePlateFile(
   filename: string,
-  options: { dir?: string | null; thumb?: boolean } = {}
+  options: { dir?: string | null; thumb?: boolean; preview?: boolean } = {}
 ): ResolvedPlateFile | null {
   const cleanName = sanitizePlateFilename(filename);
   if (!cleanName) return null;
@@ -101,19 +104,38 @@ export function resolvePlateFile(
     if (cleanDir && !searchDir.startsWith(resolvedBase + path.sep)) return null;
 
     const stem = cleanName.replace(/\.[^.]+$/, '');
-    const thumbFilename = `${stem}.webp`;
+    const webpFilename = `${stem}.webp`;
 
     let chosenPath: string | null = null;
     let isThumb = false;
+    let isPreview = false;
 
-    if (options.thumb) {
+    if (options.preview && cleanDir !== 'thumbs' && cleanDir !== 'previews') {
+      const previewCandidates = cleanDir
+        ? [
+            path.resolve(searchDir, 'previews', webpFilename),
+            path.resolve(resolvedBase, 'previews', `${cleanDir}__${webpFilename}`),
+            path.resolve(resolvedBase, 'previews', webpFilename),
+          ]
+        : [path.resolve(resolvedBase, 'previews', webpFilename)];
+
+      for (const candidate of previewCandidates) {
+        if (isSafeFileInside(resolvedBase, candidate)) {
+          chosenPath = candidate;
+          isPreview = true;
+          break;
+        }
+      }
+    }
+
+    if (!chosenPath && options.thumb && !options.preview) {
       const thumbCandidates = cleanDir
         ? [
-            path.resolve(searchDir, 'thumbs', thumbFilename),
-            path.resolve(resolvedBase, 'thumbs', `${cleanDir}__${thumbFilename}`),
-            path.resolve(resolvedBase, 'thumbs', thumbFilename),
+            path.resolve(searchDir, 'thumbs', webpFilename),
+            path.resolve(resolvedBase, 'thumbs', `${cleanDir}__${webpFilename}`),
+            path.resolve(resolvedBase, 'thumbs', webpFilename),
           ]
-        : [path.resolve(resolvedBase, 'thumbs', thumbFilename)];
+        : [path.resolve(resolvedBase, 'thumbs', webpFilename)];
 
       for (const candidate of thumbCandidates) {
         if (isSafeFileInside(resolvedBase, candidate)) {
@@ -156,16 +178,19 @@ export function resolvePlateFile(
       if (isSafeFileInside(resolvedBase, originalCandidate)) {
         chosenPath = originalCandidate;
         isThumb = false;
+        isPreview = false;
       }
     }
 
     if (!chosenPath) return null;
     const stat = fs.statSync(chosenPath);
-    const etag = `"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}-${isThumb ? 't' : 'o'}"`;
+    const variantTag = isPreview ? 'p' : isThumb ? 't' : 'o';
+    const etag = `"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}-${variantTag}"`;
     return {
       filePath: chosenPath,
-      contentType: isThumb ? 'image/webp' : contentTypeForPlate(chosenPath),
+      contentType: isThumb || isPreview ? 'image/webp' : contentTypeForPlate(chosenPath),
       isThumb,
+      isPreview,
       size: stat.size,
       mtimeMs: stat.mtimeMs,
       etag,
@@ -177,12 +202,13 @@ export function resolvePlateFile(
 
 export function buildPlateUrl(
   filename: string,
-  options: { dir?: string | null; thumb?: boolean } = {}
+  options: { dir?: string | null; thumb?: boolean; preview?: boolean } = {}
 ): string {
   const cleanDir = sanitizePlateDir(options.dir);
   const params = new URLSearchParams();
   if (cleanDir) params.set('dir', cleanDir);
-  if (options.thumb) params.set('thumb', '1');
+  if (options.preview) params.set('preview', '1');
+  else if (options.thumb) params.set('thumb', '1');
   const query = params.toString();
   return `${PLATE_ROUTE_PREFIX}${encodeURIComponent(filename)}${query ? `?${query}` : ''}`;
 }

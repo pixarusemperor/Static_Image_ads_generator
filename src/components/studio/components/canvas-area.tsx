@@ -4,6 +4,7 @@ import React, { useRef, useEffect, useState } from 'react';
 import { Plus, Copy, Trash2 } from 'lucide-react';
 import { useEditor } from '../context';
 import { PageCanvas } from './page-canvas';
+import { computeFitScale } from '@/core/layers/studio-utils';
 
 export function CanvasArea() {
   const {
@@ -12,6 +13,8 @@ export function CanvasArea() {
     setActiveCanvas,
     canvasWidth,
     canvasHeight,
+    canvasLoading,
+    exportError,
     zoom,
     setZoomRaw,
     setFitScale,
@@ -23,18 +26,18 @@ export function CanvasArea() {
 
   const wrapperRef = useRef<HTMLDivElement>(null);
   const pageRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const zoomRef = useRef(zoom);
+  const fitScaleRef = useRef(0.58);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const renameRef = useRef<HTMLInputElement>(null);
 
-  // Calculate fit scale (both axes) on mount & resize
   useEffect(() => {
     const wrapper = wrapperRef.current;
     if (!wrapper) return;
-    const padding = 120;
-    const availW = Math.max(wrapper.clientWidth - padding, 100);
-    const availH = Math.max(wrapper.clientHeight - padding, 100);
-    const fit = Math.min(availW / canvasWidth, availH / canvasHeight, 1);
+    const fit = computeFitScale(wrapper.clientWidth, wrapper.clientHeight, canvasWidth, canvasHeight);
+    fitScaleRef.current = fit;
+    zoomRef.current = fit;
     setFitScale(fit);
     setZoomRaw(fit);
   }, [canvasWidth, canvasHeight, setFitScale, setZoomRaw]);
@@ -43,18 +46,19 @@ export function CanvasArea() {
     const wrapper = wrapperRef.current;
     if (!wrapper) return;
     const obs = new ResizeObserver(() => {
-      const padding = 120;
-      const availW = Math.max(wrapper.clientWidth - padding, 100);
-      const availH = Math.max(wrapper.clientHeight - padding, 100);
-      const fit = Math.min(availW / canvasWidth, availH / canvasHeight, 1);
+      const fit = computeFitScale(wrapper.clientWidth, wrapper.clientHeight, canvasWidth, canvasHeight);
+      const prevFit = fitScaleRef.current;
+      fitScaleRef.current = fit;
       setFitScale(fit);
+      if (Math.abs(zoomRef.current - prevFit) < 0.02) {
+        zoomRef.current = fit;
+        setZoomRaw(fit);
+      }
     });
     obs.observe(wrapper);
     return () => obs.disconnect();
-  }, [canvasWidth, canvasHeight, setFitScale]);
+  }, [canvasWidth, canvasHeight, setFitScale, setZoomRaw]);
 
-  // Cmd+wheel zoom towards mouse position
-  const zoomRef = useRef(zoom);
   useEffect(() => {
     zoomRef.current = zoom;
   }, [zoom]);
@@ -115,9 +119,25 @@ export function CanvasArea() {
   return (
     <div
       ref={wrapperRef}
-      className="flex-1 overflow-auto"
+      className="relative flex-1 overflow-auto"
       style={{ background: '#E8EAEF' }}
     >
+      {exportError && (
+        <div
+          role="alert"
+          className="sticky top-2 z-20 mx-auto max-w-md px-3 py-2 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 shadow-sm text-center"
+        >
+          {exportError}
+        </div>
+      )}
+      {canvasLoading && (
+        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-[#E8EAEF]/70 backdrop-blur-[1px]">
+          <div className="inline-flex items-center gap-2 rounded-xl bg-white border border-zinc-200 px-3.5 py-2 shadow-md text-xs font-medium text-zinc-700">
+            <span className="w-3.5 h-3.5 border-2 border-indigo-200 border-t-indigo-600 rounded-full animate-spin" />
+            Loading canvas…
+          </div>
+        </div>
+      )}
       <div
         style={{
           width: Math.max((canvasWidth + 80) * zoom, wrapperRef.current?.clientWidth ?? 0),

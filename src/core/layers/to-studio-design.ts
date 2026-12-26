@@ -2,6 +2,7 @@ import type { CanvasLayer } from '@/components/templates/CustomTemplate';
 import { defaultTemplatesData } from '@/components/templates/template-defaults';
 import { templatesDimensions, TemplateId } from '@/components/templates';
 import { parseHighlightForFabric, hasHighlightSyntax } from './text';
+import { withPlatePreviewParam } from './studio-utils';
 
 export interface StudioDesignDocument {
   name: string;
@@ -419,6 +420,9 @@ export function toStudioDesign(
   // ── HD-1: Red Circle & Jitter Arrow ───────────────────────────────────
   else if (templateId === 'hd-red-circle') {
     addImage('subjectImage', 'Subject Photo', asString(variables.subjectImage), 0, 0, width, height, 0);
+    if (fadeBaked) {
+      addShape('fade-baked', 'Dark Fade Overlay', 0, height - 480, width, 480, 4, { gradient: FADE_GRADIENT });
+    }
     const circlePos = (variables.circlePos as { cx?: number; cy?: number; r?: number }) || {};
     const cx = Number(circlePos.cx) || 780;
     const cy = Number(circlePos.cy) || 360;
@@ -712,7 +716,7 @@ export function toFabricCanvasJson(document: Pick<StudioDesignDocument, 'width' 
       const parentLayerId = `${layer.role || 'image'}-${objects.length}`;
       const imageObj: Record<string, unknown> = {
         type: 'image',
-        src: layer.imageUrl,
+        src: withPlatePreviewParam(layer.imageUrl),
         left: layer.left,
         top: layer.top,
         width: layer.width,

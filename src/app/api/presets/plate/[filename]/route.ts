@@ -33,11 +33,21 @@ export async function GET(
     return NextResponse.json({ error: 'Invalid plate directory' }, { status: 400 });
   }
 
-  const wantThumb = request.nextUrl.searchParams.get('thumb') === '1';
-  const resolved = resolvePlateFile(filename, { dir: cleanDir, thumb: wantThumb });
+  const wantPreview = request.nextUrl.searchParams.get('preview') === '1';
+  const wantThumb = !wantPreview && request.nextUrl.searchParams.get('thumb') === '1';
+  const resolved = resolvePlateFile(filename, { dir: cleanDir, thumb: wantThumb, preview: wantPreview });
   if (!resolved) {
     return NextResponse.json({ error: `Plate "${filename}" not found` }, { status: 404 });
   }
+
+  const variant =
+    resolved.isPreview || cleanDir === 'previews'
+      ? 'preview-webp'
+      : resolved.isThumb || cleanDir === 'thumbs'
+        ? 'thumb-webp'
+        : 'original';
+  const isVariantFallback = (wantPreview || wantThumb) && variant === 'original';
+  const cacheControl = isVariantFallback ? 'public, max-age=300' : IMMUTABLE_CACHE;
 
   const ifNoneMatch = request.headers.get('if-none-match');
   if (ifNoneMatch && (ifNoneMatch === resolved.etag || ifNoneMatch === '*')) {
@@ -45,7 +55,8 @@ export async function GET(
       status: 304,
       headers: {
         ETag: resolved.etag,
-        'Cache-Control': IMMUTABLE_CACHE,
+        'Cache-Control': cacheControl,
+        'X-Plate-Variant': variant,
       },
     });
   }
@@ -57,8 +68,8 @@ export async function GET(
       'Content-Type': resolved.contentType,
       'Content-Length': String(buffer.length),
       ETag: resolved.etag,
-      'Cache-Control': IMMUTABLE_CACHE,
-      'X-Plate-Variant': resolved.isThumb ? 'thumb-webp' : 'original',
+      'Cache-Control': cacheControl,
+      'X-Plate-Variant': variant,
     },
   });
 }
