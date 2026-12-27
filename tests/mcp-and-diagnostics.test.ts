@@ -343,6 +343,37 @@ test('diagnoseAd enforces all 5 axes: cohesion, AI slop, visual legibility, asse
   assert.ok(bundleDiag.warnings.some((w) => w.code === 'duplicate-plate-in-batch'));
   assert.ok(bundleDiag.warnings.some((w) => w.code === 'duplicate-genome'));
   assert.ok(bundleDiag.warnings.some((w) => w.code === 'template-overused'));
+
+  // Percent-encoded asset/cohesion metadata is decoded before flagging
+  const encodedMeta = diagnoseAd({
+    brand: 'AZADI',
+    templateId: 'hd-red-circle',
+    plateId: 'launched/branded%20bottle.png',
+    scene: 'bp%20cuff',
+    copy: { headline: 'ARRETE LE BITTER COLA AU MAQUIS' },
+  });
+  assert.ok(encodedMeta.warnings.some((w) => w.code === 'flagged-plate'));
+  assert.ok(encodedMeta.warnings.some((w) => w.code === 'bpcuff-bittercola-mismatch'));
+
+  // Empty-string top-level fields must not shadow bundle values
+  const shadowed = diagnoseAd(
+    {
+      id: 's1',
+      brand: 'Safari',
+      plateId: '',
+      scene: '',
+      avatar: '',
+      angle: '',
+      templateId: '',
+      bundle: bundleA.bundle,
+    },
+    { batchVariants: [bundleA] }
+  );
+  assert.equal(shadowed.status, 'fail');
+  assert.ok(shadowed.hardBlocks.some((b) => b.code === 'cross-brand-leak'));
+  assert.ok(shadowed.hardBlocks.some((b) => b.code === 'tracking-code-leak'));
+  assert.ok(shadowed.warnings.some((w) => w.code === 'duplicate-plate-in-batch'));
+  assert.ok(shadowed.warnings.some((w) => w.code === 'duplicate-genome'));
 });
 
 test('image-queue and upload_plate validate MIME, size cap, Q49, merge manifest atomically, and fulfill queue item', () => {

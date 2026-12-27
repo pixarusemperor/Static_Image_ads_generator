@@ -140,13 +140,13 @@ function collectCopyFields(variant) {
   const cta = String(fbCopy.cta ?? copy.cta ?? '');
   const plateUrl = String(variant?.plateUrl ?? variant?.bundle?.visual?.plateUrl ?? vars.backgroundImage ?? vars.subjectImage ?? '');
   const plateFilename = String(variant?.plateFilename ?? '');
-  const plateId = String(variant?.plateId ?? variant?.genome?.plateId ?? variant?.bundle?.visual?.plateId ?? variant?.bundle?.genome?.plateId ?? '');
-  const scene = String(variant?.scene ?? variant?.bundle?.visual?.scene ?? '');
-  const avatar = String(variant?.avatar ?? variant?.genome?.avatar ?? variant?.bundle?.genome?.avatar ?? variant?.persona ?? '');
-  const angle = String(variant?.angle ?? variant?.genome?.angle ?? variant?.bundle?.genome?.angle ?? '');
-  const templateId = String(variant?.templateId ?? variant?.genome?.templateId ?? variant?.bundle?.visual?.templateId ?? variant?.bundle?.genome?.templateId ?? '');
-  const tone = String(variant?.genome?.tone ?? variant?.bundle?.genome?.tone ?? variant?.bundle?.fbCopy?.tone ?? copy.tone ?? '');
-  const funnel = String(variant?.genome?.funnel ?? variant?.bundle?.genome?.funnel ?? variant?.funnelConfig?.workflow ?? variant?.bundle?.hiddenFunnel?.workflow ?? '');
+  const plateId = String(variant?.plateId || variant?.genome?.plateId || variant?.bundle?.visual?.plateId || variant?.bundle?.genome?.plateId || '');
+  const scene = String(variant?.scene || variant?.bundle?.visual?.scene || '');
+  const avatar = String(variant?.avatar || variant?.genome?.avatar || variant?.bundle?.genome?.avatar || variant?.persona || '');
+  const angle = String(variant?.angle || variant?.genome?.angle || variant?.bundle?.genome?.angle || '');
+  const templateId = String(variant?.templateId || variant?.genome?.templateId || variant?.bundle?.visual?.templateId || variant?.bundle?.genome?.templateId || '');
+  const tone = String(variant?.genome?.tone || variant?.bundle?.genome?.tone || variant?.bundle?.fbCopy?.tone || copy.tone || '');
+  const funnel = String(variant?.genome?.funnel || variant?.bundle?.genome?.funnel || variant?.funnelConfig?.workflow || variant?.bundle?.hiddenFunnel?.workflow || '');
   const showInset =
     variant?.showInset === true ||
     variant?.showInset === 'true' ||
@@ -262,8 +262,8 @@ export function diagnoseAd(variant = {}, context = {}) {
   // --- Axis 1: cohesion ---
   let cohesionScore = 100;
   const cohesionNotes = [];
-  const visualCue = `${f.scene} ${f.plateId} ${f.plateFilename} ${f.plateTags.join(' ')}`.toLowerCase();
-  const textCue = `${f.headline} ${f.subtitle} ${f.primaryText}`.toLowerCase();
+  const visualCue = safeDecode(`${f.scene} ${f.plateId} ${f.plateFilename} ${f.plateTags.join(' ')}`).toLowerCase();
+  const textCue = safeDecode(`${f.headline} ${f.subtitle} ${f.primaryText}`).toLowerCase();
 
   const visualIsMeuble = /meubl[ée]|hotel|hôtel|chambre-hotel|bedroom-hotel/.test(visualCue);
   const textIsHypertension = /hypertens|tension\s+art|diab[èe]te|tensiom[èe]tre|bp[\s_-]*cuff/.test(textCue);
@@ -409,7 +409,7 @@ export function diagnoseAd(variant = {}, context = {}) {
   // --- Axis 4: assetHygiene ---
   let hygieneScore = 100;
   const hygieneNotes = [];
-  const assetMetaText = `${f.plateId} ${f.plateFilename} ${f.plateStatus} ${f.plateTags.join(' ')}`;
+  const assetMetaText = safeDecode(`${f.plateId} ${f.plateFilename} ${f.plateStatus} ${f.plateTags.join(' ')}`);
 
   if (f.plateFlagged || FLAGGED_ASSET_REGEX.test(assetMetaText) || f.plateStatus === 'blocked') {
     hygieneScore -= 50;
