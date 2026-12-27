@@ -529,6 +529,7 @@ export const MCP_TOOLS = [
       properties: {
         templateId: { type: 'string', description: 'Template ID to render. Optional when presetId is provided.' },
         presetId: { type: 'string', description: 'Optional Sandha preset ID (e.g. "sandha-237-01" or launched ad ID).' },
+        brand: { type: 'string', description: 'Optional brand workspace ("AZADI" or "Safari", Q49 enforced for Sandha/launched presets).' },
         variables: { type: 'object', description: 'Key-value object containing template text/image variables.' },
         uploadToR2: { type: 'boolean', default: false },
         outputPath: { type: 'string', description: 'Optional local file path to save rendered PNG.' },
@@ -550,12 +551,14 @@ export const MCP_TOOLS = [
             properties: {
               templateId: { type: 'string' },
               presetId: { type: 'string' },
+              brand: { type: 'string' },
               variables: { type: 'object' },
               outputName: { type: 'string' },
               uploadToR2: { type: 'boolean' },
             },
           },
         },
+        brand: { type: 'string', description: 'Optional default brand workspace ("AZADI" or "Safari", Q49 enforced).' },
         outputDir: { type: 'string', default: './output' },
         endpoint: { type: 'string' },
       },
@@ -983,6 +986,103 @@ export function lookupMysteryObject(query) {
     return NICHE_MYSTERY_OBJECT_MATRIX.legal_financial_claims;
   }
   return NICHE_MYSTERY_OBJECT_MATRIX.health_sexual_wellness;
+}
+
+export const LAUNCHED_TEMPLATE_MAP = {
+  post_01_original: 'hd-red-circle',
+  post_02_variant_2: 'ladbible-237',
+  post_03_guinness_4_ai_copy: 'hd-breaking-news',
+  post_04_4_ai: '2-a',
+  post_05_4_ai_copy_2: 'hd-breaking-news',
+  post_06_direct_10k: '3-a',
+  campaign_variant_3: 'ladbible-237',
+};
+
+export function buildLaunchedTemplateVariables({
+  adId = '',
+  angle = '',
+  templateId,
+  visualUrl,
+  headline,
+  subtitle = '',
+  priceXaf = null,
+  volumeMl = null,
+}) {
+  const plainHeadline = String(headline || '').replace(/\[|\]/g, '').trim();
+  const priceLabel = priceXaf === 10000
+    ? `10.000F · ${volumeMl || 30} ml`
+    : '50.000F';
+
+  if (templateId === 'hd-red-circle') {
+    const words = plainHeadline.split(/\s+/);
+    const cut = Math.max(1, Math.min(2, Math.floor(words.length / 2)));
+    return {
+      width: 1080,
+      height: 1080,
+      subjectImage: visualUrl,
+      mysteryImage: '/templates/assets/ladbible-237/inset-amber-cork.jpg',
+      headlineWhite: words.slice(0, cut).join(' ') || plainHeadline,
+      headlineYellow: words.slice(cut).join(' ') || 'BITTER COLA',
+      footerReassurance: `${priceLabel} · LIVRAISON DISCRETE`,
+      fadeBaked: true,
+    };
+  }
+  if (templateId === 'hd-breaking-news') {
+    return {
+      width: 1080,
+      height: 1080,
+      backgroundImage: visualUrl,
+      alertBadgeText: 'ALERTE 237',
+      headline,
+      subtitle,
+      sourceText: 'DOUALA · YAOUNDE',
+      footerTag: 'DOUALA · YAOUNDE',
+      fadeBaked: true,
+    };
+  }
+  if (templateId === '2-a') {
+    return {
+      width: 1080,
+      height: 1080,
+      backgroundImage: visualUrl,
+      logoUrl: '',
+      logoPosition: 'left',
+      hasAvatar: true,
+      avatarUrl: '/templates/assets/avatar_profile.jpg',
+      headline,
+      highlightColor: '#E50914',
+      footerTag: 'DOUALA · YAOUNDE',
+      fadeBaked: true,
+    };
+  }
+  if (templateId === '3-a') {
+    return {
+      width: 1080,
+      height: 1080,
+      backgroundImage: visualUrl,
+      productImage: '/templates/assets/ladbible-237/inset-amber-cork.jpg',
+      headline: plainHeadline,
+      badgeText: priceLabel.toUpperCase(),
+      fadeBaked: true,
+    };
+  }
+  const showInset =
+    adId === 'post_06_direct_10k' ||
+    /(secret|direct[-_ ]?offer|heritage|product[-_ ]?reveal)/i.test(String(angle || ''));
+  return {
+    width: 1080,
+    height: 1350,
+    backgroundImage: visualUrl,
+    badgeText: 'ACTU 237',
+    insetImage: showInset ? '/templates/assets/ladbible-237/inset-amber-cork.jpg' : '',
+    showInset,
+    headline,
+    underlineColor: '#E50914',
+    accentColor: '#E50914',
+    footerTag: 'DOUALA · YAOUNDE',
+    headlineCopy: plainHeadline,
+    fadeBaked: true,
+  };
 }
 
 export function createJsonRpcResult(id, result) {

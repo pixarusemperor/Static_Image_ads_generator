@@ -70,6 +70,10 @@ export const RENDERED_IMAGE_FIELDS = [
   'insetImage',
   'productImage',
   'mysteryImage',
+  'logoUrl',
+  'avatarUrl',
+  'postAvatar',
+  'flagBadgeUrl',
 ];
 
 export const RENDERED_ALL_FIELDS = [...RENDERED_TEXT_FIELDS, ...RENDERED_IMAGE_FIELDS];

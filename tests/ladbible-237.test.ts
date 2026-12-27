@@ -72,7 +72,8 @@ test('all pre-existing templates remain registered alongside ladbible-237', () =
   assert.ok(defaults.badgeText);
   assert.ok(defaults.headline.includes('['));
   assert.ok(defaults.footerTag);
-  assert.ok(defaults.insetImage);
+  assert.equal(defaults.showInset, false);
+  assert.equal(defaults.insetImage, '');
 });
 
 test('ladbible-237 payload validation enforces mandatory fields and applies defaults', () => {

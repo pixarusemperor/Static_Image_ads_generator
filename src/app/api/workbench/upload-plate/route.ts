@@ -28,7 +28,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true, ...result });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Upload plate failed';
-    const isClientError = /unsupported|invalid|q49|required|empty|exceeds|traversal/i.test(message);
+    const isStorageCorruption = /invalid (manifest\.json|image queue) format/i.test(message);
+    const isClientError =
+      !isStorageCorruption &&
+      /unsupported|invalid|q49|required|empty|exceeds|traversal/i.test(message);
     return NextResponse.json({ error: message }, { status: isClientError ? 400 : 500 });
   }
 }

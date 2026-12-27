@@ -1009,7 +1009,7 @@ export const TEMPLATE_CONTRACTS: Record<string, TemplateContract> = {
         label: 'Top-Left Circular Inset',
         type: 'image',
         mandatory: false,
-        defaultValue: '/templates/assets/ladbible-237/inset-amber-cork.jpg',
+        defaultValue: '',
         spatial: { position: 'absolute', left: 56, top: 56, width: 260, height: 260, borderRadius: 130 },
         compositionRules: {
           format: 'any',

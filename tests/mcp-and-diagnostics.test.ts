@@ -9,6 +9,7 @@ import { spawn } from 'node:child_process';
 // Pure relative imports so Node 22 `--experimental-strip-types --test` runs directly
 // without requiring node_modules/tsx, and `tsx --test` also runs cleanly in CI.
 import {
+  buildLaunchedTemplateVariables,
   BUILTIN_TEMPLATE_IDS,
   LAUNCHED_AD_FALLBACKS,
   MCP_PROTOCOL_VERSION,
@@ -252,6 +253,27 @@ test('diagnoseAd enforces all 5 axes: cohesion, AI slop, visual legibility, asse
     copy: { headline: 'LE SECRET DU [FLACON] A DOUALA' },
   });
   assert.equal(revealInset.warnings.some((w) => w.code === 'disconnected-bottle-inset'), false);
+
+  const imageFieldLeak = diagnoseAd({
+    brand: 'Safari',
+    templateId: '2-a',
+    variables: { avatarUrl: '/assets/sandha_avatar.png', logoUrl: '/assets/XD45G.png' },
+    copy: { headline: 'NOUVEAUTE DOUALA' },
+  });
+  assert.equal(imageFieldLeak.status, 'fail');
+  assert.ok(imageFieldLeak.hardBlocks.some((b) => b.code === 'cross-brand-leak'));
+  assert.ok(imageFieldLeak.hardBlocks.some((b) => b.code === 'tracking-code-leak'));
+
+  const post06Vars = buildLaunchedTemplateVariables({
+    adId: 'post_06_direct_10k',
+    templateId: '3-a',
+    visualUrl: '/test.jpg',
+    headline: 'HUILE 30 ML',
+    priceXaf: 10000,
+    volumeMl: 30,
+  });
+  assert.equal(post06Vars.badgeText, '10.000F · 30 ML');
+  assert.equal(post06Vars.productImage, '/templates/assets/ladbible-237/inset-amber-cork.jpg');
 });
 
 test('image-queue and upload_plate validate MIME, size cap, Q49, merge manifest atomically, and fulfill queue item', () => {
@@ -335,6 +357,10 @@ test('image-queue and upload_plate validate MIME, size cap, Q49, merge manifest 
     );
     assert.throws(
       () => validateAndSavePlate({ filename: 'inset-amber-cork.png', base64: tinyPng, mimeType: 'image/png', brand: 'Safari' }),
+      /Q49/
+    );
+    assert.throws(
+      () => validateAndSavePlate({ filename: 'huile%20indienne.png', base64: tinyPng, mimeType: 'image/png', brand: 'Safari' }),
       /Q49/
     );
     const azadiQueue = appendImagePromptQueue([{ brand: 'AZADI', prompt: 'AZADI scene' }]);
@@ -510,10 +536,18 @@ test('stdio MCP offline record_review writes to STATE_DIR only and validate_ad_c
     });
 
     try {
+      const stateManifestPath = path.join(stateDir, 'hub', 'manifest.json');
+      fs.mkdirSync(path.dirname(stateManifestPath), { recursive: true });
+      fs.writeFileSync(
+        stateManifestPath,
+        JSON.stringify({ schemaVersion: '1.0', assets: [{ id: 'fresh_1', filename: 'offline_fresh.png', dockerFile: 'fresh_agy/offline_fresh.png', classification: 'fresh-agy' }] }),
+        'utf-8'
+      );
       child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'record_review', arguments: { id: 'local_1', status: 'approved', brand: 'AZADI' } } }) + '\n');
       child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'validate_ad_copy', arguments: { brand: 'Safari', headline: 'DECOUVRE SANDHA OIL', body: 'Bitter cola.' } } }) + '\n');
+      child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'list_raw_plates', arguments: { brand: 'AZADI' } } }) + '\n');
       const deadline = Date.now() + 5000;
-      while (responses.length < 2 && Date.now() < deadline) {
+      while (responses.length < 3 && Date.now() < deadline) {
         await new Promise<void>((resolve) => {
           waiters.push(resolve);
           setTimeout(resolve, 100);
@@ -527,6 +561,9 @@ test('stdio MCP offline record_review writes to STATE_DIR only and validate_ad_c
       const copyRes = JSON.parse(((responses.find((r) => r.id === 2)?.result as { content: Array<{ text: string }> }).content[0]).text);
       assert.equal(copyRes.status, 'fail');
       assert.ok(copyRes.hardBlocks.some((b: { code: string }) => b.code === 'cross-brand-leak'));
+
+      const platesRes = JSON.parse(((responses.find((r) => r.id === 3)?.result as { content: Array<{ text: string }> }).content[0]).text);
+      assert.ok(platesRes.assets.some((a: { id: string }) => a.id === 'fresh_1'));
     } finally {
       child.stdin.end();
       child.kill();

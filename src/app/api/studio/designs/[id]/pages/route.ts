@@ -11,6 +11,9 @@ export async function POST(
   } catch {
     return NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400 });
   }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400 });
+  }
   try {
     const { id } = await params;
     const page = await addStudioPage(id, {

@@ -13,10 +13,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
 import {
+  buildLaunchedTemplateVariables,
   buildSoftwareCapabilities,
   createJsonRpcError,
   createJsonRpcResult,
   LAUNCHED_AD_FALLBACKS,
+  LAUNCHED_TEMPLATE_MAP,
   lookupMysteryObject,
   MCP_PROTOCOL_VERSION,
   MCP_SERVER_INFO,
@@ -130,15 +132,17 @@ function resolveStdioPresetPayload(presetId, templateId, variables = {}, brand) 
   const launched = LAUNCHED_AD_FALLBACKS.find((a) => a.id === bareId);
   if (launched) {
     if (isSafari) throw new Error(`Q49 violation: launched preset "${rawId}" cannot be rendered for Safari.`);
-    const resolvedTpl = templateId || launched.templateId;
-    const plain = launched.headline.replace(/\[|\]/g, '').trim();
-    const showInset = launched.id === 'post_06_direct_10k';
-    const baseVars =
-      resolvedTpl === 'hd-red-circle'
-        ? { subjectImage: launched.fallbackVisual, headlineWhite: plain.split(/\s+/).slice(0, 2).join(' '), headlineYellow: plain.split(/\s+/).slice(2).join(' ') || plain }
-        : resolvedTpl === 'ladbible-237'
-          ? { backgroundImage: launched.fallbackVisual, badgeText: 'ACTU 237', headline: launched.headline, footerTag: 'DOUALA · YAOUNDE', showInset, insetImage: showInset ? '/templates/assets/ladbible-237/inset-amber-cork.jpg' : '' }
-          : { backgroundImage: launched.fallbackVisual, headline: launched.headline, subtitle: launched.subtitle };
+    const resolvedTpl = templateId || LAUNCHED_TEMPLATE_MAP[launched.id] || launched.templateId;
+    const baseVars = buildLaunchedTemplateVariables({
+      adId: launched.id,
+      angle: launched.hookAngle,
+      templateId: resolvedTpl,
+      visualUrl: launched.fallbackVisual,
+      headline: launched.headline,
+      subtitle: launched.subtitle,
+      priceXaf: launched.priceXaf,
+      volumeMl: launched.volumeMl,
+    });
     return {
       templateId: resolvedTpl,
       presetId: undefined,
@@ -714,8 +718,18 @@ async function handleToolCall(name, args = {}) {
         init: { signal: AbortSignal.timeout(5000) },
         explicitEndpoint: Boolean(args?.endpoint),
         fallback: () => {
-          const manifest = readHubJson('manifest.json');
-          const rawAssets = Array.isArray(manifest?.assets) ? manifest.assets : [];
+          const hubManifest = readHubJson('manifest.json');
+          const stateManifest = readJsonSafe(path.join(STATE_DIR, 'hub', 'manifest.json'));
+          const mergedByKey = new Map();
+          for (const source of [hubManifest, stateManifest]) {
+            const list = Array.isArray(source?.assets) ? source.assets : [];
+            for (const a of list) {
+              if (!a || typeof a !== 'object') continue;
+              const key = a.dockerFile || a.id || a.filename;
+              if (key) mergedByKey.set(key, a);
+            }
+          }
+          const rawAssets = [...mergedByKey.values()];
           const flagged = new Set(['policy-risk', 'watermark', 'other-brand']);
           const filtered = rawAssets.filter((a) => {
             const isFlagged = Boolean(a.hardBlock || a.hard_block || flagged.has(a.classification));
@@ -723,7 +737,7 @@ async function handleToolCall(name, args = {}) {
             if (classification && a.classification !== classification) return false;
             return true;
           });
-          return { source: 'host-context-hub', total: filtered.length, returned: Math.min(limit, filtered.length), assets: filtered.slice(0, limit) };
+          return { source: stateManifest ? 'host-state-and-context-hub' : 'host-context-hub', total: filtered.length, returned: Math.min(limit, filtered.length), assets: filtered.slice(0, limit) };
         },
       });
       if (result.usedFallback) return textResult(result.data);

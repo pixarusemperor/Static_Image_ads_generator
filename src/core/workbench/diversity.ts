@@ -175,6 +175,7 @@ export interface CohesiveVariantBundle {
     plateId: string;
     plateUrl: string;
     fadeBaked: boolean;
+    darkScrim: boolean;
     dimensions: { width: number; height: number };
   };
   onImage: {
@@ -218,6 +219,7 @@ export interface DiversityVariant {
   plateUrl: string;
   thumbUrl?: string;
   fadeBaked: boolean;
+  darkScrim: boolean;
   needsFreshImage?: boolean;
   funnelConfig: FunnelConfigMeta;
   variables: Record<string, unknown>;
@@ -689,6 +691,16 @@ function splitHeadlineForRedCircle(headline: string): { white: string; yellow: s
   };
 }
 
+const SCRIM_ENABLED_TEMPLATES = new Set<string>([
+  'ladbible-237',
+  '2-a',
+  'hd-breaking-news',
+  'hd-native-alert',
+  '3-a',
+  '3-b',
+  'hd-red-circle',
+]);
+
 const INSET_REVEAL_ANGLES = new Set<string>(['secret', 'direct-offer', 'heritage', 'product-reveal']);
 
 function buildVariables(params: {
@@ -1144,6 +1156,7 @@ export function generateBatch(input: GenerateInput): GenerateBatchResult {
 
     // Apply fadeBaked ONLY when plate is genuinely fade-baked (never darkening clean raw plates!)
     const fadeBaked = plate.status === 'fade-baked';
+    const darkScrim = fadeBaked && SCRIM_ENABLED_TEMPLATES.has(format.templateId);
 
     const variables = buildVariables({
       templateId: format.templateId,
@@ -1198,6 +1211,7 @@ export function generateBatch(input: GenerateInput): GenerateBatchResult {
       plateFilename: plate.filename,
       plateUrl: plate.url,
       fadeBaked,
+      darkScrim,
       plateStatus: plate.status,
       plateFlagged: Boolean(plate.flagged || plate.status === 'blocked'),
       funnelConfig,
@@ -1223,6 +1237,7 @@ export function generateBatch(input: GenerateInput): GenerateBatchResult {
         plateId: plate.plateId,
         plateUrl: plate.url,
         fadeBaked,
+        darkScrim,
         dimensions: dims,
       },
       onImage: {
@@ -1271,6 +1286,7 @@ export function generateBatch(input: GenerateInput): GenerateBatchResult {
       plateUrl: plate.url,
       thumbUrl: plate.thumbUrl,
       fadeBaked,
+      darkScrim,
       needsFreshImage,
       funnelConfig,
       variables,

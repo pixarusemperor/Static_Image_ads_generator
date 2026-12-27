@@ -169,6 +169,7 @@ test('to-studio-design converts all 12 templates and all 24 Sandha presets to La
   );
   assert.equal(noFade.fadeBaked, false);
   assert.equal(noFade.layers.some((layer) => layer.role === 'fade-baked'), false);
+  assert.equal(noFade.layers.some((layer) => layer.role === 'insetImage'), false);
 });
 
 test('diversity generator enforces the 4x4 matrix anti-sameness gate and bulk prompts', () => {

@@ -139,10 +139,27 @@ test('generateBatch spreads AZADI across 3 real sub-avatars, <=2/template, <=1/p
   for (const expectedAvatar of AZADI_SUB_AVATARS) {
     assert.ok(avatars.has(expectedAvatar), `Expected sub-avatar ${expectedAvatar}`);
   }
+  const scrimTemplates = new Set([
+    'ladbible-237',
+    '2-a',
+    'hd-breaking-news',
+    'hd-native-alert',
+    '3-a',
+    '3-b',
+    'hd-red-circle',
+  ]);
   for (const v of batch.variants) {
     assert.ok(v.diagnostics && typeof v.diagnostics.overallScore === 'number');
     assert.ok(v.genome && v.genome.avatar && v.genome.templateId);
     assert.ok(v.bundle && v.bundle.visual && v.bundle.fbCopy && v.bundle.hiddenFunnel);
+    if (scrimTemplates.has(v.templateId)) {
+      assert.equal(v.darkScrim, true);
+      assert.equal(
+        v.diagnostics.warnings.some((w) => w.code === 'missing-dark-scrim'),
+        false,
+        `Variant ${v.id} (${v.templateId}) emitted bogus missing-dark-scrim warning`
+      );
+    }
   }
 
   // Deduplicated buildBulkPrompts preserves exact variantId & avatar mapping

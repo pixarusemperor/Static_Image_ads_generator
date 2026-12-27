@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { AZADI_LEAK_REGEX, SAFARI_LEAK_REGEX } from './diagnostics-core.mjs';
+import { AZADI_LEAK_REGEX, SAFARI_LEAK_REGEX, safeDecode } from './diagnostics-core.mjs';
 
 export const IMAGE_QUEUE_FILENAME = 'image-prompt-queue.json';
 export const MAX_PLATE_UPLOAD_BYTES = 6 * 1024 * 1024;
@@ -223,7 +223,9 @@ export function validateAndSavePlate(input) {
     throw new Error('Invalid filename. Use alphanumeric characters with .jpg, .jpeg, .png, or .webp.');
   }
 
-  const metaCheck = `${rawFilename} ${(Array.isArray(input?.tags) ? input.tags : []).join(' ')} ${input?.angle || ''} ${input?.scene || ''} ${input?.avatar || ''}`;
+  const metaCheck = safeDecode(
+    `${rawFilename} ${(Array.isArray(input?.tags) ? input.tags : []).join(' ')} ${input?.angle || ''} ${input?.scene || ''} ${input?.avatar || ''}`
+  );
   const azadiCheck = new RegExp(AZADI_LEAK_REGEX.source, 'i');
   const safariCheck = new RegExp(SAFARI_LEAK_REGEX.source, 'i');
   if (isSafari && azadiCheck.test(metaCheck)) {

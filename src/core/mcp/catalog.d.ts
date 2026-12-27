@@ -56,6 +56,17 @@ export interface MysteryObjectEntry {
   recommendedTemplates: string[];
 }
 
+export const LAUNCHED_TEMPLATE_MAP: Record<string, string>;
+export function buildLaunchedTemplateVariables(params: {
+  adId?: string;
+  angle?: string;
+  templateId: string;
+  visualUrl: string;
+  headline: string;
+  subtitle?: string;
+  priceXaf?: number | null;
+  volumeMl?: number | null;
+}): Record<string, unknown>;
 export const NICHE_MYSTERY_OBJECT_MATRIX: Record<string, MysteryObjectEntry>;
 export function lookupMysteryObject(query?: string): MysteryObjectEntry;
 export function buildSoftwareCapabilities(brand?: string): Record<string, unknown>;

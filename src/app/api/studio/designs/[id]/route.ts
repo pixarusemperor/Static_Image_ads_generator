@@ -35,6 +35,9 @@ export async function PUT(
     } catch {
       return NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400 });
     }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400 });
+    }
     const updated = await updateStudioDesign(id, body);
     if (!updated) {
       return NextResponse.json({ error: 'Design not found' }, { status: 404 });

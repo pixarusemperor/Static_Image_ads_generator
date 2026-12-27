@@ -18,6 +18,9 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400 });
   }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400 });
+  }
   try {
     const design = await createStudioDesign({
       id: typeof body.id === 'string' ? body.id : undefined,

@@ -326,7 +326,15 @@ async function handleToolCall(name: string, args: Record<string, unknown>) {
       const approved = Object.entries(reviews)
         .filter(([, e]) => e && e.status === 'approved' && /safari/i.test(String(e.brand || '')) === targetIsSafari)
         .map(([id, e]) => ({ id, ...e }));
-      return textResult({ brand, exportedAt: new Date().toISOString(), approvedCount: approved.length, approved });
+      const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const csvLines = ['id,status,note,updatedAt', ...approved.map((r) => [r.id, r.status, r.note || '', r.updatedAt || ''].map(esc).join(','))];
+      return textResult({
+        brand,
+        exportedAt: new Date().toISOString(),
+        approvedCount: approved.length,
+        approved,
+        copyCsv: csvLines.join('\n') + '\n',
+      });
     }
 
     case 'iterate_launched_ad': {
