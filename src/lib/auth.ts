@@ -127,6 +127,7 @@ export function isPublicPath(pathname: string): boolean {
   if (
     pathname === '/login' ||
     pathname === '/api/health' ||
+    pathname === '/api/mcp' ||
     pathname === '/api/auth/login' ||
     pathname === '/api/auth/logout' ||
     pathname === '/favicon.ico' ||

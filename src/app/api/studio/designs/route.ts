@@ -15,10 +15,12 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const design = await createStudioDesign({
+      id: typeof body.id === 'string' ? body.id : undefined,
       name: body.name,
       canvas_json: body.canvas_json,
       width: body.width,
       height: body.height,
+      bundle: body.bundle && typeof body.bundle === 'object' ? body.bundle : undefined,
     });
     return NextResponse.json(design);
   } catch (error: any) {

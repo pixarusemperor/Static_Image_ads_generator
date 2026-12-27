@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getStudioDesign, updateStudioDesign, deleteStudioDesign } from '@/core/database/studio';
+import { getStudioDesign, sanitizeDesignId, updateStudioDesign, deleteStudioDesign } from '@/core/database/studio';
 
 export async function GET(
   _req: NextRequest,
@@ -7,6 +7,9 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
+    if (!sanitizeDesignId(id)) {
+      return NextResponse.json({ error: 'Invalid design id' }, { status: 400 });
+    }
     const design = await getStudioDesign(id);
     if (!design) {
       return NextResponse.json({ error: 'Design not found' }, { status: 404 });
@@ -23,6 +26,9 @@ export async function PUT(
 ) {
   try {
     const { id } = await params;
+    if (!sanitizeDesignId(id)) {
+      return NextResponse.json({ error: 'Invalid design id' }, { status: 400 });
+    }
     const body = await req.json();
     const updated = await updateStudioDesign(id, body);
     if (!updated) {
@@ -40,6 +46,9 @@ export async function DELETE(
 ) {
   try {
     const { id } = await params;
+    if (!sanitizeDesignId(id)) {
+      return NextResponse.json({ error: 'Invalid design id' }, { status: 400 });
+    }
     await deleteStudioDesign(id);
     return NextResponse.json({ ok: true });
   } catch (error: any) {
