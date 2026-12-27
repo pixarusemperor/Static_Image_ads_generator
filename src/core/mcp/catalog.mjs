@@ -66,6 +66,7 @@ export const TEMPLATE_CATALOG_META = {
   'ladbible-237': {
     id: 'ladbible-237',
     name: 'LADbible 237: Tabloid News Card (4:5)',
+    category: 'publisher',
     group: 'news-tabloid',
     dimensions: { width: 1080, height: 1350 },
     aspectRatio: '4:5',
@@ -77,6 +78,7 @@ export const TEMPLATE_CATALOG_META = {
   '2-a': {
     id: '2-a',
     name: '2-A: Publisher Content Card',
+    category: 'publisher',
     group: 'news-tabloid',
     dimensions: { width: 1080, height: 1080 },
     aspectRatio: '1:1',
@@ -88,6 +90,7 @@ export const TEMPLATE_CATALOG_META = {
   'hd-breaking-news': {
     id: 'hd-breaking-news',
     name: 'HD-2: Tabloid Breaking News Card',
+    category: 'publisher',
     group: 'news-tabloid',
     dimensions: { width: 1080, height: 1080 },
     aspectRatio: '1:1',
@@ -99,6 +102,7 @@ export const TEMPLATE_CATALOG_META = {
   '3-a': {
     id: '3-a',
     name: '3-A: Native Social Ad (Promo)',
+    category: 'social',
     group: 'native-social',
     dimensions: { width: 1080, height: 1080 },
     aspectRatio: '1:1',
@@ -110,6 +114,7 @@ export const TEMPLATE_CATALOG_META = {
   '3-b': {
     id: '3-b',
     name: '3-B: Native Social (Post Card)',
+    category: 'social',
     group: 'native-social',
     dimensions: { width: 1080, height: 1080 },
     aspectRatio: '1:1',
@@ -121,6 +126,7 @@ export const TEMPLATE_CATALOG_META = {
   'hd-native-alert': {
     id: 'hd-native-alert',
     name: 'HD-3: Native SMS / Notification Overlay',
+    category: 'social',
     group: 'native-social',
     dimensions: { width: 1080, height: 1080 },
     aspectRatio: '1:1',
@@ -132,6 +138,7 @@ export const TEMPLATE_CATALOG_META = {
   '1-a': {
     id: '1-a',
     name: '1-A: Niche Product (Default)',
+    category: 'direct-response',
     group: 'product-offer',
     dimensions: { width: 1080, height: 1080 },
     aspectRatio: '1:1',
@@ -143,6 +150,7 @@ export const TEMPLATE_CATALOG_META = {
   '1-b': {
     id: '1-b',
     name: '1-B: Niche Product (Split)',
+    category: 'direct-response',
     group: 'product-offer',
     dimensions: { width: 1080, height: 1080 },
     aspectRatio: '1:1',
@@ -154,6 +162,7 @@ export const TEMPLATE_CATALOG_META = {
   'hd-red-circle': {
     id: 'hd-red-circle',
     name: 'HD-1: Red Circle & Jitter Arrow',
+    category: 'direct-response',
     group: 'high-dopamine',
     dimensions: { width: 1080, height: 1080 },
     aspectRatio: '1:1',
@@ -165,6 +174,7 @@ export const TEMPLATE_CATALOG_META = {
   '5-a': {
     id: '5-a',
     name: '5-A: Typographic Flyer',
+    category: 'typographic',
     group: 'high-dopamine',
     dimensions: { width: 1080, height: 1080 },
     aspectRatio: '1:1',
@@ -176,6 +186,7 @@ export const TEMPLATE_CATALOG_META = {
   '4-a': {
     id: '4-a',
     name: '4-A: Recruitment Flyer',
+    category: 'recruitment',
     group: 'flyer-custom',
     dimensions: { width: 1080, height: 1080 },
     aspectRatio: '1:1',
@@ -187,6 +198,7 @@ export const TEMPLATE_CATALOG_META = {
   custom: {
     id: 'custom',
     name: 'Blank Visual Canvas',
+    category: 'custom',
     group: 'flyer-custom',
     dimensions: { width: 1080, height: 1080 },
     aspectRatio: '1:1',
@@ -198,6 +210,7 @@ export const TEMPLATE_CATALOG_META = {
   'quote-card': {
     id: 'quote-card',
     name: 'Studio Quote Card',
+    category: 'social',
     group: 'studio',
     dimensions: { width: 1080, height: 1080 },
     aspectRatio: '1:1',

@@ -128,18 +128,18 @@ function collectCopyFields(variant) {
     : {};
 
   const headline = String(
-    onImage.headline ?? copy.headline ?? vars.headline ?? vars.title ??
+    onImage.headline || copy.headline || vars.headline || vars.title ||
     ([vars.headlineWhite, vars.headlineYellow].filter(Boolean).join(' ') || '')
   );
-  const subtitle = String(onImage.subtitle ?? vars.subtitle ?? '');
-  const footerTag = String(onImage.footerTag ?? copy.footerTag ?? vars.footerTag ?? '');
-  const badgeText = String(onImage.badgeText ?? copy.badgeText ?? vars.badgeText ?? vars.alertBadgeText ?? '');
-  const primaryText = String(fbCopy.primaryText ?? copy.primaryText ?? '');
-  const description = String(fbCopy.description ?? copy.metaDescription ?? '');
-  const metaHeadline = String(fbCopy.headline ?? copy.metaHeadline ?? '');
-  const cta = String(fbCopy.cta ?? copy.cta ?? '');
-  const plateUrl = String(variant?.plateUrl ?? variant?.bundle?.visual?.plateUrl ?? vars.backgroundImage ?? vars.subjectImage ?? '');
-  const plateFilename = String(variant?.plateFilename ?? '');
+  const subtitle = String(onImage.subtitle || vars.subtitle || '');
+  const footerTag = String(onImage.footerTag || copy.footerTag || vars.footerTag || '');
+  const badgeText = String(onImage.badgeText || copy.badgeText || vars.badgeText || vars.alertBadgeText || '');
+  const primaryText = String(fbCopy.primaryText || copy.primaryText || '');
+  const description = String(fbCopy.description || copy.metaDescription || '');
+  const metaHeadline = String(fbCopy.headline || copy.metaHeadline || '');
+  const cta = String(fbCopy.cta || copy.cta || '');
+  const plateUrl = String(variant?.plateUrl || variant?.bundle?.visual?.plateUrl || vars.backgroundImage || vars.subjectImage || '');
+  const plateFilename = String(variant?.plateFilename || '');
   const plateId = String(variant?.plateId || variant?.genome?.plateId || variant?.bundle?.visual?.plateId || variant?.bundle?.genome?.plateId || '');
   const scene = String(variant?.scene || variant?.bundle?.visual?.scene || '');
   const avatar = String(variant?.avatar || variant?.genome?.avatar || variant?.bundle?.genome?.avatar || variant?.persona || '');
@@ -159,9 +159,9 @@ function collectCopyFields(variant) {
     variant?.bundle?.visual?.darkScrim === true ||
     vars.darkScrim === true ||
     vars.scrim === true;
-  const plateStatus = String(variant?.plateStatus ?? variant?.bundle?.visual?.plateStatus ?? '');
+  const plateStatus = String(variant?.plateStatus || variant?.bundle?.visual?.plateStatus || '');
   const plateFlagged = Boolean(variant?.plateFlagged ?? variant?.compliance?.issues?.some((i) => i.code === 'flagged-plate'));
-  const plateTags = Array.isArray(variant?.plateTags)
+  const plateTags = Array.isArray(variant?.plateTags) && variant.plateTags.length > 0
     ? variant.plateTags.map(String)
     : Array.isArray(variant?.bundle?.visual?.plateTags)
       ? variant.bundle.visual.plateTags.map(String)

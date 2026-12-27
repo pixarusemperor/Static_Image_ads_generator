@@ -435,7 +435,10 @@ async function handleToolCall(name, args = {}) {
         init: { signal: AbortSignal.timeout(2500) },
         explicitEndpoint: false,
         fallback: () => {
-          const list = Object.values(TEMPLATE_CATALOG_META);
+          let list = Object.values(TEMPLATE_CATALOG_META);
+          if (args?.category && args.category !== 'all') {
+            list = list.filter((t) => t.category === args.category);
+          }
           return { count: list.length, templates: list };
         },
       });

@@ -1,6 +1,7 @@
 export interface TemplateCatalogMetaEntry {
   id: string;
   name: string;
+  category: string;
   group: string;
   dimensions: { width: number; height: number };
   aspectRatio: string;

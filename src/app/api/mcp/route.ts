@@ -173,7 +173,11 @@ async function handleToolCall(name: string, args: Record<string, unknown>) {
     }
 
     case 'list_templates': {
-      const list = Object.values(TEMPLATE_CATALOG_META);
+      let list = Object.values(TEMPLATE_CATALOG_META);
+      if (args.category && args.category !== 'all') {
+        const category = String(args.category);
+        list = list.filter((t) => t.category === category);
+      }
       return textResult({ count: list.length, templates: list });
     }
 

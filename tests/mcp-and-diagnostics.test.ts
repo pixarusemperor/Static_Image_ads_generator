@@ -374,6 +374,41 @@ test('diagnoseAd enforces all 5 axes: cohesion, AI slop, visual legibility, asse
   assert.ok(shadowed.hardBlocks.some((b) => b.code === 'tracking-code-leak'));
   assert.ok(shadowed.warnings.some((w) => w.code === 'duplicate-plate-in-batch'));
   assert.ok(shadowed.warnings.some((w) => w.code === 'duplicate-genome'));
+
+  // Empty bundle copy fields, plateStatus, and empty plateTags[] must not shadow populated fallbacks
+  const emptyBundleShadow = diagnoseAd({
+    brand: 'Safari',
+    copy: { headline: 'BANGALA', primaryText: 'Decouvre Sandha Oil XC03T' },
+    bundle: { onImage: { headline: '' }, fbCopy: { primaryText: '' } },
+  });
+  assert.equal(emptyBundleShadow.status, 'fail');
+  assert.ok(emptyBundleShadow.hardBlocks.some((b) => b.code === 'cross-brand-leak'));
+  assert.ok(emptyBundleShadow.hardBlocks.some((b) => b.code === 'tracking-code-leak'));
+
+  const hdCircleFallback = diagnoseAd({
+    brand: 'AZADI',
+    templateId: 'hd-red-circle',
+    copy: { headline: '' },
+    variables: { headlineWhite: 'DATA LEAK:', headlineYellow: 'STOP BITTER COLA' },
+  });
+  assert.equal(hdCircleFallback.warnings.some((w) => w.code === 'missing-headline'), false);
+
+  const emptyStatusTags = diagnoseAd({
+    brand: 'Safari',
+    plateStatus: '',
+    plateTags: [],
+    bundle: {
+      visual: {
+        plateStatus: 'blocked',
+        plateTags: ['sandha', 'XC03T'],
+      },
+      onImage: { headline: 'NOUVEAUTE DOUALA' },
+    },
+  });
+  assert.equal(emptyStatusTags.status, 'fail');
+  assert.ok(emptyStatusTags.hardBlocks.some((b) => b.code === 'cross-brand-leak'));
+  assert.ok(emptyStatusTags.hardBlocks.some((b) => b.code === 'tracking-code-leak'));
+  assert.ok(emptyStatusTags.warnings.some((w) => w.code === 'flagged-plate'));
 });
 
 test('image-queue and upload_plate validate MIME, size cap, Q49, merge manifest atomically, and fulfill queue item', () => {
