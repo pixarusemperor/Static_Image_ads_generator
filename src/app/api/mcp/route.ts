@@ -26,7 +26,7 @@ import { renderAdToPng } from '@/core/renderer/engine';
 import { adaptContentToTemplate } from '@/core/templates/adapter';
 import { getTemplateContract, TEMPLATE_CONTRACTS, validateTemplatePayload } from '@/core/templates/contracts';
 import { getDynamicTemplate } from '@/core/templates/storage';
-import { diagnoseAd } from '@/core/workbench/diagnostics';
+import { diagnoseAd, type DiagnoseContext } from '@/core/workbench/diagnostics';
 import { generateBatch, neutralSafariPlates } from '@/core/workbench/diversity';
 import type { DiversityGroupId } from '@/core/workbench/diversity';
 import { appendImagePromptQueue, readImagePromptQueue, validateAndSavePlate } from '@/core/workbench/image-queue';
@@ -142,10 +142,13 @@ async function handleToolCall(name: string, args: Record<string, unknown>) {
 
     case 'diagnose_ad': {
       const variant = (args.variant && typeof args.variant === 'object' ? args.variant : {}) as Record<string, unknown>;
-      const context = (args.context && typeof args.context === 'object' ? { ...args.context } : {}) as Record<string, unknown>;
+      const context: DiagnoseContext =
+        args.context && typeof args.context === 'object' ? { ...(args.context as DiagnoseContext) } : {};
       if (!context.launchedAds && !/safari/i.test(String(variant.brand || context.brand || 'AZADI'))) {
         const launched = readLaunchedAds('AZADI');
-        context.launchedAds = launched.ads.length > 0 ? launched.ads : LAUNCHED_AD_FALLBACKS;
+        context.launchedAds = (launched.ads.length > 0
+          ? launched.ads
+          : LAUNCHED_AD_FALLBACKS) as unknown as Array<Record<string, unknown>>;
       }
       return textResult(diagnoseAd(variant, context));
     }
@@ -531,11 +534,22 @@ async function handleToolCall(name: string, args: Record<string, unknown>) {
       if (!name || !canvasJson) {
         throw new Error('templateName and canvasJson (or valid designId) are required.');
       }
+      const allowedCategories = new Set([
+        'direct-response',
+        'publisher',
+        'social',
+        'recruitment',
+        'typographic',
+      ]);
+      const category =
+        typeof args.category === 'string' && allowedCategories.has(args.category)
+          ? (args.category as 'direct-response' | 'publisher' | 'social' | 'recruitment' | 'typographic')
+          : 'direct-response';
       const result = await importOpenDesignAsTemplate({
         id: typeof args.id === 'string' ? args.id : undefined,
         name,
         canvasJson,
-        category: typeof args.category === 'string' ? args.category : 'direct-response',
+        category,
         width,
         height,
         thumbnailUrl: typeof args.thumbnailUrl === 'string' ? args.thumbnailUrl : undefined,
