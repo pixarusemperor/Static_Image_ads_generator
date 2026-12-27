@@ -551,9 +551,10 @@ export function toStudioDesign(
     }
     const accent = asString(variables.accentColor, asString(variables.highlightColor, '#E50914'));
     const underlineColor = asString(variables.underlineColor, '#E50914');
-    const showInset = asBool(variables.showInset, true);
-    if (showInset) {
-      addImage('insetImage', 'Circle Inset', asString(variables.insetImage), 56, 56, 260, 260, 12, {
+    const showInset = asBool(variables.showInset, false);
+    const insetUrl = asString(variables.insetImage).trim();
+    if (showInset && insetUrl.length > 0) {
+      addImage('insetImage', 'Circle Inset', insetUrl, 56, 56, 260, 260, 12, {
         shapeType: 'circle',
         borderRadius: 130,
         borderColor: '#FFFFFF',

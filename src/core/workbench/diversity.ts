@@ -1,11 +1,22 @@
+import { TRACKING_CODE_REGEX } from '@/core/mcp/catalog.mjs';
 import { SANDHA_PRESET_PACK } from '@/core/presets/sandha-ladbible-237';
+import { diagnoseAd, type AdDiagnosticsResult } from '@/core/workbench/diagnostics';
+import {
+  AZADI_LEAK_REGEX,
+  collectLayerStrings,
+  EM_DASH_REGEX,
+  MEDICAL_CLAIM_PATTERNS,
+  RENDERED_ALL_FIELDS,
+  SAFARI_LEAK_REGEX,
+  safeDecode,
+} from '@/core/workbench/diagnostics-core.mjs';
 
 export const MAX_VARIANTS_PER_PLATE = 1;
 export const MAX_VARIANTS_PER_TEMPLATE = 2;
 export const DEFAULT_VARIANT_COUNT = 6;
 export const MAX_VARIANT_COUNT = 20;
 export const DEFAULT_APPROVED_PRICES = ['50.000F', '10.000F', '10 000F', '30 ml'];
-export const TRACKING_CODE_PATTERN = /(?<![A-Za-z0-9])(XC03T|XD45G|XCF34CV)(?![A-Za-z0-9])/gi;
+export const TRACKING_CODE_PATTERN = TRACKING_CODE_REGEX;
 
 export type DiversityGroupId =
   | 'news-tabloid'
@@ -39,7 +50,16 @@ export const DIVERSITY_FORMATS: readonly DiversityFormatDef[] = [
   { id: 'custom-canvas', label: 'Custom canvas', templateId: 'custom', tag: 'custom', badge: '237', group: 'flyer-custom' },
 ] as const;
 
-export const DIVERSITY_PERSONAS = ['elder', 'newlywed', 'skeptic', 'busy-pro'] as const;
+/** The 3 real AZADI sub-avatars aligned with brain-index.json (Q49: never used for Safari). */
+export const AZADI_SUB_AVATARS = [
+  'patriarche_cadre',
+  'veteran_hypertendu_diabetique',
+  'actif_urbain_meubles',
+] as const;
+
+export const DIVERSITY_PERSONAS = AZADI_SUB_AVATARS;
+export const SAFARI_PERSONAS = ['general', 'pragmatic', 'curious'] as const;
+
 export const DIVERSITY_SCENES = [
   'maquis-guinness-cola',
   'ecorces-pet-bottles',
@@ -49,7 +69,16 @@ export const DIVERSITY_SCENES = [
   'village',
   'whatsapp',
 ] as const;
-export const DIVERSITY_ANGLES = ['secret', 'warning', 'testimony', 'curiosity'] as const;
+
+/** 6 Purple Ocean angles for Meta Andromeda diversity. */
+export const DIVERSITY_ANGLES = [
+  'secret',
+  'warning',
+  'testimony',
+  'curiosity',
+  'decorrelation',
+  'direct-offer',
+] as const;
 
 const WINNER_REMIX_SCENES = new Set<string>([
   'maquis-guinness-cola',
@@ -131,6 +160,45 @@ export interface FunnelConfigMeta {
   priceLabel: '50.000F' | '10.000F / 30 ml' | 'Voir offre';
 }
 
+export interface VariantGenome {
+  avatar: string;
+  angle: string;
+  templateId: string;
+  plateId: string;
+  tone: '2p-direct' | '3p-safe';
+  funnel: string;
+}
+
+export interface CohesiveVariantBundle {
+  visual: {
+    templateId: string;
+    plateId: string;
+    plateUrl: string;
+    fadeBaked: boolean;
+    darkScrim: boolean;
+    dimensions: { width: number; height: number };
+  };
+  onImage: {
+    headline: string;
+    badgeText?: string;
+    footerTag: string;
+    subtitle?: string;
+  };
+  fbCopy: {
+    primaryText: string;
+    headline: string;
+    description: string;
+    cta: string;
+    tone: '2p-direct' | '3p-safe';
+  };
+  hiddenFunnel: {
+    workflow: string;
+    priceLabel: string;
+  };
+  diagnostics: AdDiagnosticsResult;
+  genome: VariantGenome;
+}
+
 export interface DiversityVariant {
   id: string;
   batchId: string;
@@ -139,6 +207,7 @@ export interface DiversityVariant {
   presetId?: string;
   name: string;
   label: string;
+  avatar: string;
   angle: string;
   scene: string;
   persona: string;
@@ -150,15 +219,22 @@ export interface DiversityVariant {
   plateUrl: string;
   thumbUrl?: string;
   fadeBaked: boolean;
+  darkScrim: boolean;
+  needsFreshImage?: boolean;
   funnelConfig: FunnelConfigMeta;
   variables: Record<string, unknown>;
   copy: VariantCopy;
   compliance: ComplianceResult;
+  genome: VariantGenome;
+  diagnostics: AdDiagnosticsResult;
+  bundle: CohesiveVariantBundle;
   status: 'Draft' | 'Blocked';
 }
 
 export interface BulkPrompt {
   id: string;
+  variantId: string;
+  avatar: string;
   angle: string;
   scene: string;
   format: string;
@@ -245,6 +321,28 @@ const ANGLE_COPY: Record<
     badge: 'ACTU 237',
     visual: 'two friends quietly talking near a neighborhood maquis table in Douala with glass bottles, no text',
   },
+  decorrelation: {
+    hook2p: 'TENSION OU DIABETE : [PAS FOUTU]',
+    hook3p: 'MÊME APRÈS 50 ANS, [PAS NORMAL]',
+    highlight: 'VRAI DIAGNOSTIC',
+    body2p:
+      "On t'a dit que la baisse au lit est juste l'âge ou la tension. Les anciens qui reprennent la main à Douala comprennent d'abord d'où vient le vrai blocage avant d'acheter n'importe quoi.",
+    body3p:
+      "Hypertension, diabète ou fatigue du bureau ne condamnent pas forcément un homme de 45 à 65 ans. Ce flacon discret s'applique en externe, sans comprimé avalé.",
+    badge: 'SANTE 237',
+    visual: 'calm Cameroonian man in his 50s seated beside a modest wooden table at dusk in Douala, respectful portrait, no text',
+  },
+  'direct-offer': {
+    hook2p: 'FORMAT 30 ML : [TESTE CE SOIR]',
+    hook3p: 'FLACON 30 ML [LIVRÉ EN PRIVÉ]',
+    highlight: 'OFFRE DIRECTE',
+    body2p:
+      "Pas envie de long discours ? Commande simplement le flacon de 30 ml et paie uniquement quand le livreur est devant toi à Douala ou Yaoundé.",
+    body3p:
+      "Disponible en format test 30 ml à 10.000F ou en protocole complet à 50.000F. Emballage neutre, remise main à main en toute discrétion.",
+    badge: 'OFFRE 237',
+    visual: 'unmarked dark amber glass dropper bottle resting cleanly on a warm wooden nightstand, soft lamp light, no text',
+  },
 };
 
 const SAFARI_ANGLE_COPY: Record<
@@ -303,13 +401,37 @@ const SAFARI_ANGLE_COPY: Record<
     badge: 'ACTU 237',
     visual: 'two friends chatting near a bright neighborhood shop in Douala, candid daylight photo, no text',
   },
+  decorrelation: {
+    hook2p: 'CE QUE TU [CROYAIS VRAI] CHANGE',
+    hook3p: 'LA NOUVELLE [FACON DE CHOISIR]',
+    highlight: 'CLARTE',
+    body2p:
+      'Les habitudes d’hier ne donnent pas toujours les résultats attendus aujourd’hui. Compare tranquillement les options disponibles.',
+    body3p:
+      'Comprendre l’essentiel avant de commander permet de décider sereinement sans perdre de temps.',
+    badge: 'FOCUS 237',
+    visual: 'clean modern desk scene in Douala under bright natural daylight, neutral notebook and phone, no text',
+  },
+  'direct-offer': {
+    hook2p: 'OFFRE CLAIRE : [VOIR LES DETAILS]',
+    hook3p: 'DISPONIBLE [DES AUJOURD’HUI]',
+    highlight: 'DIRECT',
+    body2p:
+      'Écris sur WhatsApp pour recevoir les modalités de commande et de livraison dans ta ville.',
+    body3p:
+      'Service simple et réponse rapide pour toute demande d’information sur les options disponibles.',
+    badge: 'OFFRE',
+    visual: 'minimal neutral product showcase on warm light wood table, daylight, no text, no brand label',
+  },
 };
 
-const PERSONA_CONTEXT: Record<(typeof DIVERSITY_PERSONAS)[number], string> = {
-  elder: 'a calm Cameroonian man in his 50s',
-  newlywed: 'a young Cameroonian couple in their 30s',
-  skeptic: 'two skeptical friends at a local maquis',
-  'busy-pro': 'a tired Douala office professional in his 40s',
+const PERSONA_CONTEXT: Record<string, string> = {
+  patriarche_cadre: 'a distinguished Cameroonian executive/patriarch in his 40s-50s',
+  veteran_hypertendu_diabetique: 'a calm Cameroonian man in his late 50s at home in quiet dignity',
+  actif_urbain_meubles: 'a stylish Cameroonian man in his 30s in a warm furnished apartment at dusk',
+  general: 'a friendly Cameroonian customer in natural daylight',
+  pragmatic: 'a pragmatic Douala professional checking details calmly',
+  curious: 'two curious friends comparing notes at a bright cafe',
 };
 
 const SCENE_CONTEXT: Record<(typeof DIVERSITY_SCENES)[number], string> = {
@@ -346,16 +468,6 @@ function normalizePrice(value: string): string {
  * - Non-blocking WARNINGS (`severity: 'warning'`, `blocked: false`):
  *   Q39/Q48 medical claims, unapproved prices, em-dashes (founder review gate decides).
  */
-function safeDecodeUrlText(value: string): string {
-  return value.replace(/(?:%[0-9A-Fa-f]{2})+/g, (seq) => {
-    try {
-      return decodeURIComponent(seq);
-    } catch {
-      return seq;
-    }
-  });
-}
-
 export function lintCompliance(
   text: string,
   options: {
@@ -365,7 +477,7 @@ export function lintCompliance(
     plateReason?: string;
   } = {}
 ): ComplianceResult {
-  const source = typeof text === 'string' ? safeDecodeUrlText(text) : '';
+  const source = typeof text === 'string' ? safeDecode(text) : '';
   const brand = options.brand || 'AZADI';
   const approvedPrices = new Set(
     (options.approvedPrices || DEFAULT_APPROVED_PRICES).map((price) => normalizePrice(price))
@@ -395,8 +507,8 @@ export function lintCompliance(
 
   // HARD BLOCK 2: Q49 cross-brand isolation (AZADI/Sandha <-> Safari)
   const forbiddenBrand = /safari/i.test(brand)
-    ? /azadi|sandha|bangala|bitter[\s_-]+cola|huile[\s_-]+indienne|inset-amber-cork|(?<![A-Za-z0-9])(w25|w68)(?![A-Za-z0-9])/gi
-    : /safari/gi;
+    ? new RegExp(AZADI_LEAK_REGEX.source, 'gi')
+    : new RegExp(SAFARI_LEAK_REGEX.source, 'gi');
   let brandMatch: RegExpExecArray | null;
   while ((brandMatch = forbiddenBrand.exec(source)) !== null) {
     const found = brandMatch[0];
@@ -423,15 +535,10 @@ export function lintCompliance(
   }
 
   // NON-BLOCKING WARNING (L339-A3): Q39/Q48 medical/cure claims
-  const medicalPatterns: RegExp[] = [
-    /\b(gu[ée]rir|gu[ée]rit|gu[ée]ri|gu[ée]rison|gu[ée]ris|cures?|cured|soigner|soigne|soignez|traitement|traitements|rem[èe]de\s+miracle|miracle\s+garanti)\b/gi,
-    /\b100\s*%\s*(efficace|garanti|s[ûu]r|sure|effective)\b/gi,
-    /\bsans\s+effet\s+secondaire\b/gi,
-    /\b(cliniquement|scientifiquement)\s+prouv[ée]e?\b/gi,
-  ];
-  for (const pattern of medicalPatterns) {
+  for (const pattern of MEDICAL_CLAIM_PATTERNS) {
+    const re = new RegExp(pattern.source, 'gi');
     let match: RegExpExecArray | null;
-    while ((match = pattern.exec(source)) !== null) {
+    while ((match = re.exec(source)) !== null) {
       const found = match[0];
       pushIssue({
         code: 'medical-claim',
@@ -443,8 +550,7 @@ export function lintCompliance(
   }
 
   // NON-BLOCKING WARNING: Em-dashes
-  const emDashMatch = source.match(/\u2014|&mdash;/g);
-  if (emDashMatch) {
+  if (EM_DASH_REGEX.test(source)) {
     pushIssue({
       code: 'em-dash',
       severity: 'warning',
@@ -585,6 +691,18 @@ function splitHeadlineForRedCircle(headline: string): { white: string; yellow: s
   };
 }
 
+const SCRIM_ENABLED_TEMPLATES = new Set<string>([
+  'ladbible-237',
+  '2-a',
+  'hd-breaking-news',
+  'hd-native-alert',
+  '3-a',
+  '3-b',
+  'hd-red-circle',
+]);
+
+const INSET_REVEAL_ANGLES = new Set<string>(['secret', 'direct-offer', 'heritage', 'product-reveal']);
+
 function buildVariables(params: {
   templateId: string;
   plate: PlateCandidate;
@@ -602,13 +720,14 @@ function buildVariables(params: {
   const secondaryImage = isSafari ? plate.url : '/templates/assets/ladbible-237/inset-amber-cork.jpg';
 
   if (templateId === 'ladbible-237') {
+    const showInset = !isSafari && INSET_REVEAL_ANGLES.has(angle);
     return {
       width: 1080,
       height: 1350,
       backgroundImage: plate.url,
       badgeText: copy.badgeText || format.badge,
-      insetImage: isSafari ? '' : secondaryImage,
-      showInset: !isSafari,
+      insetImage: showInset ? secondaryImage : '',
+      showInset,
       headline,
       underlineColor: '#E50914',
       accentColor: '#E50914',
@@ -816,15 +935,13 @@ function buildPrompt(params: {
   conceptText: string;
   angle: (typeof DIVERSITY_ANGLES)[number];
   scene: (typeof DIVERSITY_SCENES)[number];
-  persona: (typeof DIVERSITY_PERSONAS)[number];
+  persona: string;
   format: DiversityFormatDef;
 }): string {
   const isSafari = /safari/i.test(params.brand);
   const angleCopy = isSafari ? SAFARI_ANGLE_COPY[params.angle] : ANGLE_COPY[params.angle];
   const brandLabel = isSafari ? 'Safari' : 'Sandha Oil 4X';
-  const personaText = isSafari && params.persona === 'skeptic'
-    ? 'two curious friends comparing notes at a cafe'
-    : PERSONA_CONTEXT[params.persona];
+  const personaText = PERSONA_CONTEXT[params.persona] || PERSONA_CONTEXT.general;
   const conceptLine = params.conceptText.trim()
     ? ` Concept: ${params.conceptText.trim().replace(/\s+/g, ' ').slice(0, 140)}.`
     : '';
@@ -846,19 +963,24 @@ export function buildBulkPrompts(
     const key = `${variant.angle}|${variant.scene}`;
     if (seen.has(key)) return;
     seen.add(key);
+    const isSafari = /safari/i.test(context.brand || variant.brand);
     const angle = (DIVERSITY_ANGLES as readonly string[]).includes(variant.angle)
       ? (variant.angle as (typeof DIVERSITY_ANGLES)[number])
       : 'curiosity';
     const scene = (DIVERSITY_SCENES as readonly string[]).includes(variant.scene)
       ? (variant.scene as (typeof DIVERSITY_SCENES)[number])
       : 'bedroom';
-    const persona = (DIVERSITY_PERSONAS as readonly string[]).includes(variant.persona)
-      ? (variant.persona as (typeof DIVERSITY_PERSONAS)[number])
-      : 'elder';
+    const persona = (isSafari ? (SAFARI_PERSONAS as readonly string[]) : (DIVERSITY_PERSONAS as readonly string[])).includes(variant.persona)
+      ? variant.persona
+      : isSafari
+        ? 'general'
+        : 'patriarche_cadre';
     const format =
       DIVERSITY_FORMATS.find((item) => item.templateId === variant.templateId) || DIVERSITY_FORMATS[0];
     prompts.push({
       id: `prompt-${index + 1}`,
+      variantId: variant.id,
+      avatar: variant.avatar || persona,
       angle: variant.angle,
       scene: variant.scene,
       format: format.id,
@@ -989,9 +1111,10 @@ export function generateBatch(input: GenerateInput): GenerateBatchResult {
   const vocPool = isSafari ? [] : (input.vocHighlights || []).filter(Boolean);
 
   const maxCandidates = Math.max(256, requested * 24);
+  const activePersonas = isSafari ? SAFARI_PERSONAS : AZADI_SUB_AVATARS;
   for (let i = 0; i < maxCandidates && variants.length < requested; i += 1) {
     const format = eligibleFormats[(i + seed) % eligibleFormats.length];
-    const persona = DIVERSITY_PERSONAS[(i + Math.floor(i / 4) + seed) % DIVERSITY_PERSONAS.length];
+    const persona = activePersonas[(i + Math.floor(i / activePersonas.length) + seed) % activePersonas.length];
     const scene = eligibleScenes[(i + Math.floor(i / 6) + seed * 3) % eligibleScenes.length];
     const angle = orderedAngles[(i + Math.floor(i / eligibleFormats.length)) % orderedAngles.length];
 
@@ -1004,10 +1127,10 @@ export function generateBatch(input: GenerateInput): GenerateBatchResult {
     }
     if (!plate) break;
 
-    const genome = `${format.templateId}|${plate.plateId}|${persona}|${scene}|${angle}`;
-    if (genomes.has(genome)) continue;
+    const genomeKey = `${format.templateId}|${plate.plateId}|${persona}|${scene}|${angle}`;
+    if (genomes.has(genomeKey)) continue;
 
-    genomes.add(genome);
+    genomes.add(genomeKey);
     plateUsed.add(plate.plateId);
     templateCounts.set(format.templateId, (templateCounts.get(format.templateId) || 0) + 1);
 
@@ -1033,6 +1156,7 @@ export function generateBatch(input: GenerateInput): GenerateBatchResult {
 
     // Apply fadeBaked ONLY when plate is genuinely fade-baked (never darkening clean raw plates!)
     const fadeBaked = plate.status === 'fade-baked';
+    const darkScrim = fadeBaked && SCRIM_ENABLED_TEMPLATES.has(format.templateId);
 
     const variables = buildVariables({
       templateId: format.templateId,
@@ -1045,55 +1169,7 @@ export function generateBatch(input: GenerateInput): GenerateBatchResult {
       isSafari,
     });
 
-    const renderedTextFields = [
-      'headline',
-      'headlineCopy',
-      'headlineWhite',
-      'headlineYellow',
-      'title',
-      'subtitle',
-      'headerTitle',
-      'headerLine1',
-      'headerLine2',
-      'bodyParagraph',
-      'badgeText',
-      'alertBadgeText',
-      'priceBadgeText',
-      'calloutBadge',
-      'messageText',
-      'senderName',
-      'timestamp',
-      'sourceText',
-      'bottomNotice',
-      'footerTag',
-      'footerText',
-      'footerLine1',
-      'footerLine2',
-      'footerReassurance',
-      'footerSalary',
-      'footerCommissions',
-      'postAuthor',
-      'postHandle',
-      'postContent',
-      'postStats',
-      'backgroundImage',
-      'subjectImage',
-      'topBackgroundImage',
-      'bodyImage',
-      'insetImage',
-      'productImage',
-      'mysteryImage',
-    ];
-    const layerStrings = Array.isArray(variables.layers)
-      ? variables.layers.flatMap((layer) => {
-          if (!layer || typeof layer !== 'object') return [];
-          const rec = layer as { text?: unknown; imageUrl?: unknown };
-          return [
-            typeof rec.text === 'string' ? rec.text : '',
-            typeof rec.imageUrl === 'string' ? rec.imageUrl : '',
-          ].filter(Boolean);
-        })
-      : [];
+    const layerMedia = collectLayerStrings(variables.layers);
     const textToLint = [
       copy.headline,
       copy.footerTag,
@@ -1102,8 +1178,13 @@ export function generateBatch(input: GenerateInput): GenerateBatchResult {
       copy.badgeText || '',
       plate.url,
       plate.filename || '',
-      ...renderedTextFields.map((field) => (typeof variables[field] === 'string' ? String(variables[field]) : '')),
-      ...layerStrings,
+      plate.plateId,
+      scene,
+      angle,
+      persona,
+      ...RENDERED_ALL_FIELDS.map((field) => (typeof variables[field] === 'string' ? String(variables[field]) : '')),
+      ...layerMedia.texts,
+      ...layerMedia.images,
     ].join('\n');
 
     const compliance = lintCompliance(textToLint, {
@@ -1112,6 +1193,78 @@ export function generateBatch(input: GenerateInput): GenerateBatchResult {
       plateFlagged: Boolean(plate.flagged || plate.status === 'blocked'),
       plateReason: plate.flagReason,
     });
+
+    const genome: VariantGenome = {
+      avatar: persona,
+      angle,
+      templateId: format.templateId,
+      plateId: plate.plateId,
+      tone,
+      funnel: funnelConfig.workflow,
+    };
+
+    const candidateForDiag = {
+      id: `${batchId}-v${variants.length + 1}`,
+      brand,
+      templateId: format.templateId,
+      avatar: persona,
+      persona,
+      angle,
+      scene,
+      plateId: plate.plateId,
+      plateFilename: plate.filename,
+      plateUrl: plate.url,
+      fadeBaked,
+      darkScrim,
+      plateStatus: plate.status,
+      plateFlagged: Boolean(plate.flagged || plate.status === 'blocked'),
+      funnelConfig,
+      variables,
+      copy,
+      genome,
+      compliance,
+    };
+
+    const diagnostics = diagnoseAd(candidateForDiag as unknown as Record<string, unknown>, {
+      brand,
+      batchVariants: variants as unknown as Array<Record<string, unknown>>,
+    });
+
+    const dims = {
+      width: Number(variables.width) || 1080,
+      height: Number(variables.height) || (format.templateId === 'ladbible-237' ? 1350 : 1080),
+    };
+
+    const bundle: CohesiveVariantBundle = {
+      visual: {
+        templateId: format.templateId,
+        plateId: plate.plateId,
+        plateUrl: plate.url,
+        fadeBaked,
+        darkScrim,
+        dimensions: dims,
+      },
+      onImage: {
+        headline: copy.headline,
+        badgeText: copy.badgeText,
+        footerTag: copy.footerTag,
+      },
+      fbCopy: {
+        primaryText: copy.primaryText,
+        headline: copy.headline.replace(/\[|\]/g, ''),
+        description: isSafari ? 'Informations sur WhatsApp.' : `${funnelConfig.priceLabel} · Livraison discrète`,
+        cta: copy.cta,
+        tone,
+      },
+      hiddenFunnel: {
+        workflow: funnelConfig.workflow,
+        priceLabel: funnelConfig.priceLabel,
+      },
+      diagnostics,
+      genome,
+    };
+
+    const needsFreshImage = plate.status === 'fade-baked' || !plate.url || plate.plateId.startsWith('fallback');
 
     variants.push({
       id: `${batchId}-v${variants.length + 1}`,
@@ -1123,6 +1276,7 @@ export function generateBatch(input: GenerateInput): GenerateBatchResult {
         ? `${format.label} · ${angle}`
         : `${format.label} · ${angle} · ${funnelConfig.workflow}`,
       label: `${format.label} (${angle})`,
+      avatar: persona,
       angle,
       scene,
       persona,
@@ -1136,11 +1290,16 @@ export function generateBatch(input: GenerateInput): GenerateBatchResult {
       plateUrl: plate.url,
       thumbUrl: plate.thumbUrl,
       fadeBaked,
+      darkScrim,
+      needsFreshImage,
       funnelConfig,
       variables,
       copy,
       compliance,
-      status: compliance.blocked ? 'Blocked' : 'Draft',
+      genome,
+      diagnostics,
+      bundle,
+      status: compliance.blocked || diagnostics.status === 'fail' ? 'Blocked' : 'Draft',
     });
   }
 
@@ -1156,7 +1315,7 @@ export function generateBatch(input: GenerateInput): GenerateBatchResult {
     promptsCsv: toPromptsCsv(prompts),
     matrix: {
       formats: eligibleFormats.map((format) => format.templateId),
-      personas: [...DIVERSITY_PERSONAS],
+      personas: [...activePersonas],
       scenes: [...eligibleScenes],
       angles: [...orderedAngles],
       maxPerPlate: MAX_VARIANTS_PER_PLATE,

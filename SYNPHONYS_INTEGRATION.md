@@ -46,7 +46,7 @@ graph TD
 
 ## 2. MCP Server Configuration
 
-When `SUPERADS_PASSWORD` is configured on the server, set `SUPERADS_MCP_API_KEY` in the MCP process `env` so `scripts/mcp-server.mjs` sends `Authorization: Bearer <key>`. To override the default host context hub directory (`/root/Sandha_oil/context_hub`), set `SANDHA_CONTEXT_HUB_DIR`. See `.env.example` for the full list of variables.
+When `SUPERADS_PASSWORD` is configured on the server, set `SUPERADS_MCP_API_KEY` in the MCP process `env` so `scripts/mcp-server.mjs` (or remote HTTP clients calling `POST /api/mcp`) sends `Authorization: Bearer <key>`. To override the default host context hub directory (`/root/Sandha_oil/context_hub`), set `SANDHA_CONTEXT_HUB_DIR`. See `.env.example` for the full list of variables.
 
 ### Claude Desktop Configuration
 Add the server definition to your `claude_desktop_config.json` (`~/.config/Claude/claude_desktop_config.json` or `%APPDATA%\Claude\claude_desktop_config.json`):
@@ -100,7 +100,7 @@ Add to `/home/stevenjossu/.gemini/antigravity-cli/mcp/static-ads-generator/confi
 
 ## 3. Tool Reference
 
-The examples below cover a subset of the original tools. See `scripts/mcp-server.mjs` for the authoritative schema of all 21 tools, including the 7 Sandha hub / workbench tools (`list_launched_ads`, `iterate_launched_ad`, `list_raw_plates`, `search_sandha_context`, `generate_diverse_variants`, `record_review`, `export_approved_batch`).
+The examples below cover a subset of the original tools. See `src/core/mcp/catalog.mjs` for the authoritative schema of all 26 tools (served over both stdio `scripts/mcp-server.mjs` and HTTP `POST /api/mcp`), including the 5 new capability/brain/diagnostics/plate/queue tools (`get_software_capabilities`, `get_sandha_brain`, `diagnose_ad`, `upload_plate`, `get_image_prompt_queue`) and the 7 Sandha hub / workbench tools (`list_launched_ads`, `iterate_launched_ad`, `list_raw_plates`, `search_sandha_context`, `generate_diverse_variants`, `record_review`, `export_approved_batch`).
 
 ### 1. `list_templates`
 Discovers available ad templates, dimensions, categories, and editable variable fields.

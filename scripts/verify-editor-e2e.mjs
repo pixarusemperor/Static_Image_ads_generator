@@ -170,8 +170,13 @@ async function main() {
     await page.screenshot({ path: path.join(SHOT_DIR, 'e2e-editor-gallery.png') });
     checkErrors('gallery');
 
-    // b. Edit preset -> Studio opens at Fit zoom, complete 1080x1350 card inside 1440x900.
-    await page.locator('article button:has-text("Edit")').first().click();
+    // b. Edit a product-reveal preset (01_heritage_indian_secret, showInset: true) -> Studio opens at Fit zoom, complete 1080x1350 card inside 1440x900.
+    // Non-reveal presets default to showInset: false (no Circle Inset layer).
+    await page
+      .locator('article', { hasText: '01_heritage_indian_secret' })
+      .first()
+      .locator('button:has-text("Edit")')
+      .click();
     await page.waitForSelector('canvas', { timeout: 30000 });
     await page.waitForFunction(
       () => (document.querySelector('canvas')?.__fabricCanvas?.getObjects?.().length || 0) >= 6,

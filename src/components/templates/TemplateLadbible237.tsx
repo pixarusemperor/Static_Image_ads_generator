@@ -58,8 +58,8 @@ function parseHeadlineWords(text: string): HeadlineWord[] {
 export const TemplateLadbible237: React.FC<TemplateLadbible237Props> = ({
   backgroundImage = '/templates/assets/subject_couple.png',
   badgeText = 'ACTU 237',
-  insetImage = '/templates/assets/ladbible-237/inset-amber-cork.jpg',
-  showInset = true,
+  insetImage = '',
+  showInset = false,
   headline = "QUAND ELLE S'ÉLOIGNE EN SILENCE, [RÉVEILLE TON BANGALA] AVANT QU'IL SOIT TROP TARD",
   underlineColor = '#E50914',
   accentColor,
@@ -70,7 +70,10 @@ export const TemplateLadbible237: React.FC<TemplateLadbible237Props> = ({
 }) => {
   const scale = width / 1080;
   const accent = accentColor || highlightColor || '#E50914';
-  const invertShowInset = !(showInset === false || showInset === 'false');
+  const shouldShowInset =
+    (showInset === true || showInset === 'true') &&
+    typeof insetImage === 'string' &&
+    insetImage.trim().length > 0;
   const words = parseHeadlineWords(headline);
 
   const plainLength = headline.replace(/\[|\]/g, '').trim().length;
@@ -142,7 +145,7 @@ export const TemplateLadbible237: React.FC<TemplateLadbible237Props> = ({
       />
 
       {/* 3. Top-left white-bordered circular inset (toggleable) */}
-      {invertShowInset && insetImage && (
+      {shouldShowInset && (
         <div
           style={{
             display: 'flex',

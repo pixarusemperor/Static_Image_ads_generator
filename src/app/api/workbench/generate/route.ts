@@ -1,12 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { listAssets } from '@/core/assets';
-import { readVocDigest } from '@/core/hub';
+import { readLaunchedAds, readVocDigest } from '@/core/hub';
 import { extractPlateFilename } from '@/core/presets/plate-store';
 import {
   generateBatch,
   neutralSafariPlates,
 } from '@/core/workbench/diversity';
 import type { DiversityGroupId, PlateCandidate } from '@/core/workbench/diversity';
+import { diagnoseAd } from '@/core/workbench/diagnostics';
+import { appendImagePromptQueue } from '@/core/workbench/image-queue';
 import { getTasteSteering } from '@/core/workbench/taste';
 
 export const dynamic = 'force-dynamic';
@@ -191,10 +193,13 @@ function resolvePlatePool(
 
 export async function POST(request: NextRequest) {
   try {
-    let body: Record<string, unknown> = {};
+    let body: Record<string, unknown>;
     try {
-      body = await request.json();
+      body = (await request.json()) as Record<string, unknown>;
     } catch {
+      return NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400 });
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
       return NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400 });
     }
 
@@ -237,6 +242,7 @@ export async function POST(request: NextRequest) {
     const tasteSteering = getTasteSteering(brand);
     const vocDigest = readVocDigest(isSafari ? 'Safari' : 'AZADI');
     const vocHighlights = vocDigest.adSafeHooks.map((h) => h.hook).filter(Boolean);
+    const launchedAds = isSafari ? [] : readLaunchedAds('AZADI').ads;
 
     const result = generateBatch({
       brand,
@@ -255,9 +261,49 @@ export async function POST(request: NextRequest) {
       winnerPresetId,
     });
 
+    // Enrich diagnostics with full batch + launched ads + Tier 1 cues
+    const enrichedVariants = result.variants.map((variant) => {
+      const diagnostics = diagnoseAd(variant as unknown as Record<string, unknown>, {
+        brand,
+        batchVariants: result.variants as unknown as Array<Record<string, unknown>>,
+        launchedAds: launchedAds as unknown as Array<Record<string, unknown>>,
+        brainCues: isSafari ? [] : vocHighlights.slice(0, 20),
+        approvedPrices,
+      });
+      return {
+        ...variant,
+        diagnostics,
+        bundle: {
+          ...variant.bundle,
+          diagnostics,
+        },
+        status: variant.compliance.blocked || diagnostics.status === 'fail' ? ('Blocked' as const) : variant.status,
+      };
+    });
+
+    const pendingImagePrompts = result.prompts.map((p) => ({
+      brand: isSafari ? 'Safari' : 'AZADI',
+      variantId: p.variantId,
+      avatar: p.avatar,
+      angle: p.angle,
+      scene: p.scene,
+      prompt: p.prompt,
+    }));
+
+    let queuedPrompts: unknown[] = pendingImagePrompts;
+    if (body.queueImagePrompts !== false && pendingImagePrompts.length > 0) {
+      try {
+        queuedPrompts = appendImagePromptQueue(pendingImagePrompts);
+      } catch {
+        // non-fatal if state dir is read-only
+      }
+    }
+
     return NextResponse.json({
       success: true,
       ...result,
+      variants: enrichedVariants,
+      pendingImagePrompts: queuedPrompts,
       tasteSteering: {
         topKeptAngles: tasteSteering.topKeptAngles,
         topKeptTemplates: tasteSteering.topKeptTemplates,

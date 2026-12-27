@@ -37,7 +37,7 @@ Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/bui
 
 ## LADbible 237 (4:5) template & Sandha preset pack
 
-`ladbible-237` renders a 1080×1350 tabloid news card (top-right white 237 badge, top-left white-bordered mystery-oil inset, dark bottom scrim, condensed Anton headline with `[highlight]` accents, red underline bar, italic location footer). All existing templates remain available in the UI, registry, contracts, `/api/assemble`, CLI and MCP.
+`ladbible-237` renders a 1080×1350 tabloid news card (top-right white 237 badge, optional top-left white-bordered mystery-oil inset defaulting to `showInset=false` / `insetImage=""`, dark bottom scrim, condensed Anton headline with `[highlight]` accents, red underline bar, italic location footer). All existing templates remain available in the UI, registry, contracts, `/api/assemble`, CLI and MCP.
 
 The preset pack lives at `src/data/presets/sandha-ladbible-237.json` (24 ready-to-edit 4:5 ads, all news-framing badges and angles).
 

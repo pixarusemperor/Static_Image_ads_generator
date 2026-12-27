@@ -143,7 +143,8 @@ test('to-studio-design converts all 12 templates and all 24 Sandha presets to La
     const roles = new Set(doc.layers.map((layer) => layer.role));
     assert.ok(roles.has('background'), `${preset.id} background`);
     assert.ok(roles.has('fade-baked'), `${preset.id} bottom fade`);
-    assert.ok(roles.has('insetImage'), `${preset.id} circle inset`);
+    const shouldHaveInset = preset.variables.showInset === true && Boolean(String(preset.variables.insetImage || '').trim());
+    assert.equal(roles.has('insetImage'), shouldHaveInset, `${preset.id} circle inset visibility`);
     assert.ok(roles.has('badgeText'), `${preset.id} badge`);
     assert.ok(roles.has('headline'), `${preset.id} headline`);
     assert.ok(roles.has('underline-bar'), `${preset.id} underline`);
@@ -168,6 +169,7 @@ test('to-studio-design converts all 12 templates and all 24 Sandha presets to La
   );
   assert.equal(noFade.fadeBaked, false);
   assert.equal(noFade.layers.some((layer) => layer.role === 'fade-baked'), false);
+  assert.equal(noFade.layers.some((layer) => layer.role === 'insetImage'), false);
 });
 
 test('diversity generator enforces the 4x4 matrix anti-sameness gate and bulk prompts', () => {

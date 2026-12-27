@@ -1081,6 +1081,8 @@ export function Workbench() {
       seen.add(key);
       derived.push({
         id: `prompt-${derived.length + 1}`,
+        variantId: variant.id,
+        avatar: variant.persona,
         angle: variant.angle,
         scene: variant.scene,
         format: variant.format,

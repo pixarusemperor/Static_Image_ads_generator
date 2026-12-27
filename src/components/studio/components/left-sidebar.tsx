@@ -187,12 +187,36 @@ export function LeftSidebar() {
   const renameSettledRef = useRef(false);
   const [studioAssets, setStudioAssets] = useState<StudioAssetItem[]>([]);
   const [studioAssetsLoading, setStudioAssetsLoading] = useState(false);
+  const [launchedPresets, setLaunchedPresets] = useState<
+    Array<{ id: string; label: string; templateId?: string; winner?: boolean; variables?: Record<string, unknown> }>
+  >([]);
   const [assetFilter, setAssetFilter] = useState('clean-plate');
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [bgUploadError, setBgUploadError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const bgFileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (isSafariBrand || activeSection !== 'templates') {
+      if (isSafariBrand) setLaunchedPresets([]);
+      return;
+    }
+    let cancelled = false;
+    fetch(`/api/presets?brand=${encodeURIComponent(activeBrand)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && Array.isArray(data?.launchedPresets)) {
+          setLaunchedPresets(data.launchedPresets);
+        }
+      })
+      .catch(() => {
+        // non-fatal
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeSection, activeBrand, isSafariBrand]);
 
   useEffect(() => {
     if (activeSection !== 'assets') return;
@@ -415,6 +439,28 @@ export function LeftSidebar() {
                       </div>
                     ) : templateTab === 'presets' && workbench && !isSafariBrand ? (
                       <div className="flex flex-col gap-1.5">
+                        {launchedPresets.length > 0 && (
+                          <div className="mb-1.5 flex flex-col gap-1">
+                            <span className="text-[9px] font-bold uppercase tracking-wider text-amber-700">
+                              Launched Ads ({launchedPresets.length})
+                            </span>
+                            {launchedPresets.map((p) => (
+                              <button
+                                key={p.id}
+                                type="button"
+                                onClick={() => handleLoadWorkbenchPreset(p)}
+                                className="w-full text-left px-2.5 py-2 rounded-lg border border-amber-200 bg-amber-50/50 hover:border-amber-400 cursor-pointer transition-all"
+                              >
+                                <span className="block text-[11px] font-semibold text-zinc-800 truncate">
+                                  {p.winner ? '★ ' : ''}{p.label}
+                                </span>
+                                <span className="block text-[9px] text-zinc-500 font-mono">
+                                  {p.templateId || 'ladbible-237'} · {p.id}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
                         {workbench.presets.map((p) => (
                           <button
                             key={p.id}

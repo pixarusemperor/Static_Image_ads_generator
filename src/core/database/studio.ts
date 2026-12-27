@@ -1,5 +1,17 @@
 import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
 import { getSupabaseClient } from '@/lib/supabase';
+import { getDesignsDir } from '@/lib/state-dir';
+
+export interface CohesiveAdBundle {
+  visual?: Record<string, unknown>;
+  onImage?: Record<string, unknown>;
+  fbCopy?: Record<string, unknown>;
+  hiddenFunnel?: Record<string, unknown>;
+  diagnostics?: Record<string, unknown>;
+  genome?: Record<string, unknown>;
+}
 
 export interface StudioDesign {
   id: string;
@@ -8,6 +20,7 @@ export interface StudioDesign {
   width: number;
   height: number;
   thumbnail_url: string | null;
+  bundle?: CohesiveAdBundle | null;
   created_at: string;
   updated_at: string;
 }
@@ -112,6 +125,160 @@ const inMemoryTemplates = new Map<string, StudioTemplate>();
 // Initialize in-memory templates
 SEED_TEMPLATES.forEach((t) => inMemoryTemplates.set(t.id, t));
 
+const SAFE_DESIGN_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
+
+export function sanitizeDesignId(id: string): string | null {
+  if (typeof id !== 'string') return null;
+  const trimmed = id.trim();
+  if (!trimmed || trimmed.includes('..') || trimmed.includes('/') || trimmed.includes('\\') || trimmed.includes('\0')) {
+    return null;
+  }
+  if (trimmed.toLowerCase() === 'image-prompt-queue') return null;
+  if (!SAFE_DESIGN_ID_RE.test(trimmed)) return null;
+  return trimmed;
+}
+
+function getDesignFilePath(id: string): string | null {
+  const safeId = sanitizeDesignId(id);
+  if (!safeId) return null;
+  const dir = path.resolve(getDesignsDir());
+  const target = path.resolve(dir, `${safeId}.json`);
+  if (!target.startsWith(dir + path.sep)) return null;
+  return target;
+}
+
+function writeDesignDiskAtomic(design: StudioDesign, pages: StudioPage[]): void {
+  const target = getDesignFilePath(design.id);
+  if (!target) throw new Error(`Invalid design id "${design.id}"`);
+  const dir = path.dirname(target);
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+  const payload: StudioDesignWithPages = {
+    ...design,
+    pages: [...pages].sort((a, b) => a.sort_order - b.sort_order),
+  };
+  const tmp = `${target}.${process.pid}.${Date.now()}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(payload, null, 2) + '\n', 'utf-8');
+  fs.renameSync(tmp, target);
+}
+
+function readDesignDisk(id: string): StudioDesignWithPages | null {
+  const target = getDesignFilePath(id);
+  if (!target || !fs.existsSync(target)) return null;
+  try {
+    const parsed = JSON.parse(fs.readFileSync(target, 'utf-8')) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object' || typeof parsed.id !== 'string' || typeof parsed.created_at !== 'string') {
+      return null;
+    }
+    const design: StudioDesign = {
+      id: parsed.id,
+      name: String(parsed.name ?? 'Untitled Design'),
+      canvas_json: String(parsed.canvas_json ?? '{}'),
+      width: Number(parsed.width ?? 1080),
+      height: Number(parsed.height ?? 1080),
+      thumbnail_url: (parsed.thumbnail_url as string | null | undefined) ?? null,
+      ...(parsed.bundle && typeof parsed.bundle === 'object' && !Array.isArray(parsed.bundle)
+        ? { bundle: parsed.bundle as CohesiveAdBundle }
+        : {}),
+      created_at: String(parsed.created_at),
+      updated_at: String(parsed.updated_at ?? parsed.created_at),
+    };
+    const pages: StudioPage[] = Array.isArray(parsed.pages)
+      ? (parsed.pages as StudioPage[])
+      : [
+          {
+            id: `${design.id}-page-1`,
+            design_id: design.id,
+            title: 'Page 1',
+            canvas_json: design.canvas_json,
+            sort_order: 0,
+            created_at: design.created_at,
+          },
+        ];
+    return { ...design, pages: [...pages].sort((a, b) => a.sort_order - b.sort_order) };
+  } catch {
+    return null;
+  }
+}
+
+function deleteDesignDisk(id: string): void {
+  const target = getDesignFilePath(id);
+  if (!target) return;
+  try {
+    if (fs.existsSync(target)) fs.unlinkSync(target);
+  } catch {
+    // ignore unlink race
+  }
+}
+
+function getBundleSidecarPath(id: string): string | null {
+  const safeId = sanitizeDesignId(id);
+  if (!safeId) return null;
+  const dir = path.resolve(getDesignsDir());
+  const target = path.resolve(dir, `${safeId}.bundle.json`);
+  if (!target.startsWith(dir + path.sep)) return null;
+  return target;
+}
+
+function writeBundleSidecar(id: string, bundle: CohesiveAdBundle | null): void {
+  const target = getBundleSidecarPath(id);
+  if (!target) return;
+  if (bundle === null) {
+    deleteBundleSidecar(id);
+    return;
+  }
+  const dir = path.dirname(target);
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  const tmp = `${target}.${process.pid}.${Date.now()}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(bundle, null, 2) + '\n', 'utf-8');
+  fs.renameSync(tmp, target);
+}
+
+function readBundleSidecar(id: string): CohesiveAdBundle | undefined {
+  const target = getBundleSidecarPath(id);
+  if (!target || !fs.existsSync(target)) return undefined;
+  try {
+    const parsed = JSON.parse(fs.readFileSync(target, 'utf-8')) as unknown;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as CohesiveAdBundle)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function deleteBundleSidecar(id: string): void {
+  const target = getBundleSidecarPath(id);
+  if (!target) return;
+  try {
+    if (fs.existsSync(target)) fs.unlinkSync(target);
+  } catch {
+    // ignore unlink race
+  }
+}
+
+function listDesignsFromDisk(): StudioDesignWithPages[] {
+  const dir = getDesignsDir();
+  if (!fs.existsSync(dir)) return [];
+  const results: StudioDesignWithPages[] = [];
+  for (const file of fs.readdirSync(dir)) {
+    if (!file.endsWith('.json') || file === 'image-prompt-queue.json' || file.endsWith('.bundle.json')) continue;
+    const id = file.slice(0, -5);
+    const loaded = readDesignDisk(id);
+    if (loaded) results.push(loaded);
+  }
+  results.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+  return results;
+}
+
+/** Clears warm in-memory caches (used to prove durable disk survival across restarts). */
+export function clearStudioMemoryCache(): void {
+  inMemoryDesigns.clear();
+  inMemoryPages.clear();
+  invalidateStudioDesignsCache();
+}
+
 function generateId(prefix: string): string {
   try {
     if (typeof crypto !== 'undefined' && crypto.randomUUID) {
@@ -167,16 +334,21 @@ export async function listStudioDesigns(
         .select(includeCanvas ? '*' : DESIGNS_META_COLUMNS)
         .order('updated_at', { ascending: false });
       if (!error && data) {
-        const rows = (data as unknown as Array<Record<string, unknown>>).map((row) => ({
-          id: String(row.id ?? ''),
-          name: String(row.name ?? 'Untitled Design'),
-          canvas_json: includeCanvas ? String(row.canvas_json ?? '') : '',
-          width: Number(row.width ?? 1080),
-          height: Number(row.height ?? 1080),
-          thumbnail_url: (row.thumbnail_url as string | null | undefined) ?? null,
-          created_at: String(row.created_at ?? ''),
-          updated_at: String(row.updated_at ?? ''),
-        }));
+        const rows = (data as unknown as Array<Record<string, unknown>>).map((row) => {
+          const rowId = String(row.id ?? '');
+          const bundle = readBundleSidecar(rowId);
+          return {
+            id: rowId,
+            name: String(row.name ?? 'Untitled Design'),
+            canvas_json: includeCanvas ? String(row.canvas_json ?? '') : '',
+            width: Number(row.width ?? 1080),
+            height: Number(row.height ?? 1080),
+            thumbnail_url: (row.thumbnail_url as string | null | undefined) ?? null,
+            ...(bundle !== undefined ? { bundle } : {}),
+            created_at: String(row.created_at ?? ''),
+            updated_at: String(row.updated_at ?? ''),
+          };
+        });
         if (generation === designsCacheGeneration) {
           const entry = { rows, expiresAt: Date.now() + DESIGNS_LIST_CACHE_TTL_MS };
           if (includeCanvas) designsFullCache = entry;
@@ -189,18 +361,38 @@ export async function listStudioDesigns(
     }
   }
 
-  return Array.from(inMemoryDesigns.values())
+  const diskRecords = listDesignsFromDisk();
+  const merged = new Map<string, StudioDesign>();
+  for (const rec of diskRecords) {
+    const { pages: recPages, ...designOnly } = rec;
+    merged.set(designOnly.id, designOnly);
+    inMemoryDesigns.set(designOnly.id, designOnly);
+    inMemoryPages.set(designOnly.id, recPages);
+  }
+  for (const [id, design] of inMemoryDesigns.entries()) {
+    if (!merged.has(id)) merged.set(id, design);
+  }
+  const rows = Array.from(merged.values())
     .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
     .map((row) => (includeCanvas ? row : { ...row, canvas_json: '' }));
+
+  if (generation === designsCacheGeneration) {
+    const entry = { rows, expiresAt: Date.now() + DESIGNS_LIST_CACHE_TTL_MS };
+    if (includeCanvas) designsFullCache = entry;
+    else designsMetaCache = entry;
+  }
+  return rows;
 }
 
 export async function getStudioDesign(id: string): Promise<StudioDesignWithPages | null> {
+  const safeId = sanitizeDesignId(id);
+  if (!safeId) return null;
   const supabase = getSupabaseClient();
   if (supabase) {
     const { data: design, error } = await supabase
       .from('studio_designs')
       .select('*')
-      .eq('id', id)
+      .eq('id', safeId)
       .single();
     if (error) {
       if (isNotFoundError(error)) return null;
@@ -210,20 +402,30 @@ export async function getStudioDesign(id: string): Promise<StudioDesignWithPages
     const { data: pages, error: pagesError } = await supabase
       .from('studio_pages')
       .select('*')
-      .eq('design_id', id)
+      .eq('design_id', safeId)
       .order('sort_order', { ascending: true });
     if (pagesError) {
       throw new Error(`Failed to load studio pages: ${pagesError.message}`);
     }
+    const sidecarBundle = readBundleSidecar(safeId);
     return {
       ...(design as StudioDesign),
+      ...(sidecarBundle !== undefined ? { bundle: sidecarBundle } : {}),
       pages: (pages || []) as StudioPage[],
     };
   }
 
-  const design = inMemoryDesigns.get(id);
+  const fromDisk = readDesignDisk(safeId);
+  if (fromDisk) {
+    const { pages, ...designOnly } = fromDisk;
+    inMemoryDesigns.set(safeId, designOnly);
+    inMemoryPages.set(safeId, pages);
+    return fromDisk;
+  }
+
+  const design = inMemoryDesigns.get(safeId);
   if (!design) return null;
-  const pages = inMemoryPages.get(id) || [];
+  const pages = inMemoryPages.get(safeId) || [];
   return {
     ...design,
     pages: [...pages].sort((a, b) => a.sort_order - b.sort_order),
@@ -231,12 +433,23 @@ export async function getStudioDesign(id: string): Promise<StudioDesignWithPages
 }
 
 export async function createStudioDesign(params: {
+  id?: string;
   name?: string;
   canvas_json?: string;
   width?: number;
   height?: number;
+  bundle?: CohesiveAdBundle | null;
 }): Promise<StudioDesignWithPages> {
-  const id = generateId('dsg');
+  let id: string;
+  if (params.id !== undefined) {
+    const safeId = sanitizeDesignId(params.id);
+    if (!safeId) {
+      throw new Error(`Invalid design id "${params.id}"`);
+    }
+    id = safeId;
+  } else {
+    id = generateId('dsg');
+  }
   const now = new Date().toISOString();
   const canvasJson = params.canvas_json || '{}';
 
@@ -247,6 +460,7 @@ export async function createStudioDesign(params: {
     width: params.width || 1080,
     height: params.height || 1080,
     thumbnail_url: null,
+    ...(params.bundle !== undefined ? { bundle: params.bundle } : {}),
     created_at: now,
     updated_at: now,
   };
@@ -263,7 +477,16 @@ export async function createStudioDesign(params: {
 
   const supabase = getSupabaseClient();
   if (supabase) {
-    const { error: designError } = await supabase.from('studio_designs').insert(design);
+    const { error: designError } = await supabase.from('studio_designs').insert({
+      id: design.id,
+      name: design.name,
+      canvas_json: design.canvas_json,
+      width: design.width,
+      height: design.height,
+      thumbnail_url: design.thumbnail_url,
+      created_at: design.created_at,
+      updated_at: design.updated_at,
+    });
     if (designError) {
       throw new Error(`Failed to create studio design: ${designError.message}`);
     }
@@ -279,6 +502,17 @@ export async function createStudioDesign(params: {
       }
       throw new Error(`Failed to create studio page: ${pageError.message}`);
     }
+    if (params.bundle !== undefined) {
+      writeBundleSidecar(id, params.bundle);
+    }
+  } else {
+    if (params.id !== undefined) {
+      const existingPath = getDesignFilePath(id);
+      if (existingPath && fs.existsSync(existingPath)) {
+        throw new Error(`Studio design "${id}" already exists`);
+      }
+    }
+    writeDesignDiskAtomic(design, [firstPage]);
   }
 
   inMemoryDesigns.set(id, design);
@@ -290,11 +524,13 @@ export async function createStudioDesign(params: {
 
 export async function updateStudioDesign(
   id: string,
-  updates: Partial<Pick<StudioDesign, 'name' | 'canvas_json' | 'width' | 'height' | 'thumbnail_url'>>
+  updates: Partial<Pick<StudioDesign, 'name' | 'canvas_json' | 'width' | 'height' | 'thumbnail_url' | 'bundle'>>
 ): Promise<StudioDesign | null> {
+  const safeId = sanitizeDesignId(id);
+  if (!safeId) return null;
   const supabase = getSupabaseClient();
   const now = new Date().toISOString();
-  const patch: Partial<Pick<StudioDesign, 'name' | 'canvas_json' | 'width' | 'height' | 'thumbnail_url'>> & {
+  const patch: Partial<Pick<StudioDesign, 'name' | 'canvas_json' | 'width' | 'height' | 'thumbnail_url' | 'bundle'>> & {
     updated_at: string;
   } = { updated_at: now };
   if (updates.name !== undefined) patch.name = updates.name;
@@ -302,55 +538,81 @@ export async function updateStudioDesign(
   if (updates.width !== undefined) patch.width = updates.width;
   if (updates.height !== undefined) patch.height = updates.height;
   if (updates.thumbnail_url !== undefined) patch.thumbnail_url = updates.thumbnail_url;
+  if (updates.bundle !== undefined) patch.bundle = updates.bundle;
 
   if (supabase) {
+    const dbPatch = { ...patch };
+    delete dbPatch.bundle;
     const { data, error } = await supabase
       .from('studio_designs')
-      .update(patch)
-      .eq('id', id)
+      .update(dbPatch)
+      .eq('id', safeId)
       .select('*')
       .single();
     if (error) {
       if (isNotFoundError(error)) {
-        inMemoryDesigns.delete(id);
+        inMemoryDesigns.delete(safeId);
         invalidateStudioDesignsCache();
         return null;
       }
       throw new Error(`Failed to update studio design: ${error.message}`);
     }
     if (!data) {
-      inMemoryDesigns.delete(id);
+      inMemoryDesigns.delete(safeId);
       invalidateStudioDesignsCache();
       return null;
     }
-    const updated = data as StudioDesign;
-    inMemoryDesigns.set(id, updated);
+    if (updates.bundle !== undefined) {
+      writeBundleSidecar(safeId, updates.bundle);
+    }
+    const sidecarBundle = readBundleSidecar(safeId);
+    const updated: StudioDesign = {
+      ...(data as StudioDesign),
+      ...(sidecarBundle !== undefined ? { bundle: sidecarBundle } : {}),
+    };
+    inMemoryDesigns.set(safeId, updated);
     invalidateStudioDesignsCache();
     return updated;
   }
 
-  const existing = inMemoryDesigns.get(id);
+  const fromDisk = readDesignDisk(safeId);
+  const existing = fromDisk
+    ? (() => {
+        const { pages, ...d } = fromDisk;
+        inMemoryDesigns.set(safeId, d);
+        inMemoryPages.set(safeId, pages);
+        return d;
+      })()
+    : inMemoryDesigns.get(safeId);
   if (!existing) return null;
   const updated: StudioDesign = { ...existing, ...patch };
-  inMemoryDesigns.set(id, updated);
+  const pages = inMemoryPages.get(safeId) || [];
+  writeDesignDiskAtomic(updated, pages);
+  inMemoryDesigns.set(safeId, updated);
   invalidateStudioDesignsCache();
   return updated;
 }
 
 export async function deleteStudioDesign(id: string): Promise<boolean> {
+  const safeId = sanitizeDesignId(id);
+  if (!safeId) return false;
   const supabase = getSupabaseClient();
   if (supabase) {
-    const { error: pagesError } = await supabase.from('studio_pages').delete().eq('design_id', id);
+    const { error: pagesError } = await supabase.from('studio_pages').delete().eq('design_id', safeId);
     if (pagesError) {
       throw new Error(`Failed to delete studio pages: ${pagesError.message}`);
     }
-    const { error: designError } = await supabase.from('studio_designs').delete().eq('id', id);
+    const { error: designError } = await supabase.from('studio_designs').delete().eq('id', safeId);
     if (designError) {
       throw new Error(`Failed to delete studio design: ${designError.message}`);
     }
+    deleteBundleSidecar(safeId);
+  } else {
+    deleteDesignDisk(safeId);
+    deleteBundleSidecar(safeId);
   }
-  inMemoryDesigns.delete(id);
-  inMemoryPages.delete(id);
+  inMemoryDesigns.delete(safeId);
+  inMemoryPages.delete(safeId);
   invalidateStudioDesignsCache();
   return true;
 }
@@ -362,20 +624,44 @@ export async function addStudioPage(
   designId: string,
   params: { title?: string; canvas_json?: string; after_sort_order?: number }
 ): Promise<StudioPage> {
+  const safeId = sanitizeDesignId(designId);
+  if (!safeId) {
+    throw new Error(`Invalid design id "${designId}"`);
+  }
   const supabase = getSupabaseClient();
   let pages: StudioPage[];
   if (supabase) {
+    const { data: designRow, error: designErr } = await supabase
+      .from('studio_designs')
+      .select('id')
+      .eq('id', safeId)
+      .single();
+    if (designErr) {
+      if (isNotFoundError(designErr)) throw new Error(`Design not found: "${safeId}"`);
+      throw new Error(`Failed to load studio design: ${designErr.message}`);
+    }
+    if (!designRow) throw new Error(`Design not found: "${safeId}"`);
     const { data, error } = await supabase
       .from('studio_pages')
       .select('*')
-      .eq('design_id', designId)
+      .eq('design_id', safeId)
       .order('sort_order', { ascending: true });
     if (error) {
       throw new Error(`Failed to load studio pages: ${error.message}`);
     }
     pages = (data || []) as StudioPage[];
   } else {
-    pages = inMemoryPages.get(designId) || [];
+    const fromDisk = readDesignDisk(safeId);
+    if (fromDisk) {
+      const { pages: dp, ...d } = fromDisk;
+      inMemoryDesigns.set(safeId, d);
+      inMemoryPages.set(safeId, dp);
+      pages = dp;
+    } else if (inMemoryDesigns.has(safeId)) {
+      pages = inMemoryPages.get(safeId) || [];
+    } else {
+      throw new Error(`Design not found: "${safeId}"`);
+    }
   }
   const working = pages.map((p) => ({ ...p }));
   const pageId = generateId('pg');
@@ -397,7 +683,7 @@ export async function addStudioPage(
 
   const newPage: StudioPage = {
     id: pageId,
-    design_id: designId,
+    design_id: safeId,
     title,
     canvas_json: canvasJson,
     sort_order: insertOrder,
@@ -422,7 +708,16 @@ export async function addStudioPage(
 
   working.push(newPage);
   working.sort((a, b) => a.sort_order - b.sort_order);
-  inMemoryPages.set(designId, working);
+  inMemoryPages.set(safeId, working);
+  if (!supabase) {
+    const design = inMemoryDesigns.get(safeId);
+    if (design) {
+      const updatedDesign = { ...design, updated_at: now };
+      inMemoryDesigns.set(safeId, updatedDesign);
+      writeDesignDiskAtomic(updatedDesign, working);
+      invalidateStudioDesignsCache();
+    }
+  }
 
   return newPage;
 }
@@ -457,11 +752,24 @@ export async function updateStudioPage(
     return updated;
   }
 
-  for (const [, pages] of inMemoryPages.entries()) {
+  // Hydrate from disk if not warm in memory
+  for (const rec of listDesignsFromDisk()) {
+    const { pages: dp, ...d } = rec;
+    if (!inMemoryDesigns.has(d.id)) inMemoryDesigns.set(d.id, d);
+    if (!inMemoryPages.has(d.id)) inMemoryPages.set(d.id, dp);
+  }
+  for (const [designId, pages] of inMemoryPages.entries()) {
     const page = pages.find((p) => p.id === pageId);
     if (page) {
       if (patch.title !== undefined) page.title = patch.title;
       if (patch.canvas_json !== undefined) page.canvas_json = patch.canvas_json;
+      const design = inMemoryDesigns.get(designId);
+      if (design) {
+        const updatedDesign = { ...design, updated_at: new Date().toISOString() };
+        inMemoryDesigns.set(designId, updatedDesign);
+        writeDesignDiskAtomic(updatedDesign, pages);
+        invalidateStudioDesignsCache();
+      }
       return page;
     }
   }
@@ -483,6 +791,11 @@ export async function duplicateStudioPage(pageId: string): Promise<StudioPage | 
       canvas_json: orig.canvas_json,
       after_sort_order: orig.sort_order,
     });
+  }
+  for (const rec of listDesignsFromDisk()) {
+    const { pages: dp, ...d } = rec;
+    if (!inMemoryDesigns.has(d.id)) inMemoryDesigns.set(d.id, d);
+    if (!inMemoryPages.has(d.id)) inMemoryPages.set(d.id, dp);
   }
   for (const [designId, pages] of inMemoryPages.entries()) {
     const orig = pages.find((p) => p.id === pageId);
@@ -530,6 +843,11 @@ export async function deleteStudioPage(pageId: string): Promise<boolean> {
     }
     return true;
   }
+  for (const rec of listDesignsFromDisk()) {
+    const { pages: dp, ...d } = rec;
+    if (!inMemoryDesigns.has(d.id)) inMemoryDesigns.set(d.id, d);
+    if (!inMemoryPages.has(d.id)) inMemoryPages.set(d.id, dp);
+  }
   for (const [designId, pages] of inMemoryPages.entries()) {
     const idx = pages.findIndex((p) => p.id === pageId);
     if (idx !== -1) {
@@ -538,6 +856,13 @@ export async function deleteStudioPage(pageId: string): Promise<boolean> {
       }
       pages.splice(idx, 1);
       inMemoryPages.set(designId, pages);
+      const design = inMemoryDesigns.get(designId);
+      if (design) {
+        const updatedDesign = { ...design, updated_at: new Date().toISOString() };
+        inMemoryDesigns.set(designId, updatedDesign);
+        writeDesignDiskAtomic(updatedDesign, pages);
+        invalidateStudioDesignsCache();
+      }
       return true;
     }
   }

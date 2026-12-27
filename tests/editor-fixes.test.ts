@@ -60,9 +60,17 @@ test('ladbible preset editor JSON has smooth non-blocking fade, centered badge a
   assert.equal(String(headline?.text).includes('['), false);
   assert.ok(Object.keys(headline?.styles || {}).length > 0);
 
-  for (const expectedName of ['Circle Inset', 'Underline Bar', 'Footer Tag']) {
+  assert.equal(objects.some((obj) => obj.name === 'Circle Inset'), false, 'Circle Inset is hidden when showInset is false');
+  for (const expectedName of ['Underline Bar', 'Footer Tag']) {
     assert.ok(objects.some((obj) => obj.name === expectedName), `missing layer ${expectedName}`);
   }
+
+  const revealPreset = getSandhaPresetById('sandha-237-04');
+  assert.ok(revealPreset);
+  const revealDoc = toStudioDesign('ladbible-237', revealPreset.variables, { name: revealPreset.label });
+  const revealCanvas = JSON.parse(toFabricCanvasJson(revealDoc));
+  const revealObjects = revealCanvas.objects as Array<Record<string, any>>;
+  assert.ok(revealObjects.some((obj) => obj.name === 'Circle Inset'), 'Circle Inset is rendered for product-reveal preset with showInset true');
 });
 
 test('fabricTextToMarkup reconstructs [highlight] spans from Fabric per-character styles', () => {
