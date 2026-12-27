@@ -154,36 +154,40 @@ export function sanitizeUploadedPlateFilename(filename, mimeType) {
   return `${cleanStem}${finalExt}`;
 }
 
-function updateStateManifestStrict(entry) {
+function readStateManifestStrict() {
   const manifestPath = path.join(getStateDir(), 'hub', 'manifest.json');
-  let manifest = {
-    schemaVersion: '1.0',
-    generatedAt: new Date().toISOString(),
-    assets: [],
-  };
   let text;
-  let exists = true;
   try {
     text = fs.readFileSync(manifestPath, 'utf-8');
   } catch (err) {
     if (err && err.code === 'ENOENT') {
-      exists = false;
-    } else {
-      throw err;
+      return {
+        manifestPath,
+        manifest: {
+          schemaVersion: '1.0',
+          generatedAt: new Date().toISOString(),
+          assets: [],
+        },
+      };
     }
+    throw err;
   }
-  if (exists) {
-    const parsed = JSON.parse(text);
-    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.assets)) {
-      throw new Error(`Invalid manifest.json format in ${manifestPath}`);
-    }
-    manifest = {
+  const parsed = JSON.parse(text);
+  if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.assets)) {
+    throw new Error(`Invalid manifest.json format in ${manifestPath}`);
+  }
+  return {
+    manifestPath,
+    manifest: {
       ...parsed,
       assets: [...parsed.assets],
-    };
-  }
+    },
+  };
+}
+
+function writeStateManifestMerged(manifestPath, manifest, entry) {
   const existingIdx = manifest.assets.findIndex(
-    (a) => a && (a.id === entry.id || a.filename === entry.filename)
+    (a) => a && (a.id === entry.id || (entry.dockerFile && a.dockerFile === entry.dockerFile))
   );
   if (existingIdx >= 0) {
     manifest.assets[existingIdx] = { ...manifest.assets[existingIdx], ...entry };
@@ -258,6 +262,7 @@ export function validateAndSavePlate(input) {
   let manifestUpdated = false;
 
   if (useFreshAgy) {
+    const { manifestPath, manifest } = readStateManifestStrict();
     const targetDir = path.join(plateDir, 'fresh_agy');
     fs.mkdirSync(targetDir, { recursive: true });
     storedFilename = safeName;
@@ -280,7 +285,7 @@ export function validateAndSavePlate(input) {
     fs.writeFileSync(savedPath, buffer);
     storage = 'fresh_agy';
     url = `/api/presets/plate/${encodeURIComponent(storedFilename)}?dir=fresh_agy`;
-    manifestUpdated = updateStateManifestStrict({
+    manifestUpdated = writeStateManifestMerged(manifestPath, manifest, {
       id: `fresh_agy_${md5.slice(0, 12)}`,
       md5,
       filename: storedFilename,

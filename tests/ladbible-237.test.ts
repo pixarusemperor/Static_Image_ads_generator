@@ -130,7 +130,10 @@ test('sandha-ladbible-237 preset pack imports all news framing and 24 compliant 
     assert.match(ad.variables.headline, /\[.+\]/, `${ad.id} headline needs [highlight]`);
     assert.match(ad.variables.headline, ED_KEYWORD_REGEX, `${ad.id} headline needs explicit ED keyword`);
     assert.match(ad.variables.footerTag || '', /\S/, `${ad.id} missing footerTag`);
-    assert.ok(ad.variables.insetImage, `${ad.id} missing insetImage`);
+    assert.equal(Boolean(ad.variables.showInset), ad.angle === '01_heritage_indian_secret', `${ad.id} showInset must only be true for heritage/oil reveal presets`);
+    if (ad.variables.showInset) {
+      assert.ok(ad.variables.insetImage, `${ad.id} missing insetImage`);
+    }
     assert.equal(ad.copy.cta, 'Envoyer un message');
     assert.equal(ad.copy.destination, 'whatsapp_ctwa');
     assert.equal(ad.copy.metaCta, 'WHATSAPP_MESSAGE');

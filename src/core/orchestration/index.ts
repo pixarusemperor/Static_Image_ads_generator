@@ -6,6 +6,11 @@
  */
 
 import { saveCampaignRecord, saveCreativeRecord, CampaignRecord, CreativeRecord } from '@/core/database/creatives';
+import {
+  lookupMysteryObject,
+  NICHE_MYSTERY_OBJECT_MATRIX as SHARED_MYSTERY_OBJECT_MATRIX,
+  type MysteryObjectEntry,
+} from '@/core/mcp/catalog.mjs';
 import { renderAdToPng, RenderAdResult } from '@/core/renderer/engine';
 import { adaptContentToTemplate } from '@/core/templates/adapter';
 import { getTemplateContract } from '@/core/templates/contracts';
@@ -13,156 +18,16 @@ import { getTemplateContract } from '@/core/templates/contracts';
 // ==============================================================================
 // 1. Niche-to-Mystery-Object Transformation Matrix
 // ==============================================================================
-export interface MysteryObjectRecommendation {
-  nicheId: string;
-  category: string;
-  intangibleService: string;
-  tangibleMysteryObject: string;
-  patternInterruptConcept: string;
-  tabloidBannerFormula: string;
-  visualFocalDirectives: string;
-  recommendedTemplates: string[];
-}
+export type MysteryObjectRecommendation = MysteryObjectEntry;
 
-export const NICHE_MYSTERY_OBJECT_MATRIX: Record<string, MysteryObjectRecommendation> = {
-  health_sexual_wellness: {
-    nicheId: 'health_sexual_wellness',
-    category: 'Health & Sexual Wellness',
-    intangibleService: 'Endurance naturelle, vigueur masculine, régulation hormonale',
-    tangibleMysteryObject: 'Unmarked Glass Dropper Vial / Volcanic Mineral Sachet',
-    patternInterruptConcept: 'Candid kitchen counter shot; messy natural background; subject holding dropper vial or mineral sachet toward lens',
-    tabloidBannerFormula: 'NUTRITIONISTS STUNNED: 1 spoonful of mystery extract resets stamina',
-    visualFocalDirectives: 'Mineral sachet or dropper poised above glass; natural daylight; high ISO grain; shallow depth of field',
-    recommendedTemplates: ['hd-red-circle', '1-a', 'hd-breaking-news', 'hd-native-alert'],
-  },
-  b2b_saas: {
-    nicheId: 'b2b_saas',
-    category: 'B2B SaaS / Automation',
-    intangibleService: 'Workflow efficiency, API syncs, billing leakage recovery',
-    tangibleMysteryObject: 'Black USB Stick with Glowing Amber LED',
-    patternInterruptConcept: 'Subject in home office holding unmarked drive toward lens; blurred code on monitor behind',
-    tabloidBannerFormula: 'DATA LEAK: Industry standard software replaced by $0 chip',
-    visualFocalDirectives: 'Hold drive in top-right third; leave negative space for circular crop; macro focus on amber LED',
-    recommendedTemplates: ['hd-red-circle', 'hd-breaking-news', '1-a'],
-  },
-  agency_client_acquisition: {
-    nicheId: 'agency_client_acquisition',
-    category: 'Agency / Client Acquisition',
-    intangibleService: 'Inbound lead generation funnels, paid media optimization',
-    tangibleMysteryObject: 'Redacted Black Binder with Neon Yellow Highlight',
-    patternInterruptConcept: 'Subject pointing to confidential binder sheet with single neon yellow highlight',
-    tabloidBannerFormula: 'REVEALED: Why top agencies are hiding this acquisition map',
-    visualFocalDirectives: 'Binder held open at 45-degree angle; redacted black marker bars visible; macro crop on neon highlight',
-    recommendedTemplates: ['hd-red-circle', 'hd-breaking-news', '2-a'],
-  },
-  mortgage_refinancing: {
-    nicheId: 'mortgage_refinancing',
-    category: 'Mortgage / Refinancing / Finance',
-    intangibleService: 'Interest rate reductions, closing fee elimination',
-    tangibleMysteryObject: 'Crumpled Bank Statement with Red Marker Circle on 1 Fee',
-    patternInterruptConcept: 'Close-up selfie at kitchen table holding coffee mug and crumpled statement',
-    tabloidBannerFormula: 'HOMEOWNERS ALARMED: Banks caught charging obsolete fee',
-    visualFocalDirectives: 'Statement flattened on rustic wooden table; red felt-pen circle around specific $842 line item',
-    recommendedTemplates: ['hd-red-circle', 'hd-breaking-news', '2-a'],
-  },
-  ecommerce_physical: {
-    nicheId: 'ecommerce_physical',
-    category: 'E-Commerce / Physical Goods',
-    intangibleService: 'Superior material durability, stitch strength, build quality',
-    tangibleMysteryObject: 'Ripped Seam vs. Intact Competitor Fabric Under Magnifier',
-    patternInterruptConcept: 'Side-by-side split under magnifying lens; human finger tugging frayed thread',
-    tabloidBannerFormula: 'EXPOSED: Big brands caught cutting factory quality by 40%',
-    visualFocalDirectives: 'Extreme macro lens; contrasting thread colors; harsh side lighting to emphasize texture',
-    recommendedTemplates: ['1-a', '3-a', 'hd-red-circle'],
-  },
-  executive_coaching: {
-    nicheId: 'executive_coaching',
-    category: 'Executive Coaching / Consulting',
-    intangibleService: 'Mindset, burnout relief, operational focus',
-    tangibleMysteryObject: 'Worn Moleskine Journal with Hand-Written 3-Item Rule',
-    patternInterruptConcept: 'Subject outside airport terminal or boardroom looking at open pocket note',
-    tabloidBannerFormula: 'CEOS WARNED: Do this 1 ritual before entering the family home',
-    visualFocalDirectives: 'Notebook resting on leather briefcase; handwritten ink legible; authentic grain; overcast daylight',
-    recommendedTemplates: ['3-b', 'hd-native-alert', '2-a'],
-  },
-  info_products_courses: {
-    nicheId: 'info_products_courses',
-    category: 'Info-Products / Online Courses',
-    intangibleService: 'Educational blueprints, specialized curriculum',
-    tangibleMysteryObject: 'Spiral-Bound Blueprint with Coffee Ring Stain',
-    patternInterruptConcept: 'Desk cluttered with highlighters and printed manual open to single diagram',
-    tabloidBannerFormula: 'LEAKED CURRICULUM: Top university quietly removes $4,000 module',
-    visualFocalDirectives: 'Spiral wire visible; coffee ring provides authentic "used" look; finger pointing to flowchart box',
-    recommendedTemplates: ['1-b', 'hd-red-circle', '5-a'],
-  },
-  real_estate_investing: {
-    nicheId: 'real_estate_investing',
-    category: 'Real Estate / Land Investing',
-    intangibleService: 'Below-market acquisitions, zoning arbitrage',
-    tangibleMysteryObject: 'Laminated County Zoning Map with Neon Perimeter',
-    patternInterruptConcept: 'Investor standing by pickup truck hood reviewing physical property parcel map',
-    tabloidBannerFormula: 'LOCAL SCANDAL: The unlisted parcel map beating institutional funds',
-    visualFocalDirectives: 'Bright daylight; map pinned to truck hood; neon marker border around one unmarked lot',
-    recommendedTemplates: ['2-a', 'hd-breaking-news', '4-a'],
-  },
-  local_home_services: {
-    nicheId: 'local_home_services',
-    category: 'Local Home Services (Plumbing/HVAC)',
-    intangibleService: 'System efficiency, leak detection, preventive repair',
-    tangibleMysteryObject: 'Corroded Copper Valve next to Shiny Brass Replacement',
-    patternInterruptConcept: 'Tradesperson in clean uniform holding pitted, calcified valve in palm of hand',
-    tabloidBannerFormula: 'HOMEOWNER ALERT: The $9 part causing $14,000 in hidden water rot',
-    visualFocalDirectives: 'Macro shot of green/white pipe corrosion; workshop or basement background with toolbag',
-    recommendedTemplates: ['1-a', 'hd-red-circle', 'hd-native-alert'],
-  },
-  legal_financial_claims: {
-    nicheId: 'legal_financial_claims',
-    category: 'Legal / Financial Claims',
-    intangibleService: 'Unclaimed refunds, tax credits, class-action escrow',
-    tangibleMysteryObject: 'Official Settlement Check Stub with Stamped "APPROVED"',
-    patternInterruptConcept: 'Close-up of mail envelope being sliced open, revealing check amount',
-    tabloidBannerFormula: 'PAYOUT NOTICE: State treasury releasing uncollected funds',
-    visualFocalDirectives: 'Official bank font; check amount visible ($2,842.10); address and account redacted',
-    recommendedTemplates: ['hd-breaking-news', '2-a', '4-a'],
-  },
-};
+export const NICHE_MYSTERY_OBJECT_MATRIX: Record<string, MysteryObjectRecommendation> =
+  SHARED_MYSTERY_OBJECT_MATRIX;
 
 /**
  * Looks up the Niche-to-Mystery-Object transformation matrix.
  */
 export function getMysteryObjectRecommendation(query: string): MysteryObjectRecommendation {
-  const q = (query || '').toLowerCase();
-
-  if (q.includes('sex') || q.includes('wellness') || q.includes('health') || q.includes('libido') || q.includes('tea') || q.includes('stamina') || q.includes('endurance') || q.includes('volcan')) {
-    return NICHE_MYSTERY_OBJECT_MATRIX.health_sexual_wellness;
-  }
-  if (q.includes('saas') || q.includes('software') || q.includes('automation') || q.includes('api') || q.includes('tech') || q.includes('b2b')) {
-    return NICHE_MYSTERY_OBJECT_MATRIX.b2b_saas;
-  }
-  if (q.includes('agency') || q.includes('client') || q.includes('acquisition') || q.includes('lead')) {
-    return NICHE_MYSTERY_OBJECT_MATRIX.agency_client_acquisition;
-  }
-  if (q.includes('mortgage') || q.includes('loan') || q.includes('refinanc') || q.includes('rate')) {
-    return NICHE_MYSTERY_OBJECT_MATRIX.mortgage_refinancing;
-  }
-  if (q.includes('real estate') || q.includes('property') || q.includes('land') || q.includes('zoning')) {
-    return NICHE_MYSTERY_OBJECT_MATRIX.real_estate_investing;
-  }
-  if (q.includes('coach') || q.includes('consult') || q.includes('mindset') || q.includes('executive')) {
-    return NICHE_MYSTERY_OBJECT_MATRIX.executive_coaching;
-  }
-  if (q.includes('course') || q.includes('info') || q.includes('class') || q.includes('curriculum')) {
-    return NICHE_MYSTERY_OBJECT_MATRIX.info_products_courses;
-  }
-  if (q.includes('plumb') || q.includes('hvac') || q.includes('repair') || q.includes('contractor') || q.includes('home service')) {
-    return NICHE_MYSTERY_OBJECT_MATRIX.local_home_services;
-  }
-  if (q.includes('legal') || q.includes('tax') || q.includes('settlement') || q.includes('claim')) {
-    return NICHE_MYSTERY_OBJECT_MATRIX.legal_financial_claims;
-  }
-
-  // Default fallback
-  return NICHE_MYSTERY_OBJECT_MATRIX.health_sexual_wellness;
+  return lookupMysteryObject(query);
 }
 
 // ==============================================================================

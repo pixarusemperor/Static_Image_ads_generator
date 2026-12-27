@@ -12,13 +12,14 @@ import {
   createJsonRpcError,
   createJsonRpcResult,
   LAUNCHED_AD_FALLBACKS,
+  lookupMysteryObject,
   MCP_PROTOCOL_VERSION,
   MCP_SERVER_INFO,
   MCP_SERVER_INSTRUCTIONS,
   MCP_TOOLS,
   TEMPLATE_CATALOG_META,
 } from '@/core/mcp/catalog.mjs';
-import { getMysteryObjectRecommendation, orchestrateCampaign, type OrchestrationPayload } from '@/core/orchestration';
+import { orchestrateCampaign, type OrchestrationPayload } from '@/core/orchestration';
 import { buildLaunchedAdPresets } from '@/core/presets/launched-presets';
 import { getSandhaPresetById, SANDHA_PRESET_PACK } from '@/core/presets/sandha-ladbible-237';
 import { renderAdToPng } from '@/core/renderer/engine';
@@ -36,6 +37,28 @@ export const dynamic = 'force-dynamic';
 
 function textResult(obj: unknown) {
   return { content: [{ type: 'text', text: JSON.stringify(obj, null, 2) }] };
+}
+
+function resolvePresetForRender(presetId: string, brand?: string): { templateId: string; variables: Record<string, unknown> } {
+  const isSafari = /safari/i.test(String(brand || ''));
+  const sandhaPreset = getSandhaPresetById(presetId);
+  if (sandhaPreset) {
+    if (isSafari) throw new Error(`Q49 violation: Sandha preset "${presetId}" cannot be rendered for Safari.`);
+    return {
+      templateId: sandhaPreset.templateId || SANDHA_PRESET_PACK.templateId,
+      variables: sandhaPreset.variables as Record<string, unknown>,
+    };
+  }
+  const normalized = presetId.startsWith('launched:') ? presetId : `launched:${presetId}`;
+  const launchedPreset = buildLaunchedAdPresets('AZADI').find((p) => p.id === normalized || p.id === presetId);
+  if (launchedPreset) {
+    if (isSafari) throw new Error(`Q49 violation: launched preset "${presetId}" cannot be rendered for Safari.`);
+    return {
+      templateId: launchedPreset.templateId,
+      variables: launchedPreset.variables,
+    };
+  }
+  throw new Error(`Unknown presetId "${presetId}"`);
 }
 
 function readBrainIndexSafe(): Record<string, unknown> | null {
@@ -171,8 +194,9 @@ async function handleToolCall(name: string, args: Record<string, unknown>) {
       );
 
     case 'validate_ad_copy': {
+      const brand = String(args.brand || 'AZADI');
       const diagnosis = diagnoseAd({
-        brand: 'AZADI',
+        brand,
         copy: {
           headline: String(args.headline || ''),
           primaryText: `${String(args.subtitle || '')}\n\n${String(args.body || '')}`,
@@ -325,12 +349,12 @@ async function handleToolCall(name: string, args: Record<string, unknown>) {
     case 'render_ad': {
       let templateId = typeof args.templateId === 'string' && args.templateId.trim() ? args.templateId.trim() : undefined;
       const presetId = typeof args.presetId === 'string' && args.presetId.trim() ? args.presetId.trim() : undefined;
+      const brand = typeof args.brand === 'string' ? args.brand : undefined;
       let presetVars: Record<string, unknown> = {};
       if (presetId) {
-        const preset = getSandhaPresetById(presetId);
-        if (!preset) throw new Error(`Unknown presetId "${presetId}"`);
-        presetVars = preset.variables as Record<string, unknown>;
-        templateId = preset.templateId || SANDHA_PRESET_PACK.templateId;
+        const resolved = resolvePresetForRender(presetId, brand);
+        presetVars = resolved.variables;
+        templateId = templateId || resolved.templateId;
       }
       if (!templateId) throw new Error('templateId or presetId is required.');
       const incoming = args.variables && typeof args.variables === 'object' ? (args.variables as Record<string, unknown>) : {};
@@ -364,10 +388,10 @@ async function handleToolCall(name: string, args: Record<string, unknown>) {
         let presetVars: Record<string, unknown> = {};
         try {
           if (presetId) {
-            const preset = getSandhaPresetById(presetId);
-            if (!preset) throw new Error(`Unknown presetId "${presetId}"`);
-            presetVars = preset.variables as Record<string, unknown>;
-            tpl = preset.templateId || SANDHA_PRESET_PACK.templateId;
+            const itemBrand = typeof item.brand === 'string' ? item.brand : typeof args.brand === 'string' ? args.brand : undefined;
+            const resolved = resolvePresetForRender(presetId, itemBrand);
+            presetVars = resolved.variables;
+            tpl = tpl || resolved.templateId;
           }
           if (!tpl) throw new Error('templateId or presetId is required.');
           const incoming = item.variables && typeof item.variables === 'object' ? (item.variables as Record<string, unknown>) : {};
@@ -456,7 +480,7 @@ async function handleToolCall(name: string, args: Record<string, unknown>) {
 
     case 'get_mystery_object_recommendation': {
       const category = String(args.category || '');
-      return textResult({ query: category, ...getMysteryObjectRecommendation(category) });
+      return textResult({ query: category, ...lookupMysteryObject(category) });
     }
 
     case 'adapt_copy_to_template': {

@@ -143,6 +143,11 @@ function collectCopyFields(variant) {
   const templateId = String(variant?.templateId ?? variant?.genome?.templateId ?? '');
   const tone = String(variant?.genome?.tone ?? copy.tone ?? '');
   const funnel = String(variant?.genome?.funnel ?? variant?.funnelConfig?.workflow ?? '');
+  const showInset =
+    variant?.showInset === true ||
+    variant?.showInset === 'true' ||
+    vars.showInset === true ||
+    vars.showInset === 'true';
   const fadeBaked = Boolean(variant?.fadeBaked ?? variant?.bundle?.visual?.fadeBaked ?? vars.fadeBaked ?? false);
   const darkScrim =
     variant?.darkScrim === true ||
@@ -177,6 +182,7 @@ function collectCopyFields(variant) {
     templateId,
     tone,
     funnel,
+    showInset,
     fadeBaked,
     darkScrim,
     plateStatus,
@@ -283,6 +289,13 @@ export function diagnoseAd(variant = {}, context = {}) {
     const msg = 'Avatar-copy mismatch: Actif des Meublés avatar paired with hypertension/diabetes framing.';
     cohesionNotes.push(msg);
     addWarn('cohesion', 'avatar-copy-mismatch', msg, 'Match Actif des Meublés avatar with late-night hotel/stamina discretion hooks.');
+  }
+  const insetAllowedByAngle = /(secret|direct[-_ ]?offer|heritage|product[-_ ]?reveal|post_06_direct_10k)/i.test(f.angle);
+  if (f.showInset && !insetAllowedByAngle) {
+    cohesionScore -= 15;
+    const msg = 'Disconnected top-left bottle inset on a pain/tension/awareness scene — set showInset: false unless the copy introduces the oil/object';
+    cohesionNotes.push(msg);
+    addWarn('cohesion', 'disconnected-bottle-inset', msg, 'Set showInset: false and insetImage: "" unless the angle introduces the oil or mystery object.');
   }
 
   // --- Axis 2: copywritingBrain ---

@@ -689,6 +689,8 @@ function splitHeadlineForRedCircle(headline: string): { white: string; yellow: s
   };
 }
 
+const INSET_REVEAL_ANGLES = new Set<string>(['secret', 'direct-offer', 'heritage', 'product-reveal']);
+
 function buildVariables(params: {
   templateId: string;
   plate: PlateCandidate;
@@ -706,13 +708,14 @@ function buildVariables(params: {
   const secondaryImage = isSafari ? plate.url : '/templates/assets/ladbible-237/inset-amber-cork.jpg';
 
   if (templateId === 'ladbible-237') {
+    const showInset = !isSafari && INSET_REVEAL_ANGLES.has(angle);
     return {
       width: 1080,
       height: 1350,
       backgroundImage: plate.url,
       badgeText: copy.badgeText || format.badge,
-      insetImage: isSafari ? '' : secondaryImage,
-      showInset: !isSafari,
+      insetImage: showInset ? secondaryImage : '',
+      showInset,
       headline,
       underlineColor: '#E50914',
       accentColor: '#E50914',
@@ -1112,10 +1115,10 @@ export function generateBatch(input: GenerateInput): GenerateBatchResult {
     }
     if (!plate) break;
 
-    const genome = `${format.templateId}|${plate.plateId}|${persona}|${scene}|${angle}`;
-    if (genomes.has(genome)) continue;
+    const genomeKey = `${format.templateId}|${plate.plateId}|${persona}|${scene}|${angle}`;
+    if (genomes.has(genomeKey)) continue;
 
-    genomes.add(genome);
+    genomes.add(genomeKey);
     plateUsed.add(plate.plateId);
     templateCounts.set(format.templateId, (templateCounts.get(format.templateId) || 0) + 1);
 

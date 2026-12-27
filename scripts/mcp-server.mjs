@@ -17,6 +17,7 @@ import {
   createJsonRpcError,
   createJsonRpcResult,
   LAUNCHED_AD_FALLBACKS,
+  lookupMysteryObject,
   MCP_PROTOCOL_VERSION,
   MCP_SERVER_INFO,
   MCP_SERVER_INSTRUCTIONS,
@@ -73,7 +74,7 @@ function writeJsonAtomic(filePath, data) {
 }
 
 function readHubReviewsStrict() {
-  const filePath = path.join(CONTEXT_HUB_DIR, 'reviews.json');
+  const filePath = path.join(STATE_DIR, 'hub', 'reviews.json');
   let text;
   try {
     text = fs.readFileSync(filePath, 'utf-8');
@@ -89,7 +90,7 @@ function readHubReviewsStrict() {
 }
 
 function writeHubReviewAtomic({ id, status, note = '', brand = 'AZADI' }) {
-  const target = path.join(CONTEXT_HUB_DIR, 'reviews.json');
+  const target = path.join(STATE_DIR, 'hub', 'reviews.json');
   const current = readHubReviewsStrict();
   const entry = {
     status,
@@ -99,7 +100,61 @@ function writeHubReviewAtomic({ id, status, note = '', brand = 'AZADI' }) {
   };
   const next = { ...current, [id]: entry };
   writeJsonAtomic(target, next);
-  return { id, entry, total: Object.keys(next).length, source: 'host-context-hub' };
+  return { id, entry, total: Object.keys(next).length, source: 'host-state-dir' };
+}
+
+async function fetchJsonOrFallback({ endpoint, pathname, init = {}, explicitEndpoint = false, fallback }) {
+  if (!endpoint) return { usedFallback: true, data: fallback() };
+  let res;
+  try {
+    res = await fetch(`${endpoint.replace(/\/$/, '')}${pathname}`, {
+      ...init,
+      headers: apiHeaders(init.headers || {}),
+    });
+  } catch (err) {
+    if (explicitEndpoint) throw err;
+    return { usedFallback: true, data: fallback() };
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return { usedFallback: false, endpoint, data };
+}
+
+function resolveStdioPresetPayload(presetId, templateId, variables = {}, brand) {
+  const isSafari = /safari/i.test(String(brand || ''));
+  if (!presetId) {
+    return { templateId, presetId: undefined, variables };
+  }
+  const rawId = String(presetId).trim();
+  const bareId = rawId.startsWith('launched:') ? rawId.slice('launched:'.length) : rawId;
+  const launched = LAUNCHED_AD_FALLBACKS.find((a) => a.id === bareId);
+  if (launched) {
+    if (isSafari) throw new Error(`Q49 violation: launched preset "${rawId}" cannot be rendered for Safari.`);
+    const resolvedTpl = templateId || launched.templateId;
+    const plain = launched.headline.replace(/\[|\]/g, '').trim();
+    const showInset = launched.id === 'post_06_direct_10k';
+    const baseVars =
+      resolvedTpl === 'hd-red-circle'
+        ? { subjectImage: launched.fallbackVisual, headlineWhite: plain.split(/\s+/).slice(0, 2).join(' '), headlineYellow: plain.split(/\s+/).slice(2).join(' ') || plain }
+        : resolvedTpl === 'ladbible-237'
+          ? { backgroundImage: launched.fallbackVisual, badgeText: 'ACTU 237', headline: launched.headline, footerTag: 'DOUALA · YAOUNDE', showInset, insetImage: showInset ? '/templates/assets/ladbible-237/inset-amber-cork.jpg' : '' }
+          : { backgroundImage: launched.fallbackVisual, headline: launched.headline, subtitle: launched.subtitle };
+    return {
+      templateId: resolvedTpl,
+      presetId: undefined,
+      responsePresetId: `launched:${launched.id}`,
+      variables: { ...baseVars, ...variables },
+    };
+  }
+  if (isSafari && /^sandha-/i.test(rawId)) {
+    throw new Error(`Q49 violation: Sandha preset "${rawId}" cannot be rendered for Safari.`);
+  }
+  return {
+    templateId: templateId || 'ladbible-237',
+    presetId: rawId,
+    responsePresetId: rawId,
+    variables,
+  };
 }
 
 function readTasteSummary(brand = 'AZADI') {
@@ -151,7 +206,8 @@ async function getLiveEndpoint(customEndpoint) {
   if (customEndpoint) return customEndpoint;
   const now = Date.now();
   if (cachedLiveEndpoint && now - lastEndpointCheck < 30000) return cachedLiveEndpoint;
-  for (const ep of [LOCAL_ENDPOINT, REMOTE_ENDPOINT]) {
+  const candidates = process.env.ADS_API_URL ? [LOCAL_ENDPOINT] : [LOCAL_ENDPOINT, REMOTE_ENDPOINT];
+  for (const ep of candidates) {
     try {
       const res = await fetch(`${ep.replace(/\/$/, '')}/api/health`, {
         headers: apiHeaders(),
@@ -204,35 +260,6 @@ async function resolveContract(templateId, customEndpoint) {
     };
   }
   return null;
-}
-
-const NICHE_MYSTERY_OBJECT_MATRIX = {
-  health_sexual_wellness: {
-    nicheId: 'health_sexual_wellness',
-    category: 'Health & Sexual Wellness',
-    tangibleMysteryObject: 'Unmarked Glass Dropper Vial / Volcanic Mineral Sachet',
-    patternInterruptConcept: 'Candid kitchen counter shot; natural daylight; subject holding unmarked dropper vial toward lens',
-    recommendedTemplates: ['ladbible-237', 'hd-red-circle', '1-a', 'hd-breaking-news', 'hd-native-alert'],
-  },
-  b2b_saas: {
-    nicheId: 'b2b_saas',
-    category: 'B2B SaaS / Automation',
-    tangibleMysteryObject: 'Black USB Stick with Glowing Amber LED',
-    recommendedTemplates: ['hd-red-circle', 'hd-breaking-news', '1-a'],
-  },
-  ecommerce_physical: {
-    nicheId: 'ecommerce_physical',
-    category: 'E-Commerce / Physical Goods',
-    tangibleMysteryObject: 'Ripped Seam vs. Intact Competitor Fabric Under Magnifier',
-    recommendedTemplates: ['1-a', '3-a', 'hd-red-circle'],
-  },
-};
-
-function lookupMysteryObject(query) {
-  const q = String(query || '').toLowerCase();
-  if (/saas|software|automation|api|tech|b2b/.test(q)) return NICHE_MYSTERY_OBJECT_MATRIX.b2b_saas;
-  if (/ecom|physical|product|fabric|gadget/.test(q)) return NICHE_MYSTERY_OBJECT_MATRIX.ecommerce_physical;
-  return NICHE_MYSTERY_OBJECT_MATRIX.health_sexual_wellness;
 }
 
 async function executeAssembleRequest(payload, customEndpoint, outputPath) {
@@ -362,65 +389,58 @@ async function handleToolCall(name, args = {}) {
 
     case 'upload_plate': {
       const endpoint = await getLiveEndpoint(args?.endpoint);
-      if (endpoint) {
-        let res;
-        try {
-          res = await fetch(`${endpoint.replace(/\/$/, '')}/api/workbench/upload-plate`, {
-            method: 'POST',
-            headers: apiHeaders({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify(args),
-            signal: AbortSignal.timeout(20000),
-          });
-        } catch (err) {
-          if (args?.endpoint) throw err;
-          return textResult({ success: true, source: 'host-fallback', ...validateAndSavePlate(args) });
-        }
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-        return textResult({ source: endpoint, ...data });
-      }
-      return textResult({ success: true, source: 'host-fallback', ...validateAndSavePlate(args) });
+      const result = await fetchJsonOrFallback({
+        endpoint,
+        pathname: '/api/workbench/upload-plate',
+        init: {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(args),
+          signal: AbortSignal.timeout(20000),
+        },
+        explicitEndpoint: Boolean(args?.endpoint),
+        fallback: () => ({ success: true, source: 'host-fallback', ...validateAndSavePlate(args) }),
+      });
+      return textResult(result.usedFallback ? result.data : { source: result.endpoint, ...result.data });
     }
 
     case 'get_image_prompt_queue': {
       const status = String(args?.status || 'pending');
       const brand = args?.brand ? String(args.brand) : undefined;
       const endpoint = await getLiveEndpoint(args?.endpoint);
-      if (endpoint) {
-        try {
-          const qs = new URLSearchParams({ status });
-          if (brand) qs.set('brand', brand);
-          const res = await fetch(`${endpoint.replace(/\/$/, '')}/api/workbench/image-queue?${qs.toString()}`, {
-            headers: apiHeaders(),
-            signal: AbortSignal.timeout(5000),
-          });
-          if (res.ok) return textResult(await res.json());
-        } catch {}
-      }
-      const items = readLocalImageQueue(status, brand);
-      return textResult({ source: 'host-state-dir', status, total: items.length, items });
+      const qs = new URLSearchParams({ status });
+      if (brand) qs.set('brand', brand);
+      const result = await fetchJsonOrFallback({
+        endpoint,
+        pathname: `/api/workbench/image-queue?${qs.toString()}`,
+        init: { signal: AbortSignal.timeout(5000) },
+        explicitEndpoint: Boolean(args?.endpoint),
+        fallback: () => {
+          const items = readLocalImageQueue(status, brand);
+          return { source: 'host-state-dir', status, total: items.length, items };
+        },
+      });
+      return textResult(result.data);
     }
 
     case 'list_templates': {
       const endpoint = await getLiveEndpoint();
-      if (endpoint) {
-        try {
-          const res = await fetch(`${endpoint.replace(/\/$/, '')}/api/templates`, {
-            headers: apiHeaders(),
-            signal: AbortSignal.timeout(2500),
-          });
-          if (res.ok) {
-            const data = await res.json();
-            let templates = data.templates || [];
-            if (args?.category && args.category !== 'all') {
-              templates = templates.filter((t) => t.category === args.category);
-            }
-            return textResult({ count: templates.length, studioTemplates: data.studioTemplates || [], templates });
-          }
-        } catch {}
+      const result = await fetchJsonOrFallback({
+        endpoint,
+        pathname: '/api/templates',
+        init: { signal: AbortSignal.timeout(2500) },
+        explicitEndpoint: false,
+        fallback: () => {
+          const list = Object.values(TEMPLATE_CATALOG_META);
+          return { count: list.length, templates: list };
+        },
+      });
+      if (result.usedFallback) return textResult(result.data);
+      let templates = result.data.templates || [];
+      if (args?.category && args.category !== 'all') {
+        templates = templates.filter((t) => t.category === args.category);
       }
-      const list = Object.values(TEMPLATE_CATALOG_META);
-      return textResult({ count: list.length, templates: list });
+      return textResult({ count: templates.length, studioTemplates: result.data.studioTemplates || [], templates });
     }
 
     case 'get_template_details': {
@@ -451,9 +471,9 @@ async function handleToolCall(name, args = {}) {
     }
 
     case 'validate_ad_copy': {
-      const { headline = '', subtitle = '', priceBadge = '', body = '', cta = '' } = args || {};
+      const { brand = 'AZADI', headline = '', subtitle = '', priceBadge = '', body = '', cta = '' } = args || {};
       const diagnosis = diagnoseAd({
-        brand: 'AZADI',
+        brand: String(brand || 'AZADI'),
         copy: { headline, primaryText: `${subtitle}\n\n${body}`, cta },
         variables: { badgeText: priceBadge },
       });
@@ -467,18 +487,23 @@ async function handleToolCall(name, args = {}) {
     }
 
     case 'render_ad': {
-      const templateId = args?.templateId || (args?.presetId ? 'ladbible-237' : undefined);
-      if (!templateId && !args?.presetId) throw new Error('templateId or presetId is required.');
+      if (!args?.templateId && !args?.presetId) throw new Error('templateId or presetId is required.');
+      const resolved = resolveStdioPresetPayload(args?.presetId, args?.templateId, args?.variables || {}, args?.brand);
       const result = await executeAssembleRequest(
-        { templateId, ...(args?.presetId ? { presetId: args.presetId } : {}), variables: args?.variables || {}, uploadToR2: Boolean(args?.uploadToR2) },
+        {
+          templateId: resolved.templateId,
+          ...(resolved.presetId ? { presetId: resolved.presetId } : {}),
+          variables: resolved.variables,
+          uploadToR2: Boolean(args?.uploadToR2),
+        },
         args?.endpoint,
         args?.outputPath
       );
       return textResult({
         status: 'success',
         success: true,
-        templateId,
-        presetId: args?.presetId || null,
+        templateId: resolved.templateId,
+        presetId: resolved.responsePresetId || args?.presetId || null,
         endpoint: result.endpoint,
         r2Url: result.data.r2Url || null,
         localSavedPath: result.data.localSavedPath || null,
@@ -495,18 +520,25 @@ async function handleToolCall(name, args = {}) {
       let successful = 0;
       for (let i = 0; i < manifest.length; i += 1) {
         const item = manifest[i];
-        const tpl = item.templateId || (item.presetId ? 'ladbible-237' : undefined);
-        const targetPath = path.join(outputDir, item.outputName || `ad-${tpl || 'preset'}-var${i + 1}.png`);
+        let tpl = item.templateId;
         try {
+          const resolved = resolveStdioPresetPayload(item.presetId, item.templateId, item.variables || {}, item.brand || args?.brand);
+          tpl = resolved.templateId;
+          const targetPath = path.join(outputDir, item.outputName || `ad-${tpl || 'preset'}-var${i + 1}.png`);
           const res = await executeAssembleRequest(
-            { templateId: tpl, ...(item.presetId ? { presetId: item.presetId } : {}), variables: item.variables || {}, uploadToR2: Boolean(item.uploadToR2) },
+            {
+              templateId: resolved.templateId,
+              ...(resolved.presetId ? { presetId: resolved.presetId } : {}),
+              variables: resolved.variables,
+              uploadToR2: Boolean(item.uploadToR2),
+            },
             args?.endpoint,
             targetPath
           );
           successful += 1;
-          results.push({ index: i + 1, templateId: tpl, status: 'rendered', localPath: targetPath, r2Url: res.data?.r2Url || null });
+          results.push({ index: i + 1, templateId: tpl, presetId: resolved.responsePresetId || item.presetId || null, status: 'rendered', localPath: targetPath, r2Url: res.data?.r2Url || null });
         } catch (err) {
-          results.push({ index: i + 1, templateId: tpl, status: 'failed', error: err.message });
+          results.push({ index: i + 1, templateId: tpl || null, status: 'failed', error: err.message });
         }
       }
       return textResult({ successful, totalRequested: manifest.length, outputDirectory: path.resolve(outputDir), batch: results });
@@ -617,20 +649,20 @@ async function handleToolCall(name, args = {}) {
       const brand = String(args?.brand || 'AZADI');
       if (/safari/i.test(brand)) return textResult({ brand, source: 'isolated-q49', total: 0, ads: [] });
       const endpoint = await getLiveEndpoint(args?.endpoint);
-      if (endpoint) {
-        try {
-          const res = await fetch(`${endpoint.replace(/\/$/, '')}/api/launched-ads?brand=${encodeURIComponent(brand)}`, {
-            headers: apiHeaders(),
-            signal: AbortSignal.timeout(5000),
-          });
-          if (res.ok) return textResult(await res.json());
-        } catch {}
-      }
-      const hubData = readHubJson('launched-ads.json');
-      if (hubData?.ads?.length) {
-        return textResult({ brand, source: 'host-context-hub', total: hubData.ads.length, ...hubData });
-      }
-      return textResult({ brand, source: 'fallback', total: LAUNCHED_AD_FALLBACKS.length, ads: LAUNCHED_AD_FALLBACKS });
+      const result = await fetchJsonOrFallback({
+        endpoint,
+        pathname: `/api/launched-ads?brand=${encodeURIComponent(brand)}`,
+        init: { signal: AbortSignal.timeout(5000) },
+        explicitEndpoint: Boolean(args?.endpoint),
+        fallback: () => {
+          const hubData = readHubJson('launched-ads.json');
+          if (hubData?.ads?.length) {
+            return { brand, source: 'host-context-hub', total: hubData.ads.length, ...hubData };
+          }
+          return { brand, source: 'fallback', total: LAUNCHED_AD_FALLBACKS.length, ads: LAUNCHED_AD_FALLBACKS };
+        },
+      });
+      return textResult(result.data);
     }
 
     case 'iterate_launched_ad': {
@@ -673,32 +705,30 @@ async function handleToolCall(name, args = {}) {
       const includeFlagged = Boolean(args?.includeFlagged);
       const limit = Math.max(1, Math.min(200, Number(args?.limit || 50)));
       const endpoint = await getLiveEndpoint(args?.endpoint);
-      if (endpoint) {
-        try {
-          const qs = new URLSearchParams({ brand });
-          if (classification) qs.set('classification', classification);
-          if (includeFlagged) qs.set('includeFlagged', '1');
-          const res = await fetch(`${endpoint.replace(/\/$/, '')}/api/assets?${qs.toString()}`, {
-            headers: apiHeaders(),
-            signal: AbortSignal.timeout(5000),
+      const qs = new URLSearchParams({ brand });
+      if (classification) qs.set('classification', classification);
+      if (includeFlagged) qs.set('includeFlagged', '1');
+      const result = await fetchJsonOrFallback({
+        endpoint,
+        pathname: `/api/assets?${qs.toString()}`,
+        init: { signal: AbortSignal.timeout(5000) },
+        explicitEndpoint: Boolean(args?.endpoint),
+        fallback: () => {
+          const manifest = readHubJson('manifest.json');
+          const rawAssets = Array.isArray(manifest?.assets) ? manifest.assets : [];
+          const flagged = new Set(['policy-risk', 'watermark', 'other-brand']);
+          const filtered = rawAssets.filter((a) => {
+            const isFlagged = Boolean(a.hardBlock || a.hard_block || flagged.has(a.classification));
+            if (!includeFlagged && isFlagged) return false;
+            if (classification && a.classification !== classification) return false;
+            return true;
           });
-          if (res.ok) {
-            const data = await res.json();
-            const sliced = (data.assets || []).slice(0, limit);
-            return textResult({ source: endpoint, total: data.total, returned: sliced.length, assets: sliced });
-          }
-        } catch {}
-      }
-      const manifest = readHubJson('manifest.json');
-      const rawAssets = Array.isArray(manifest?.assets) ? manifest.assets : [];
-      const flagged = new Set(['policy-risk', 'watermark', 'other-brand']);
-      const filtered = rawAssets.filter((a) => {
-        const isFlagged = Boolean(a.hardBlock || a.hard_block || flagged.has(a.classification));
-        if (!includeFlagged && isFlagged) return false;
-        if (classification && a.classification !== classification) return false;
-        return true;
+          return { source: 'host-context-hub', total: filtered.length, returned: Math.min(limit, filtered.length), assets: filtered.slice(0, limit) };
+        },
       });
-      return textResult({ source: 'host-context-hub', total: filtered.length, returned: Math.min(limit, filtered.length), assets: filtered.slice(0, limit) });
+      if (result.usedFallback) return textResult(result.data);
+      const sliced = (result.data.assets || []).slice(0, limit);
+      return textResult({ source: result.endpoint, total: result.data.total, returned: sliced.length, assets: sliced });
     }
 
     case 'search_sandha_context': {
@@ -745,35 +775,33 @@ async function handleToolCall(name, args = {}) {
         throw new Error('record_review requires id and status (approved|revise|rejected|pending).');
       }
       const endpoint = await getLiveEndpoint(args?.endpoint);
-      if (endpoint) {
-        try {
-          const res = await fetch(`${endpoint.replace(/\/$/, '')}/api/workbench/reviews`, {
-            method: 'POST',
-            headers: apiHeaders({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify({ id, status, note: String(args?.note || ''), brand: String(args?.brand || 'AZADI') }),
-            signal: AbortSignal.timeout(5000),
-          });
-          if (res.ok) return textResult({ source: endpoint, ...(await res.json()) });
-        } catch {}
-      }
-      return textResult({ success: true, ...writeHubReviewAtomic({ id, status, note: args?.note, brand: args?.brand || 'AZADI' }) });
+      const result = await fetchJsonOrFallback({
+        endpoint,
+        pathname: '/api/workbench/reviews',
+        init: {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id, status, note: String(args?.note || ''), brand: String(args?.brand || 'AZADI') }),
+          signal: AbortSignal.timeout(5000),
+        },
+        explicitEndpoint: Boolean(args?.endpoint),
+        fallback: () => ({ success: true, ...writeHubReviewAtomic({ id, status, note: args?.note, brand: args?.brand || 'AZADI' }) }),
+      });
+      return textResult(result.usedFallback ? result.data : { source: result.endpoint, ...result.data });
     }
 
     case 'export_approved_batch': {
       const brand = String(args?.brand || 'AZADI');
       const targetIsSafari = /safari/i.test(brand);
-      let reviews = null;
       const endpoint = await getLiveEndpoint(args?.endpoint);
-      if (endpoint) {
-        try {
-          const res = await fetch(`${endpoint.replace(/\/$/, '')}/api/workbench/reviews`, {
-            headers: apiHeaders(),
-            signal: AbortSignal.timeout(5000),
-          });
-          if (res.ok) reviews = (await res.json()).reviews || {};
-        } catch {}
-      }
-      if (!reviews) reviews = readHubReviewsStrict();
+      const result = await fetchJsonOrFallback({
+        endpoint,
+        pathname: '/api/workbench/reviews',
+        init: { signal: AbortSignal.timeout(5000) },
+        explicitEndpoint: Boolean(args?.endpoint),
+        fallback: () => ({ reviews: readHubReviewsStrict() }),
+      });
+      const reviews = result.data.reviews || {};
       const approved = Object.entries(reviews)
         .filter(([, e]) => e && e.status === 'approved' && /safari/i.test(String(e.brand || '')) === targetIsSafari)
         .map(([id, e]) => ({ id, ...e }));

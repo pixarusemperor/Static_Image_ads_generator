@@ -233,6 +233,25 @@ test('diagnoseAd enforces all 5 axes: cohesion, AI slop, visual legibility, asse
     copy: { headline: 'BITTER COLA DOUALA' },
   });
   assert.ok(implicitScrim.warnings.some((w) => w.code === 'missing-dark-scrim'));
+
+  const disconnectedInset = diagnoseAd({
+    brand: 'AZADI',
+    templateId: 'ladbible-237',
+    angle: 'warning',
+    variables: { showInset: true, insetImage: '/templates/assets/ladbible-237/inset-amber-cork.jpg' },
+    copy: { headline: 'LE BITTER COLA [NE SUFFIT PLUS]' },
+  });
+  assert.ok(disconnectedInset.warnings.some((w) => w.code === 'disconnected-bottle-inset'));
+  assert.equal(disconnectedInset.hardBlocks.length, 0);
+
+  const revealInset = diagnoseAd({
+    brand: 'AZADI',
+    templateId: 'ladbible-237',
+    angle: 'secret',
+    variables: { showInset: true, insetImage: '/templates/assets/ladbible-237/inset-amber-cork.jpg' },
+    copy: { headline: 'LE SECRET DU [FLACON] A DOUALA' },
+  });
+  assert.equal(revealInset.warnings.some((w) => w.code === 'disconnected-bottle-inset'), false);
 });
 
 test('image-queue and upload_plate validate MIME, size cap, Q49, merge manifest atomically, and fulfill queue item', () => {
@@ -349,20 +368,41 @@ test('image-queue and upload_plate validate MIME, size cap, Q49, merge manifest 
     assert.throws(() => appendImagePromptQueue([{ brand: 'AZADI', prompt: 'must not overwrite' }]));
     assert.equal(fs.readFileSync(path.join(stateDir, 'designs', 'image-prompt-queue.json'), 'utf-8'), '{not-json');
 
+    // Same basename in another folder (launched/shared.png) must NOT be clobbered by fresh_agy/shared.png
+    fs.writeFileSync(
+      path.join(hubDir, 'manifest.json'),
+      JSON.stringify({
+        schemaVersion: '1.0',
+        assets: [{ id: 'launched_1', filename: 'shared.png', dockerFile: 'launched/shared.png', classification: 'launched-ad' }],
+      }),
+      'utf-8'
+    );
+    const sameBase = validateAndSavePlate({ filename: 'shared.png', base64: tinyPng, mimeType: 'image/png', brand: 'AZADI' });
+    assert.equal(sameBase.storage, 'fresh_agy');
+    const mergedManifest = JSON.parse(fs.readFileSync(path.join(hubDir, 'manifest.json'), 'utf-8'));
+    assert.equal(mergedManifest.assets.length, 2);
+    assert.ok(mergedManifest.assets.some((a: { id: string; dockerFile: string }) => a.id === 'launched_1' && a.dockerFile === 'launched/shared.png'));
+    assert.ok(mergedManifest.assets.some((a: { dockerFile: string }) => a.dockerFile === 'fresh_agy/shared.png'));
+
+    // Corrupt manifest throws BEFORE writing savedPath (zero orphan files)
     fs.writeFileSync(path.join(hubDir, 'manifest.json'), '{bad-manifest', 'utf-8');
     assert.throws(() =>
       validateAndSavePlate({ filename: 'after_corrupt.png', base64: tinyPng, mimeType: 'image/png', brand: 'AZADI' })
     );
+    assert.equal(fs.existsSync(path.join(plateDir, 'fresh_agy', 'after_corrupt.png')), false);
     assert.equal(fs.readFileSync(path.join(hubDir, 'manifest.json'), 'utf-8'), '{bad-manifest');
   });
 });
 
-test('stdio MCP upload_plate does not fall back to disk or touch context_hub on HTTP 401', async () => {
+test('stdio MCP record_review & read tools do not fall back or touch context_hub on HTTP 401', async () => {
   await withTempEnv(async (stateDir) => {
     const fakeHubDir = fs.mkdtempSync(path.join(os.tmpdir(), 'superads-hub-ro-'));
     const hubManifestPath = path.join(fakeHubDir, 'manifest.json');
+    const hubReviewsPath = path.join(fakeHubDir, 'reviews.json');
     const origManifest = JSON.stringify({ schemaVersion: '1.0', assets: [{ id: 'orig', filename: 'orig.jpg' }] });
+    const origReviews = JSON.stringify({ existing: { status: 'approved', brand: 'AZADI' } });
     fs.writeFileSync(hubManifestPath, origManifest, 'utf-8');
+    fs.writeFileSync(hubReviewsPath, origReviews, 'utf-8');
 
     const server = http.createServer((req, res) => {
       if (req.url === '/api/health') {
@@ -402,31 +442,94 @@ test('stdio MCP upload_plate does not fall back to disk or touch context_hub on 
 
     try {
       const tinyPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64').toString('base64');
-      child.stdin.write(JSON.stringify({
-        jsonrpc: '2.0',
-        id: 1,
-        method: 'tools/call',
-        params: {
-          name: 'upload_plate',
-          arguments: { filename: 'blocked_401.png', base64: tinyPng, mimeType: 'image/png', brand: 'AZADI' },
-        },
-      }) + '\n');
+      const calls = [
+        { name: 'upload_plate', arguments: { filename: 'blocked_401.png', base64: tinyPng, mimeType: 'image/png', brand: 'AZADI' } },
+        { name: 'record_review', arguments: { id: 'r1', status: 'approved', brand: 'AZADI' } },
+        { name: 'get_image_prompt_queue', arguments: { status: 'pending' } },
+        { name: 'list_launched_ads', arguments: { brand: 'AZADI' } },
+        { name: 'list_raw_plates', arguments: { brand: 'AZADI' } },
+        { name: 'export_approved_batch', arguments: { brand: 'AZADI' } },
+      ];
+      calls.forEach((params, idx) => {
+        child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: idx + 1, method: 'tools/call', params }) + '\n');
+      });
 
       const deadline = Date.now() + 5000;
-      while (responses.length < 1 && Date.now() < deadline) {
+      while (responses.length < calls.length && Date.now() < deadline) {
         await new Promise<void>((resolve) => {
           waiters.push(resolve);
           setTimeout(resolve, 100);
         });
       }
-      const resObj = responses[0]?.result as { isError?: boolean; content: Array<{ text: string }> };
-      assert.equal(resObj?.isError, true);
-      assert.match(resObj.content[0].text, /Unauthorized|401/);
+      assert.equal(responses.length, calls.length);
+      for (const r of responses) {
+        const resObj = r.result as { isError?: boolean; content: Array<{ text: string }> };
+        assert.equal(resObj?.isError, true, `Expected isError on call id=${r.id}`);
+        assert.match(resObj.content[0].text, /Unauthorized|401/);
+      }
       assert.equal(fs.readFileSync(hubManifestPath, 'utf-8'), origManifest);
+      assert.equal(fs.readFileSync(hubReviewsPath, 'utf-8'), origReviews);
     } finally {
       child.stdin.end();
       child.kill();
       await new Promise<void>((resolve) => server.close(() => resolve()));
+      fs.rmSync(fakeHubDir, { recursive: true, force: true });
+    }
+  });
+});
+
+test('stdio MCP offline record_review writes to STATE_DIR only and validate_ad_copy respects brand', async () => {
+  await withTempEnv(async (stateDir) => {
+    const fakeHubDir = fs.mkdtempSync(path.join(os.tmpdir(), 'superads-hub-ro2-'));
+    const hubReviewsPath = path.join(fakeHubDir, 'reviews.json');
+    const origReviews = JSON.stringify({ hub_only: { status: 'pending', brand: 'AZADI' } });
+    fs.writeFileSync(hubReviewsPath, origReviews, 'utf-8');
+
+    const serverPath = path.resolve(process.cwd(), 'scripts', 'mcp-server.mjs');
+    const child = spawn(process.execPath, [serverPath], {
+      env: {
+        ...process.env,
+        SUPERADS_STATE_DIR: stateDir,
+        SANDHA_CONTEXT_HUB_DIR: fakeHubDir,
+        ADS_API_URL: 'http://127.0.0.1:1',
+      },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+
+    const responses: Array<Record<string, unknown>> = [];
+    let buffer = '';
+    const waiters: Array<() => void> = [];
+    child.stdout.on('data', (chunk) => {
+      buffer += chunk.toString('utf-8');
+      const lines = buffer.split('\n');
+      buffer = lines.pop() || '';
+      for (const line of lines) {
+        if (line.trim()) responses.push(JSON.parse(line));
+      }
+      while (waiters.length > 0) waiters.shift()?.();
+    });
+
+    try {
+      child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'record_review', arguments: { id: 'local_1', status: 'approved', brand: 'AZADI' } } }) + '\n');
+      child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'validate_ad_copy', arguments: { brand: 'Safari', headline: 'DECOUVRE SANDHA OIL', body: 'Bitter cola.' } } }) + '\n');
+      const deadline = Date.now() + 5000;
+      while (responses.length < 2 && Date.now() < deadline) {
+        await new Promise<void>((resolve) => {
+          waiters.push(resolve);
+          setTimeout(resolve, 100);
+        });
+      }
+      const reviewRes = JSON.parse(((responses.find((r) => r.id === 1)?.result as { content: Array<{ text: string }> }).content[0]).text);
+      assert.equal(reviewRes.source, 'host-state-dir');
+      assert.ok(fs.existsSync(path.join(stateDir, 'hub', 'reviews.json')));
+      assert.equal(fs.readFileSync(hubReviewsPath, 'utf-8'), origReviews);
+
+      const copyRes = JSON.parse(((responses.find((r) => r.id === 2)?.result as { content: Array<{ text: string }> }).content[0]).text);
+      assert.equal(copyRes.status, 'fail');
+      assert.ok(copyRes.hardBlocks.some((b: { code: string }) => b.code === 'cross-brand-leak'));
+    } finally {
+      child.stdin.end();
+      child.kill();
       fs.rmSync(fakeHubDir, { recursive: true, force: true });
     }
   });

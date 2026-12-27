@@ -45,6 +45,19 @@ export const LAUNCHED_AD_FALLBACKS: LaunchedAdFallback[];
 export const MCP_SERVER_INSTRUCTIONS: string;
 export const MCP_TOOLS: McpToolDefinition[];
 
+export interface MysteryObjectEntry {
+  nicheId: string;
+  category: string;
+  intangibleService: string;
+  tangibleMysteryObject: string;
+  patternInterruptConcept: string;
+  tabloidBannerFormula: string;
+  visualFocalDirectives: string;
+  recommendedTemplates: string[];
+}
+
+export const NICHE_MYSTERY_OBJECT_MATRIX: Record<string, MysteryObjectEntry>;
+export function lookupMysteryObject(query?: string): MysteryObjectEntry;
 export function buildSoftwareCapabilities(brand?: string): Record<string, unknown>;
 export function createJsonRpcResult(id: unknown, result: unknown): Record<string, unknown>;
 export function createJsonRpcError(

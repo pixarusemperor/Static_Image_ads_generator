@@ -39,6 +39,8 @@ const TEMPLATE_MAP_BY_AD_ID: Record<string, string> = {
 };
 
 function buildTemplateVariables(params: {
+  adId: string;
+  angle: string;
   templateId: string;
   visualUrl: string;
   headline: string;
@@ -46,7 +48,7 @@ function buildTemplateVariables(params: {
   priceXaf: number | null;
   volumeMl: number | null;
 }): Record<string, unknown> {
-  const { templateId, visualUrl, headline, subtitle, priceXaf, volumeMl } = params;
+  const { adId, angle, templateId, visualUrl, headline, subtitle, priceXaf, volumeMl } = params;
   const plainHeadline = headline.replace(/\[|\]/g, '').trim();
   const priceLabel = priceXaf === 10000
     ? `10.000F · ${volumeMl || 30} ml`
@@ -106,13 +108,16 @@ function buildTemplateVariables(params: {
     };
   }
   // ladbible-237
+  const showInset =
+    adId === 'post_06_direct_10k' ||
+    /(secret|direct[-_ ]?offer|heritage|product[-_ ]?reveal)/i.test(angle);
   return {
     width: 1080,
     height: 1350,
     backgroundImage: visualUrl,
     badgeText: 'ACTU 237',
-    insetImage: '/templates/assets/ladbible-237/inset-amber-cork.jpg',
-    showInset: true,
+    insetImage: showInset ? '/templates/assets/ladbible-237/inset-amber-cork.jpg' : '',
+    showInset,
     headline,
     underlineColor: '#E50914',
     accentColor: '#E50914',
@@ -148,6 +153,8 @@ export function buildLaunchedAdPresets(brand = 'AZADI'): EditableLaunchedPreset[
     const volumeMl = hub?.volumeMl ?? fb.volumeMl;
     const copyText = hub?.copy || fb.copy;
     const variables = buildTemplateVariables({
+      adId: fb.id,
+      angle: hub?.hookAngle || fb.hookAngle,
       templateId,
       visualUrl,
       headline,

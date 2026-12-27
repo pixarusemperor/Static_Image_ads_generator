@@ -512,6 +512,7 @@ export const MCP_TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
+        brand: { type: 'string', default: 'AZADI', description: 'Brand workspace ("AZADI" or "Safari", Q49 isolated).' },
         headline: { type: 'string', description: 'Primary hook or headline.' },
         subtitle: { type: 'string', description: 'Secondary explanation.' },
         priceBadge: { type: 'string', description: 'Offer / price text.' },
@@ -844,6 +845,144 @@ export function buildSoftwareCapabilities(brand = 'AZADI') {
       '5. Re-run diagnose_ad and render_ad / create_canvas_design',
     ],
   };
+}
+
+export const NICHE_MYSTERY_OBJECT_MATRIX = {
+  health_sexual_wellness: {
+    nicheId: 'health_sexual_wellness',
+    category: 'Health & Sexual Wellness',
+    intangibleService: 'Endurance naturelle, vigueur masculine, régulation hormonale',
+    tangibleMysteryObject: 'Unmarked Glass Dropper Vial / Volcanic Mineral Sachet',
+    patternInterruptConcept: 'Candid kitchen counter shot; messy natural background; subject holding dropper vial or mineral sachet toward lens',
+    tabloidBannerFormula: 'NUTRITIONISTS STUNNED: 1 spoonful of mystery extract resets stamina',
+    visualFocalDirectives: 'Mineral sachet or dropper poised above glass; natural daylight; high ISO grain; shallow depth of field',
+    recommendedTemplates: ['hd-red-circle', '1-a', 'hd-breaking-news', 'hd-native-alert'],
+  },
+  b2b_saas: {
+    nicheId: 'b2b_saas',
+    category: 'B2B SaaS / Automation',
+    intangibleService: 'Workflow efficiency, API syncs, billing leakage recovery',
+    tangibleMysteryObject: 'Black USB Stick with Glowing Amber LED',
+    patternInterruptConcept: 'Subject in home office holding unmarked drive toward lens; blurred code on monitor behind',
+    tabloidBannerFormula: 'DATA LEAK: Industry standard software replaced by $0 chip',
+    visualFocalDirectives: 'Hold drive in top-right third; leave negative space for circular crop; macro focus on amber LED',
+    recommendedTemplates: ['hd-red-circle', 'hd-breaking-news', '1-a'],
+  },
+  agency_client_acquisition: {
+    nicheId: 'agency_client_acquisition',
+    category: 'Agency / Client Acquisition',
+    intangibleService: 'Inbound lead generation funnels, paid media optimization',
+    tangibleMysteryObject: 'Redacted Black Binder with Neon Yellow Highlight',
+    patternInterruptConcept: 'Subject pointing to confidential binder sheet with single neon yellow highlight',
+    tabloidBannerFormula: 'REVEALED: Why top agencies are hiding this acquisition map',
+    visualFocalDirectives: 'Binder held open at 45-degree angle; redacted black marker bars visible; macro crop on neon highlight',
+    recommendedTemplates: ['hd-red-circle', 'hd-breaking-news', '2-a'],
+  },
+  mortgage_refinancing: {
+    nicheId: 'mortgage_refinancing',
+    category: 'Mortgage / Refinancing / Finance',
+    intangibleService: 'Interest rate reductions, closing fee elimination',
+    tangibleMysteryObject: 'Crumpled Bank Statement with Red Marker Circle on 1 Fee',
+    patternInterruptConcept: 'Close-up selfie at kitchen table holding coffee mug and crumpled statement',
+    tabloidBannerFormula: 'HOMEOWNERS ALARMED: Banks caught charging obsolete fee',
+    visualFocalDirectives: 'Statement flattened on rustic wooden table; red felt-pen circle around specific $842 line item',
+    recommendedTemplates: ['hd-red-circle', 'hd-breaking-news', '2-a'],
+  },
+  ecommerce_physical: {
+    nicheId: 'ecommerce_physical',
+    category: 'E-Commerce / Physical Goods',
+    intangibleService: 'Superior material durability, stitch strength, build quality',
+    tangibleMysteryObject: 'Ripped Seam vs. Intact Competitor Fabric Under Magnifier',
+    patternInterruptConcept: 'Side-by-side split under magnifying lens; human finger tugging frayed thread',
+    tabloidBannerFormula: 'EXPOSED: Big brands caught cutting factory quality by 40%',
+    visualFocalDirectives: 'Extreme macro lens; contrasting thread colors; harsh side lighting to emphasize texture',
+    recommendedTemplates: ['1-a', '3-a', 'hd-red-circle'],
+  },
+  executive_coaching: {
+    nicheId: 'executive_coaching',
+    category: 'Executive Coaching / Consulting',
+    intangibleService: 'Mindset, burnout relief, operational focus',
+    tangibleMysteryObject: 'Worn Moleskine Journal with Hand-Written 3-Item Rule',
+    patternInterruptConcept: 'Subject outside airport terminal or boardroom looking at open pocket note',
+    tabloidBannerFormula: 'CEOS WARNED: Do this 1 ritual before entering the family home',
+    visualFocalDirectives: 'Notebook resting on leather briefcase; handwritten ink legible; authentic grain; overcast daylight',
+    recommendedTemplates: ['3-b', 'hd-native-alert', '2-a'],
+  },
+  info_products_courses: {
+    nicheId: 'info_products_courses',
+    category: 'Info-Products / Online Courses',
+    intangibleService: 'Educational blueprints, specialized curriculum',
+    tangibleMysteryObject: 'Spiral-Bound Blueprint with Coffee Ring Stain',
+    patternInterruptConcept: 'Desk cluttered with highlighters and printed manual open to single diagram',
+    tabloidBannerFormula: 'LEAKED CURRICULUM: Top university quietly removes $4,000 module',
+    visualFocalDirectives: 'Spiral wire visible; coffee ring provides authentic "used" look; finger pointing to flowchart box',
+    recommendedTemplates: ['1-b', 'hd-red-circle', '5-a'],
+  },
+  real_estate_investing: {
+    nicheId: 'real_estate_investing',
+    category: 'Real Estate / Land Investing',
+    intangibleService: 'Below-market acquisitions, zoning arbitrage',
+    tangibleMysteryObject: 'Laminated County Zoning Map with Neon Perimeter',
+    patternInterruptConcept: 'Investor standing by pickup truck hood reviewing physical property parcel map',
+    tabloidBannerFormula: 'LOCAL SCANDAL: The unlisted parcel map beating institutional funds',
+    visualFocalDirectives: 'Bright daylight; map pinned to truck hood; neon marker border around one unmarked lot',
+    recommendedTemplates: ['2-a', 'hd-breaking-news', '4-a'],
+  },
+  local_home_services: {
+    nicheId: 'local_home_services',
+    category: 'Local Home Services (Plumbing/HVAC)',
+    intangibleService: 'System efficiency, leak detection, preventive repair',
+    tangibleMysteryObject: 'Corroded Copper Valve next to Shiny Brass Replacement',
+    patternInterruptConcept: 'Tradesperson in clean uniform holding pitted, calcified valve in palm of hand',
+    tabloidBannerFormula: 'HOMEOWNER ALERT: The $9 part causing $14,000 in hidden water rot',
+    visualFocalDirectives: 'Macro shot of green/white pipe corrosion; workshop or basement background with toolbag',
+    recommendedTemplates: ['1-a', 'hd-red-circle', 'hd-native-alert'],
+  },
+  legal_financial_claims: {
+    nicheId: 'legal_financial_claims',
+    category: 'Legal / Financial Claims',
+    intangibleService: 'Unclaimed refunds, tax credits, class-action escrow',
+    tangibleMysteryObject: 'Official Settlement Check Stub with Stamped "APPROVED"',
+    patternInterruptConcept: 'Close-up of mail envelope being sliced open, revealing check amount',
+    tabloidBannerFormula: 'PAYOUT NOTICE: State treasury releasing uncollected funds',
+    visualFocalDirectives: 'Official bank font; check amount visible ($2,842.10); address and account redacted',
+    recommendedTemplates: ['hd-breaking-news', '2-a', '4-a'],
+  },
+};
+
+export function lookupMysteryObject(query) {
+  const q = String(query || '').toLowerCase();
+  if (/sex|wellness|health|libido|tea|stamina|endurance|volcan/.test(q)) {
+    return NICHE_MYSTERY_OBJECT_MATRIX.health_sexual_wellness;
+  }
+  if (/saas|software|automation|api|tech|b2b/.test(q)) {
+    return NICHE_MYSTERY_OBJECT_MATRIX.b2b_saas;
+  }
+  if (/agency|client|acquisition|lead/.test(q)) {
+    return NICHE_MYSTERY_OBJECT_MATRIX.agency_client_acquisition;
+  }
+  if (/mortgage|loan|refinanc|rate/.test(q)) {
+    return NICHE_MYSTERY_OBJECT_MATRIX.mortgage_refinancing;
+  }
+  if (/real estate|property|land|zoning/.test(q)) {
+    return NICHE_MYSTERY_OBJECT_MATRIX.real_estate_investing;
+  }
+  if (/coach|consult|mindset|executive/.test(q)) {
+    return NICHE_MYSTERY_OBJECT_MATRIX.executive_coaching;
+  }
+  if (/course|info|class|curriculum/.test(q)) {
+    return NICHE_MYSTERY_OBJECT_MATRIX.info_products_courses;
+  }
+  if (/ecom|physical|product|fabric|gadget/.test(q)) {
+    return NICHE_MYSTERY_OBJECT_MATRIX.ecommerce_physical;
+  }
+  if (/plumb|hvac|repair|contractor|home service/.test(q)) {
+    return NICHE_MYSTERY_OBJECT_MATRIX.local_home_services;
+  }
+  if (/legal|tax|settlement|claim/.test(q)) {
+    return NICHE_MYSTERY_OBJECT_MATRIX.legal_financial_claims;
+  }
+  return NICHE_MYSTERY_OBJECT_MATRIX.health_sexual_wellness;
 }
 
 export function createJsonRpcResult(id, result) {

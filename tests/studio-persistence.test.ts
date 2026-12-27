@@ -57,7 +57,9 @@ test('studio designs persist durably to designs/<id>.json, survive cache clear, 
     clearStudioMemoryCache();
     assert.equal(sanitizeDesignId('../etc/passwd'), null);
     assert.equal(sanitizeDesignId('foo/bar'), null);
+    assert.equal(sanitizeDesignId('image-prompt-queue'), null);
     assert.equal(await getStudioDesign('../etc/passwd'), null);
+    assert.equal(await getStudioDesign('image-prompt-queue'), null);
 
     // Queue file lives in designs/ too and must never pollute design list
     appendImagePromptQueue([{ brand: 'AZADI', prompt: 'Raw 4:5 scene' }]);

@@ -133,6 +133,7 @@ export function sanitizeDesignId(id: string): string | null {
   if (!trimmed || trimmed.includes('..') || trimmed.includes('/') || trimmed.includes('\\') || trimmed.includes('\0')) {
     return null;
   }
+  if (trimmed.toLowerCase() === 'image-prompt-queue') return null;
   if (!SAFE_DESIGN_ID_RE.test(trimmed)) return null;
   return trimmed;
 }
