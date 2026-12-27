@@ -132,6 +132,12 @@ test('generateBatch spreads AZADI across 3 real sub-avatars, <=2/template, <=1/p
     brand: 'AZADI · Sandha Oil',
     conceptText: 'Le bitter cola au maquis ne regle rien.',
     count: 10,
+    platePool: Array.from({ length: 10 }, (_, index) => ({
+      plateId: `azadi-test-plate-${index + 1}`,
+      filename: `azadi-test-plate-${index + 1}.jpg`,
+      url: `/api/presets/plate/azadi-test-plate-${index + 1}.jpg`,
+      status: 'fade-baked' as const,
+    })),
   });
   assert.equal(batch.variants.length, 10);
   assert.deepEqual(verifyAntiSameness(batch.variants), []);
