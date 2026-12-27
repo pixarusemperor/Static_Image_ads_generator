@@ -44,7 +44,8 @@ E2E_BASE_URL=http://127.0.0.1:3000 npm run test:e2e
     and the `news · foyer`-style diversity tag does not overlap the card image
     or the top-right `ACTU 237` / `CHOC 237` badge.
   - **b.** `Edit` opens Studio at **Fit** zoom with the complete `1080×1350`
-    card visible inside `1440×900` (footer tag included).
+    card visible inside `1440×900` (footer tag included), and waits for fonts
+    and network idle to assert zero duplicate `/api/fonts` requests on cold load.
   - **c.** **Layers** → hide/show, lock/unlock, and reorder controls mutate the
     live Fabric canvas; `/api/presets/plate/` backgrounds load with `?preview=1`;
     then **Background Image** → **Replace from Assets** changes the Fabric
@@ -55,13 +56,21 @@ E2E_BASE_URL=http://127.0.0.1:3000 npm run test:e2e
     text while preserving the `[highlight]` span (and pressing `Backspace` inside
     `#studio-text-markup` does not delete the layer), changes the highlight
     color with rendered Fabric styles updated, adds and deletes a **Red Circle**
-    markup element from the **Elements** tab, and checks that a `390×844` mobile
-    viewport collapses sidebars so the canvas stays visible.
+    markup element from the **Elements** tab, checks that a `390×844` mobile
+    viewport collapses sidebars so the canvas stays visible with key toolbar
+    controls (`Toggle tools panel`, `Back to Gallery`, `Undo`, `Redo`,
+    `Export PNG`, `Save`, `Toggle properties panel`) unclipped inside `390px`,
+    and double-clicks the headline on both `390×844` mobile and `1440×900`
+    desktop to confirm inline editing keeps `hiddenTextarea` pinned (`fixed`,
+    `16px`, `(0,0)` on mobile) without `scrollWidth` overflow or viewport
+    panning/scrolling.
   - **f.** **Dark Fade Overlay** is a smooth bottom-to-top alpha gradient with
     `selectable: false` and `evented: false`; clicking through it over the photo
     selects the background image.
-  - **g.** **Save** → reload → reopen the saved design from the **Designs** list
-    → all edits persisted.
+  - **g.** **Save** → verifies `GET /api/studio/designs` returns at least one
+    design including the newly saved ID with `canvas_json` omitted by default →
+    reload → reopen the saved design from the **Designs** list → all edits
+    persisted.
   - **h.** **Export PNG** downloads a valid `1080×1350` PNG.
   - **i.** Saves visual evidence to `/tmp` (or `E2E_SCREENSHOT_DIR`):
     `e2e-editor-gallery.png`, `e2e-editor-before.png`, `e2e-editor-after.png`,

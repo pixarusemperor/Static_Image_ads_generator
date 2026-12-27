@@ -60,10 +60,24 @@ async function main() {
   const consoleErrors = [];
   const pageErrors = [];
   const httpErrors = [];
+  let trackingFonts = true;
+  const fontRequests = [];
   page.on('console', (msg) => {
     if (msg.type() === 'error') consoleErrors.push(msg.text());
   });
   page.on('pageerror', (err) => pageErrors.push(err.message || String(err)));
+  page.on('request', (req) => {
+    if (!trackingFonts) return;
+    try {
+      const url = new URL(req.url());
+      if (url.pathname === '/api/fonts' && url.searchParams.has('family')) {
+        const key = `${(url.searchParams.get('family') || '').toLowerCase()}:${url.searchParams.get('weight') || '400'}:${url.searchParams.get('style') || 'normal'}`;
+        fontRequests.push({ key, url: `${url.pathname}${url.search}` });
+      }
+    } catch {
+      // ignore invalid URLs
+    }
+  });
   page.on('response', (res) => {
     if (res.status() >= 400) httpErrors.push(`${res.status()} ${res.url()}`);
   });
@@ -176,6 +190,19 @@ async function main() {
     const footerTag = await fabricObject('footerTag');
     assert.ok(footerTag && footerTag.visible !== false, 'footer tag layer must be present and visible');
     assert.ok(footerTag.top + footerTag.height <= 1350, 'footer tag must sit inside 1080x1350 canvas');
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForLoadState('networkidle', { timeout: 15000 });
+    await page.waitForTimeout(250);
+    await page.evaluate(() => document.fonts.ready);
+    trackingFonts = false;
+    const seenFontKeys = new Map();
+    const dupFonts = [];
+    for (const req of fontRequests) {
+      const prev = seenFontKeys.get(req.key);
+      if (prev) dupFonts.push(`${req.key} (${prev} vs ${req.url})`);
+      else seenFontKeys.set(req.key, req.url);
+    }
+    assert.equal(dupFonts.length, 0, `duplicate /api/fonts requests on cold Studio load: ${dupFonts.join(', ')}`);
     await page.screenshot({ path: path.join(SHOT_DIR, 'e2e-editor-before.png') });
 
     // c/d/g. Layers panel: select Background Image, replace from Assets; replace Circle Inset.
@@ -386,7 +413,8 @@ async function main() {
     // Remove added markup before saving so the reload check stays focused on core layers.
     await page.getByRole('button', { name: 'Delete object' }).click();
 
-    // e. Mobile viewport (390x844): sidebars collapse by default so the canvas is visible & interactive.
+    // e. Mobile viewport (390x844): sidebars collapse, key toolbar controls fit inside 390px,
+    // and double-clicking text MUST NOT blow out scrollWidth or pan into solid #0b0912.
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(300);
     const mobileCanvasBox = await page.locator('canvas').first().boundingBox();
@@ -395,8 +423,130 @@ async function main() {
       mobileCanvasBox.x >= 0 && mobileCanvasBox.x < 390 && mobileCanvasBox.width >= 200,
       `canvas should be visible on 390x844 mobile viewport, got ${JSON.stringify(mobileCanvasBox)}`
     );
+
+    const mobileToolbarCheck = await page.evaluate(() => {
+      const labels = [
+        'Toggle tools panel',
+        'Back to Gallery',
+        'Undo',
+        'Redo',
+        'Export PNG',
+        'Toggle properties panel',
+      ];
+      const issues = [];
+      for (const label of labels) {
+        const btn = document.querySelector(`button[aria-label="${label}"]`);
+        if (!btn) {
+          issues.push(`missing button aria-label="${label}"`);
+          continue;
+        }
+        const r = btn.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0 || r.left < 0 || r.right > 390) {
+          issues.push(`button "${label}" clipped at mobile 390px: left=${r.left} right=${r.right}`);
+        }
+      }
+      const saveBtn = [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Save');
+      if (!saveBtn) issues.push('missing Save button');
+      else {
+        const r = saveBtn.getBoundingClientRect();
+        if (r.width === 0 || r.left < 0 || r.right > 390) {
+          issues.push(`button "Save" clipped at mobile 390px: left=${r.left} right=${r.right}`);
+        }
+      }
+      return issues;
+    });
+    assert.equal(mobileToolbarCheck.length, 0, `mobile toolbar overflow: ${mobileToolbarCheck.join('; ')}`);
+
+    // Regression: double-clicking text on mobile must keep hiddenTextarea pinned at (0,0) 16px
+    // and never expand scrollWidth or pan visualViewport into solid #0b0912.
+    const mobileHeadlinePoint = await page.evaluate(() => {
+      const fc = document.querySelector('canvas')?.__fabricCanvas;
+      const obj = fc?.getObjects().find((o) => o.role === 'headline');
+      const cr = fc?.upperCanvasEl?.getBoundingClientRect();
+      if (!fc || !obj || !cr) return null;
+      const b = obj.getBoundingRect();
+      return {
+        x: cr.left + (b.left + b.width / 2) * (cr.width / fc.width),
+        y: cr.top + (b.top + b.height / 2) * (cr.height / fc.height),
+      };
+    });
+    assert.ok(mobileHeadlinePoint, 'headline coordinates should be computable on mobile');
+    await page.mouse.dblclick(mobileHeadlinePoint.x, mobileHeadlinePoint.y);
+    await page.waitForTimeout(300);
+    const mobileEditState = await page.evaluate(() => {
+      const fc = document.querySelector('canvas')?.__fabricCanvas;
+      const ao = fc?.getActiveObject();
+      const ht = ao?.hiddenTextarea || document.querySelector('textarea[data-fabric="textarea"]');
+      const htRect = ht?.getBoundingClientRect();
+      const htStyle = ht ? getComputedStyle(ht) : null;
+      return {
+        innerWidth: window.innerWidth,
+        scrollWidth: document.documentElement.scrollWidth,
+        scrollX: window.scrollX,
+        scrollY: window.scrollY,
+        vvOffsetLeft: window.visualViewport?.offsetLeft ?? 0,
+        vvOffsetTop: window.visualViewport?.offsetTop ?? 0,
+        isEditing: Boolean(ao?.isEditing),
+        htPos: htStyle?.position,
+        htFontSize: htStyle?.fontSize,
+        htLeft: htRect ? Math.round(htRect.left) : null,
+        htTop: htRect ? Math.round(htRect.top) : null,
+      };
+    });
+    assert.equal(mobileEditState.isEditing, true, 'double-clicking headline on mobile enters inline editing');
+    assert.equal(mobileEditState.innerWidth, 390, `mobile innerWidth exploded: ${JSON.stringify(mobileEditState)}`);
+    assert.ok(mobileEditState.scrollWidth <= 390, `mobile scrollWidth overflowed: ${JSON.stringify(mobileEditState)}`);
+    assert.equal(mobileEditState.scrollX, 0);
+    assert.equal(mobileEditState.scrollY, 0);
+    assert.equal(mobileEditState.vvOffsetLeft, 0);
+    assert.equal(mobileEditState.vvOffsetTop, 0);
+    assert.equal(mobileEditState.htPos, 'fixed');
+    assert.equal(mobileEditState.htFontSize, '16px');
+    assert.equal(mobileEditState.htLeft, 0);
+    assert.equal(mobileEditState.htTop, 0);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(150);
+
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.waitForTimeout(300);
+
+    // Regression: double-clicking headline on desktop 1440x900 must not scroll toolbar offscreen.
+    const desktopHeadlinePoint = await page.evaluate(() => {
+      const fc = document.querySelector('canvas')?.__fabricCanvas;
+      const obj = fc?.getObjects().find((o) => o.role === 'headline');
+      const cr = fc?.upperCanvasEl?.getBoundingClientRect();
+      if (!fc || !obj || !cr) return null;
+      const b = obj.getBoundingRect();
+      return {
+        x: cr.left + (b.left + b.width * 0.3) * (cr.width / fc.width),
+        y: cr.top + (b.top + b.height * 0.3) * (cr.height / fc.height),
+      };
+    });
+    assert.ok(desktopHeadlinePoint, 'headline coordinates should be computable on desktop');
+    await page.mouse.dblclick(desktopHeadlinePoint.x, desktopHeadlinePoint.y);
+    await page.waitForTimeout(250);
+    const desktopEditState = await page.evaluate(() => {
+      const fc = document.querySelector('canvas')?.__fabricCanvas;
+      const ao = fc?.getActiveObject();
+      const ht = ao?.hiddenTextarea || document.querySelector('textarea[data-fabric="textarea"]');
+      const htStyle = ht ? getComputedStyle(ht) : null;
+      return {
+        scrollX: window.scrollX,
+        scrollY: window.scrollY,
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+        isEditing: Boolean(ao?.isEditing),
+        htPos: htStyle?.position,
+        htFontSize: htStyle?.fontSize,
+      };
+    });
+    assert.equal(desktopEditState.isEditing, true, 'double-clicking headline on desktop enters inline editing');
+    assert.equal(desktopEditState.scrollY, 0, `desktop scrolled on text edit: ${JSON.stringify(desktopEditState)}`);
+    assert.ok(desktopEditState.scrollWidth <= desktopEditState.innerWidth);
+    assert.equal(desktopEditState.htPos, 'fixed');
+    assert.equal(desktopEditState.htFontSize, '16px');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(150);
 
     // f. Dark fade is a smooth gradient and non-blocking; clicking canvas behind it selects photo.
     const fade = await fabricObject('fade-baked');
@@ -441,6 +591,22 @@ async function main() {
       const button = [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Save');
       return Boolean(button && !button.disabled);
     });
+
+    // Regression: /api/studio/designs metadata list returns saved design without canvas_json blobs.
+    const listCheck = await page.evaluate(async (savedId) => {
+      const res = await fetch('/api/studio/designs');
+      const rows = await res.json();
+      return {
+        status: res.status,
+        count: Array.isArray(rows) ? rows.length : -1,
+        hasSaved: Array.isArray(rows) ? rows.some((r) => r.id === savedId) : false,
+        anyCanvasBlob: Array.isArray(rows) ? rows.some((r) => Boolean(r.canvas_json)) : true,
+      };
+    }, savedDesign.id);
+    assert.equal(listCheck.status, 200);
+    assert.ok(listCheck.count >= 1, `expected at least 1 saved design in list, got ${listCheck.count}`);
+    assert.equal(listCheck.hasSaved, true, 'saved design must appear immediately after cache invalidation');
+    assert.equal(listCheck.anyCanvasBlob, false, 'GET /api/studio/designs must omit canvas_json blobs by default');
 
     await page.reload({ waitUntil: 'networkidle', timeout: 90000 });
     await page.waitForSelector('article', { timeout: 30000 });

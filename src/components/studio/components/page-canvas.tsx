@@ -4,6 +4,7 @@ import React, { useRef, useEffect } from 'react';
 import * as fabric from 'fabric';
 import { useEditor } from '../context';
 import type { Page } from '../types';
+import { guardFabricHiddenTextarea } from '@/core/layers/studio-utils';
 
 interface PageCanvasProps {
   page: Page;
@@ -93,6 +94,7 @@ export function PageCanvas({ page, isActive, width, height, onActivate }: PageCa
     };
 
     const applyCustomControls = (obj: fabric.FabricObject) => {
+      guardFabricHiddenTextarea(obj);
       obj.set(CONTROL_STYLE);
       if (obj.controls) {
         for (const key of ['tl', 'tr', 'bl', 'br']) {
@@ -122,6 +124,9 @@ export function PageCanvas({ page, isActive, width, height, onActivate }: PageCa
     c.getObjects().forEach(applyCustomControls);
     c.on('object:added', (e) => {
       if (e.target) applyCustomControls(e.target);
+    });
+    c.on('text:editing:entered', (e) => {
+      if (e.target) guardFabricHiddenTextarea(e.target);
     });
 
     c.on('mouse:down', () => onActivateRef.current());

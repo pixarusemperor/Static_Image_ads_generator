@@ -130,25 +130,68 @@ function isNotFoundError(error: { code?: string } | null | undefined): boolean {
 // ==============================================================================
 // Designs Operations
 // ==============================================================================
-export async function listStudioDesigns(): Promise<StudioDesign[]> {
+const DESIGNS_LIST_CACHE_TTL_MS = 5000;
+const DESIGNS_META_COLUMNS = 'id, name, width, height, thumbnail_url, created_at, updated_at';
+
+let designsMetaCache: { rows: StudioDesign[]; expiresAt: number } | null = null;
+let designsFullCache: { rows: StudioDesign[]; expiresAt: number } | null = null;
+let designsCacheGeneration = 0;
+
+function invalidateStudioDesignsCache(): void {
+  designsCacheGeneration += 1;
+  designsMetaCache = null;
+  designsFullCache = null;
+}
+
+export interface ListStudioDesignsOptions {
+  /** Include full `canvas_json` blobs (default true for server callers; false in GET list route). */
+  includeCanvas?: boolean;
+}
+
+export async function listStudioDesigns(
+  options: ListStudioDesignsOptions = {}
+): Promise<StudioDesign[]> {
+  const includeCanvas = options.includeCanvas ?? true;
+  const now = Date.now();
+  const cached = includeCanvas ? designsFullCache : designsMetaCache;
+  if (cached && cached.expiresAt > now) {
+    return cached.rows;
+  }
+
+  const generation = designsCacheGeneration;
   const supabase = getSupabaseClient();
   if (supabase) {
     try {
       const { data, error } = await supabase
         .from('studio_designs')
-        .select('*')
+        .select(includeCanvas ? '*' : DESIGNS_META_COLUMNS)
         .order('updated_at', { ascending: false });
       if (!error && data) {
-        return data as StudioDesign[];
+        const rows = (data as unknown as Array<Record<string, unknown>>).map((row) => ({
+          id: String(row.id ?? ''),
+          name: String(row.name ?? 'Untitled Design'),
+          canvas_json: includeCanvas ? String(row.canvas_json ?? '') : '',
+          width: Number(row.width ?? 1080),
+          height: Number(row.height ?? 1080),
+          thumbnail_url: (row.thumbnail_url as string | null | undefined) ?? null,
+          created_at: String(row.created_at ?? ''),
+          updated_at: String(row.updated_at ?? ''),
+        }));
+        if (generation === designsCacheGeneration) {
+          const entry = { rows, expiresAt: Date.now() + DESIGNS_LIST_CACHE_TTL_MS };
+          if (includeCanvas) designsFullCache = entry;
+          else designsMetaCache = entry;
+        }
+        return rows;
       }
     } catch {
       // fallback to memory
     }
   }
 
-  return Array.from(inMemoryDesigns.values()).sort((a, b) =>
-    b.updated_at.localeCompare(a.updated_at)
-  );
+  return Array.from(inMemoryDesigns.values())
+    .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+    .map((row) => (includeCanvas ? row : { ...row, canvas_json: '' }));
 }
 
 export async function getStudioDesign(id: string): Promise<StudioDesignWithPages | null> {
@@ -240,6 +283,7 @@ export async function createStudioDesign(params: {
 
   inMemoryDesigns.set(id, design);
   inMemoryPages.set(id, [firstPage]);
+  invalidateStudioDesignsCache();
 
   return { ...design, pages: [firstPage] };
 }
@@ -269,16 +313,19 @@ export async function updateStudioDesign(
     if (error) {
       if (isNotFoundError(error)) {
         inMemoryDesigns.delete(id);
+        invalidateStudioDesignsCache();
         return null;
       }
       throw new Error(`Failed to update studio design: ${error.message}`);
     }
     if (!data) {
       inMemoryDesigns.delete(id);
+      invalidateStudioDesignsCache();
       return null;
     }
     const updated = data as StudioDesign;
     inMemoryDesigns.set(id, updated);
+    invalidateStudioDesignsCache();
     return updated;
   }
 
@@ -286,6 +333,7 @@ export async function updateStudioDesign(
   if (!existing) return null;
   const updated: StudioDesign = { ...existing, ...patch };
   inMemoryDesigns.set(id, updated);
+  invalidateStudioDesignsCache();
   return updated;
 }
 
@@ -303,6 +351,7 @@ export async function deleteStudioDesign(id: string): Promise<boolean> {
   }
   inMemoryDesigns.delete(id);
   inMemoryPages.delete(id);
+  invalidateStudioDesignsCache();
   return true;
 }
 

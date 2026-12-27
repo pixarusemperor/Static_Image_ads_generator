@@ -119,7 +119,7 @@ export function CanvasArea() {
   return (
     <div
       ref={wrapperRef}
-      className="relative flex-1 overflow-auto"
+      className="relative flex-1 overflow-auto select-none"
       style={{ background: '#E8EAEF' }}
     >
       {exportError && (
@@ -183,7 +183,7 @@ export function CanvasArea() {
                     {renamingId === page.id ? (
                       <input
                         ref={renameRef}
-                        className="text-[11px] text-zinc-700 bg-white border border-indigo-500 rounded px-1.5 py-0.5 outline-none font-medium"
+                        className="text-base lg:text-[11px] text-zinc-700 bg-white border border-indigo-500 rounded px-1.5 py-0.5 outline-none font-medium"
                         style={{ width: 140 }}
                         value={renameValue}
                         onChange={(e) => setRenameValue(e.target.value)}

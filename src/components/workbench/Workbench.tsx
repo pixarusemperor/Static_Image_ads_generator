@@ -1115,7 +1115,7 @@ export function Workbench() {
 
   if (studioOpen && studioDesignId) {
     return (
-      <div className="h-screen w-full overflow-hidden bg-[#F3F4F7]">
+      <div className="fixed inset-0 h-dvh w-screen overflow-hidden bg-[#F3F4F7]">
         <OpenDesignStudio
           key={studioDesignId}
           initialDesignId={studioDesignId}

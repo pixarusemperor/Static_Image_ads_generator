@@ -130,7 +130,7 @@ export function Home({
                   <div className="p-3">
                     {editingId === d.id ? (
                       <input
-                        className="w-full bg-zinc-100 border border-indigo-500 rounded text-zinc-800 text-xs px-2 py-1 outline-none"
+                        className="w-full bg-zinc-100 border border-indigo-500 rounded text-zinc-800 text-base lg:text-xs px-2 py-1 outline-none"
                         value={editName}
                         onChange={(e) => setEditName(e.target.value)}
                         onBlur={finishRename}

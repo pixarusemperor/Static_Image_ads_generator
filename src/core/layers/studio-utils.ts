@@ -116,3 +116,98 @@ export function withPlatePreviewParam(url: string): string {
   params.set('preview', '1');
   return `${pathname}?${params.toString()}`;
 }
+
+export interface FabricTextareaLike {
+  style?: {
+    position?: string;
+    top?: string;
+    left?: string;
+    width?: string;
+    height?: string;
+    fontSize?: string;
+    padding?: string;
+    paddingTop?: string;
+    margin?: string;
+    border?: string;
+    opacity?: string;
+    pointerEvents?: string;
+    zIndex?: string;
+  };
+  focus?: (options?: FocusOptions) => void;
+}
+
+export interface FabricTextObjectLike {
+  type?: string;
+  hiddenTextarea?: FabricTextareaLike | null;
+  _calcTextareaPosition?: () => { left: string; top: string; fontSize: string };
+  initHiddenTextarea?: () => void;
+  __hiddenTextareaGuarded?: boolean;
+}
+
+/**
+ * Pins Fabric v6's off-canvas `hiddenTextarea` to viewport `(0, 0)` with `font-size: 16px`
+ * and `focus({ preventScroll: true })`.
+ *
+ * Without this guard, Fabric appends `<textarea>` to `document.body` using unscaled
+ * 1080x1350 coordinates (ignoring CSS `transform: scale(zoom)`), which blows out
+ * `documentElement.scrollWidth` and pans the viewport into a solid `#0b0912` void
+ * whenever a user double-clicks a text layer (worst on mobile 390x844, also clips
+ * the desktop toolbar at 1440x900).
+ */
+export function guardFabricHiddenTextarea(obj: unknown): boolean {
+  if (!obj || typeof obj !== 'object') return false;
+  const target = obj as FabricTextObjectLike;
+  const type = String(target.type || '').toLowerCase();
+  const isText =
+    type === 'textbox' ||
+    type === 'i-text' ||
+    type === 'itext' ||
+    typeof target.initHiddenTextarea === 'function';
+  if (!isText) return false;
+
+  const pinElement = (el: FabricTextareaLike | null | undefined) => {
+    if (!el || typeof el !== 'object') return;
+    if (el.style) {
+      el.style.position = 'fixed';
+      el.style.top = '0px';
+      el.style.left = '0px';
+      el.style.width = '1px';
+      el.style.height = '1px';
+      el.style.fontSize = '16px';
+      el.style.padding = '0px';
+      el.style.paddingTop = '0px';
+      el.style.margin = '0px';
+      el.style.border = '0px';
+      el.style.opacity = '0';
+      el.style.pointerEvents = 'none';
+      el.style.zIndex = '-999';
+    }
+    if (typeof el.focus === 'function' && !(el as { __preventScrollPatched?: boolean }).__preventScrollPatched) {
+      const origFocus = el.focus.bind(el);
+      (el as { __preventScrollPatched?: boolean }).__preventScrollPatched = true;
+      el.focus = (options?: FocusOptions) => {
+        try {
+          origFocus({ ...(options || {}), preventScroll: true });
+        } catch {
+          origFocus();
+        }
+      };
+    }
+  };
+
+  if (!target.__hiddenTextareaGuarded) {
+    target.__hiddenTextareaGuarded = true;
+    target._calcTextareaPosition = () => ({ left: '0px', top: '0px', fontSize: '16px' });
+
+    if (typeof target.initHiddenTextarea === 'function') {
+      const origInit = target.initHiddenTextarea.bind(target);
+      target.initHiddenTextarea = () => {
+        origInit();
+        pinElement(target.hiddenTextarea);
+      };
+    }
+  }
+
+  pinElement(target.hiddenTextarea);
+  return true;
+}

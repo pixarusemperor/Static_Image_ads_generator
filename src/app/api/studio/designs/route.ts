@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { listStudioDesigns, createStudioDesign } from '@/core/database/studio';
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    const designs = await listStudioDesigns();
+    const includeCanvas = req.nextUrl.searchParams.get('full') === '1';
+    const designs = await listStudioDesigns({ includeCanvas });
     return NextResponse.json(designs);
   } catch (error: any) {
     return NextResponse.json({ error: error?.message || 'Failed to list designs' }, { status: 500 });

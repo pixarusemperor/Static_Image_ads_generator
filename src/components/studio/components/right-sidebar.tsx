@@ -105,6 +105,8 @@ export function RightSidebar() {
     imageRequestSeqRef.current += 1;
     uploadRequestSeqRef.current += 1;
     setAssetPickerOpen(false);
+    setAssetOptions([]);
+    setAssetsLoading(false);
     setUrlInput('');
     setImageError(null);
     setImageUploading(false);
@@ -168,7 +170,11 @@ export function RightSidebar() {
       await replaceSelectedImage(trimmed);
       if (imageRequestSeqRef.current !== reqId || !isCurrentTarget(target)) return;
       if (options?.clearUrl) setUrlInput('');
-      if (options?.closePicker) setAssetPickerOpen(false);
+      if (options?.closePicker) {
+        setAssetPickerOpen(false);
+        setAssetOptions([]);
+        setAssetsLoading(false);
+      }
     } catch (e) {
       if (imageRequestSeqRef.current !== reqId || !isCurrentTarget(target)) return;
       setImageError(e instanceof Error ? e.message : 'Failed to load image');
@@ -408,7 +414,7 @@ export function RightSidebar() {
                 id="studio-text-markup"
                 aria-label="Edit text with highlight spans"
                 rows={3}
-                className="w-full resize-y bg-white border border-zinc-300 rounded-md text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500 leading-snug"
+                className="w-full resize-y bg-white border border-zinc-300 rounded-md text-base lg:text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500 leading-snug"
                 value={textInfo.rawText}
                 onChange={(e) => updateSelectedText(e.target.value, highlightColor)}
               />
@@ -430,7 +436,7 @@ export function RightSidebar() {
                   <input
                     type="text"
                     aria-label="Highlight color hex"
-                    className="flex-1 bg-white border border-zinc-300 rounded-md text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500 font-mono"
+                    className="flex-1 min-w-0 bg-white border border-zinc-300 rounded-md text-base lg:text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500 font-mono"
                     value={highlightHexDraft}
                     onChange={(e) => {
                       const next = e.target.value;
@@ -460,7 +466,7 @@ export function RightSidebar() {
               <select
                 id="studio-font-family"
                 aria-label="Font family"
-                className="w-full bg-white border border-zinc-300 rounded-md text-xs text-zinc-700 px-2 py-1.5 outline-none cursor-pointer focus:border-indigo-500"
+                className="w-full bg-white border border-zinc-300 rounded-md text-base lg:text-xs text-zinc-700 px-2 py-1.5 outline-none cursor-pointer focus:border-indigo-500"
                 value={(selectedObject as any).fontFamily || 'Inter'}
                 onChange={(e) => {
                   const family = e.target.value;
@@ -502,7 +508,7 @@ export function RightSidebar() {
               <input
                 id="studio-font-size"
                 type="number"
-                className="w-full bg-white border border-zinc-300 rounded-md text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500"
+                className="w-full bg-white border border-zinc-300 rounded-md text-base lg:text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500"
                 value={(selectedObject as any).fontSize || 18}
                 onChange={(e) =>
                   updateSelectedObject({
@@ -632,7 +638,7 @@ export function RightSidebar() {
                 <input
                   type="text"
                   aria-label="Text color hex"
-                  className="flex-1 bg-white border border-zinc-300 rounded-md text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500 font-mono"
+                  className="flex-1 min-w-0 bg-white border border-zinc-300 rounded-md text-base lg:text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500 font-mono"
                   value={textFillHexDraft}
                   onChange={(e) => {
                     const next = e.target.value;
@@ -666,7 +672,7 @@ export function RightSidebar() {
                   aria-label="Text stroke width"
                   min={0}
                   max={20}
-                  className="w-20 bg-white border border-zinc-300 rounded-md text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500"
+                  className="w-20 bg-white border border-zinc-300 rounded-md text-base lg:text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500"
                   value={Number((selectedObject as any).strokeWidth || 0)}
                   onChange={(e) =>
                     updateSelectedObject({
@@ -805,7 +811,7 @@ export function RightSidebar() {
                   <input
                     type="text"
                     aria-label="Fill color hex"
-                    className="flex-1 bg-white border border-zinc-300 rounded-md text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500 font-mono"
+                    className="flex-1 min-w-0 bg-white border border-zinc-300 rounded-md text-base lg:text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500 font-mono"
                     value={shapeFillHexDraft}
                     onChange={(e) => {
                       const next = e.target.value;
@@ -837,7 +843,7 @@ export function RightSidebar() {
                 />
                 <input
                   type="number"
-                  className="w-20 bg-white border border-zinc-300 rounded-md text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500"
+                  className="w-20 bg-white border border-zinc-300 rounded-md text-base lg:text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500"
                   value={selectedObject.strokeWidth || 0}
                   min={0}
                   placeholder="Width"
@@ -885,7 +891,17 @@ export function RightSidebar() {
               <button
                 type="button"
                 className="w-full p-2 rounded-md text-xs font-semibold border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-all cursor-pointer"
-                onClick={() => setAssetPickerOpen((open) => !open)}
+                onClick={() => {
+                  if (assetPickerOpen) {
+                    setAssetPickerOpen(false);
+                    setAssetOptions([]);
+                    setAssetsLoading(false);
+                  } else {
+                    setAssetOptions([]);
+                    setAssetsLoading(true);
+                    setAssetPickerOpen(true);
+                  }
+                }}
               >
                 {assetPickerOpen ? 'Close Assets' : 'Replace from Assets'}
               </button>
@@ -956,7 +972,7 @@ export function RightSidebar() {
                   type="url"
                   aria-label="Image URL"
                   placeholder="Paste image URL…"
-                  className="flex-1 min-w-0 bg-white border border-zinc-300 rounded-md text-[11px] text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500"
+                  className="flex-1 min-w-0 bg-white border border-zinc-300 rounded-md text-base lg:text-[11px] text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500"
                   value={urlInput}
                   onChange={(e) => setUrlInput(e.target.value)}
                   onKeyDown={(e) => {
@@ -1107,7 +1123,7 @@ export function RightSidebar() {
                     aria-label="Border width"
                     min={0}
                     max={40}
-                    className="w-20 bg-white border border-zinc-300 rounded-md text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500"
+                    className="w-20 bg-white border border-zinc-300 rounded-md text-base lg:text-xs text-zinc-700 px-2 py-1.5 outline-none focus:border-indigo-500"
                     value={imageBorderWidth}
                     onChange={(e) =>
                       setSelectedImageBorder({ width: Math.max(0, parseInt(e.target.value, 10) || 0) })
