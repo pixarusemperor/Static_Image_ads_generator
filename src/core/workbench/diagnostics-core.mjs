@@ -140,13 +140,13 @@ function collectCopyFields(variant) {
   const cta = String(fbCopy.cta ?? copy.cta ?? '');
   const plateUrl = String(variant?.plateUrl ?? variant?.bundle?.visual?.plateUrl ?? vars.backgroundImage ?? vars.subjectImage ?? '');
   const plateFilename = String(variant?.plateFilename ?? '');
-  const plateId = String(variant?.plateId ?? variant?.genome?.plateId ?? '');
-  const scene = String(variant?.scene ?? '');
-  const avatar = String(variant?.avatar ?? variant?.genome?.avatar ?? variant?.persona ?? '');
-  const angle = String(variant?.angle ?? variant?.genome?.angle ?? '');
-  const templateId = String(variant?.templateId ?? variant?.genome?.templateId ?? '');
-  const tone = String(variant?.genome?.tone ?? copy.tone ?? '');
-  const funnel = String(variant?.genome?.funnel ?? variant?.funnelConfig?.workflow ?? '');
+  const plateId = String(variant?.plateId ?? variant?.genome?.plateId ?? variant?.bundle?.visual?.plateId ?? variant?.bundle?.genome?.plateId ?? '');
+  const scene = String(variant?.scene ?? variant?.bundle?.visual?.scene ?? '');
+  const avatar = String(variant?.avatar ?? variant?.genome?.avatar ?? variant?.bundle?.genome?.avatar ?? variant?.persona ?? '');
+  const angle = String(variant?.angle ?? variant?.genome?.angle ?? variant?.bundle?.genome?.angle ?? '');
+  const templateId = String(variant?.templateId ?? variant?.genome?.templateId ?? variant?.bundle?.visual?.templateId ?? variant?.bundle?.genome?.templateId ?? '');
+  const tone = String(variant?.genome?.tone ?? variant?.bundle?.genome?.tone ?? variant?.bundle?.fbCopy?.tone ?? copy.tone ?? '');
+  const funnel = String(variant?.genome?.funnel ?? variant?.bundle?.genome?.funnel ?? variant?.funnelConfig?.workflow ?? variant?.bundle?.hiddenFunnel?.workflow ?? '');
   const showInset =
     variant?.showInset === true ||
     variant?.showInset === 'true' ||
@@ -161,7 +161,11 @@ function collectCopyFields(variant) {
     vars.scrim === true;
   const plateStatus = String(variant?.plateStatus ?? variant?.bundle?.visual?.plateStatus ?? '');
   const plateFlagged = Boolean(variant?.plateFlagged ?? variant?.compliance?.issues?.some((i) => i.code === 'flagged-plate'));
-  const plateTags = Array.isArray(variant?.plateTags) ? variant.plateTags.map(String) : [];
+  const plateTags = Array.isArray(variant?.plateTags)
+    ? variant.plateTags.map(String)
+    : Array.isArray(variant?.bundle?.visual?.plateTags)
+      ? variant.bundle.visual.plateTags.map(String)
+      : [];
 
   const varTexts = RENDERED_TEXT_FIELDS.map((field) => (typeof vars[field] === 'string' ? vars[field] : '')).filter(Boolean);
   const varImages = RENDERED_IMAGE_FIELDS.map((field) => (typeof vars[field] === 'string' ? vars[field] : '')).filter(Boolean);
@@ -194,6 +198,7 @@ function collectCopyFields(variant) {
     plateFlagged,
     plateTags,
     allAdText: safeDecode(allParts.join('\n')),
+    complianceText: safeDecode([...allParts, plateId, scene, angle, avatar, ...plateTags].join('\n')),
     creativeCopyOnly: safeDecode(creativeParts.join('\n')),
   };
 }
@@ -229,7 +234,7 @@ export function diagnoseAd(variant = {}, context = {}) {
 
   // --- Hard compliance gates (Q49 + Tracking codes) ---
   const trackRegex = new RegExp(TRACKING_CODE_REGEX.source, 'gi');
-  const trackMatches = [...new Set(`${f.allAdText}\n${f.plateId}`.match(trackRegex) || [])];
+  const trackMatches = [...new Set(f.complianceText.match(trackRegex) || [])];
   for (const m of trackMatches) {
     addBlock(
       'copywritingBrain',
@@ -242,9 +247,7 @@ export function diagnoseAd(variant = {}, context = {}) {
   const brandLeakRegex = isSafari
     ? new RegExp(AZADI_LEAK_REGEX.source, 'gi')
     : new RegExp(SAFARI_LEAK_REGEX.source, 'gi');
-  const brandMatches = [
-    ...new Set(`${f.allAdText}\n${f.plateId}\n${f.scene}\n${f.angle}\n${f.avatar}`.match(brandLeakRegex) || []),
-  ];
+  const brandMatches = [...new Set(f.complianceText.match(brandLeakRegex) || [])];
   for (const m of brandMatches) {
     addBlock(
       'assetHygiene',
@@ -423,7 +426,7 @@ export function diagnoseAd(variant = {}, context = {}) {
     const selfId = variant?.id;
     const dupPlates = batchVariants.filter(
       (other) => other && other !== variant && (selfId ? other.id !== selfId : true) &&
-        String(other.plateId || other.genome?.plateId || '') === f.plateId
+        String(other.plateId || other.genome?.plateId || other.bundle?.visual?.plateId || other.bundle?.genome?.plateId || '') === f.plateId
     );
     if (dupPlates.length > 0) {
       hygieneScore -= 25;
@@ -453,7 +456,9 @@ export function diagnoseAd(variant = {}, context = {}) {
     }
 
     if (f.templateId) {
-      const sameTemplateCount = peers.filter((other) => String(other.templateId || other.genome?.templateId || '') === f.templateId).length + 1;
+      const sameTemplateCount = peers.filter(
+        (other) => String(other.templateId || other.genome?.templateId || other.bundle?.visual?.templateId || other.bundle?.genome?.templateId || '') === f.templateId
+      ).length + 1;
       if (sameTemplateCount > 2) {
         samenessScore -= 20;
         const msg = `Template "${f.templateId}" used ${sameTemplateCount} times in batch (recommended cap <=2 per 10-ad batch).`;

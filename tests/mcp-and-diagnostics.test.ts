@@ -288,13 +288,61 @@ test('diagnoseAd enforces all 5 axes: cohesion, AI slop, visual legibility, asse
     brand: 'Safari',
     templateId: 'ladbible-237',
     plateId: 'launched/Sandhaoil_XC03T.png',
-    scene: 'bitter-cola-table',
-    angle: 'sandha-hook',
     copy: { headline: 'NOUVEAUTE DOUALA' },
   });
   assert.equal(metaLeak.status, 'fail');
   assert.ok(metaLeak.hardBlocks.some((b) => b.code === 'cross-brand-leak'));
   assert.ok(metaLeak.hardBlocks.some((b) => b.code === 'tracking-code-leak'));
+
+  // Independent checks for scene, angle, avatar, plateTags, and percent-encoded metadata
+  for (const fieldCase of [
+    { brand: 'Safari', scene: 'bitter-cola-table', copy: { headline: 'NOUVEAUTE DOUALA' } },
+    { brand: 'Safari', angle: 'sandha-hook', copy: { headline: 'NOUVEAUTE DOUALA' } },
+    { brand: 'Safari', avatar: 'patriarche_cadre', copy: { headline: 'NOUVEAUTE DOUALA' } },
+    { brand: 'Safari', plateTags: ['sandha'], copy: { headline: 'NOUVEAUTE DOUALA' } },
+    { brand: 'Safari', plateId: 'launched/huile%20indienne.png', copy: { headline: 'NOUVEAUTE DOUALA' } },
+  ]) {
+    const res = diagnoseAd(fieldCase);
+    assert.equal(res.status, 'fail', `Expected fail for ${JSON.stringify(fieldCase)}`);
+    assert.ok(res.hardBlocks.some((b) => b.code === 'cross-brand-leak'));
+  }
+
+  for (const trackCase of [
+    { brand: 'AZADI', plateTags: ['XC03T'], copy: { headline: 'BANGALA DOUALA' } },
+    { brand: 'AZADI', scene: 'promo%20XD45G', copy: { headline: 'BANGALA DOUALA' } },
+    { brand: 'AZADI', angle: 'angle_XCF34CV', copy: { headline: 'BANGALA DOUALA' } },
+    { brand: 'AZADI', avatar: 'avatar_XC03T', copy: { headline: 'BANGALA DOUALA' } },
+  ]) {
+    const res = diagnoseAd(trackCase);
+    assert.equal(res.status, 'fail', `Expected tracking block for ${JSON.stringify(trackCase)}`);
+    assert.ok(res.hardBlocks.some((b) => b.code === 'tracking-code-leak'));
+  }
+
+  // Bundle-only shape for hard blocks + batch checks (duplicate plate, template overuse, duplicate genome)
+  const bundleA = {
+    id: 'b1',
+    brand: 'Safari',
+    bundle: {
+      visual: { templateId: 'ladbible-237', plateId: 'launched/Sandhaoil_XC03T.png', fadeBaked: true, darkScrim: true },
+      onImage: { headline: 'NOUVEAUTE DOUALA' },
+      fbCopy: { tone: '2p-direct' },
+      hiddenFunnel: { workflow: 'SAFARI' },
+      genome: { avatar: 'patriarche_cadre', angle: 'sandha-hook', plateId: 'launched/Sandhaoil_XC03T.png', templateId: 'ladbible-237' },
+    },
+  };
+  const bundleDiag = diagnoseAd(bundleA, {
+    batchVariants: [
+      bundleA,
+      { id: 'b2', brand: 'Safari', bundle: bundleA.bundle },
+      { id: 'b3', brand: 'Safari', bundle: { ...bundleA.bundle, visual: { ...bundleA.bundle.visual, plateId: 'other.png' }, genome: { ...bundleA.bundle.genome, plateId: 'other.png' } } },
+    ],
+  });
+  assert.equal(bundleDiag.status, 'fail');
+  assert.ok(bundleDiag.hardBlocks.some((b) => b.code === 'cross-brand-leak'));
+  assert.ok(bundleDiag.hardBlocks.some((b) => b.code === 'tracking-code-leak'));
+  assert.ok(bundleDiag.warnings.some((w) => w.code === 'duplicate-plate-in-batch'));
+  assert.ok(bundleDiag.warnings.some((w) => w.code === 'duplicate-genome'));
+  assert.ok(bundleDiag.warnings.some((w) => w.code === 'template-overused'));
 });
 
 test('image-queue and upload_plate validate MIME, size cap, Q49, merge manifest atomically, and fulfill queue item', () => {
