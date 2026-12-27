@@ -1,6 +1,6 @@
 import { readLaunchedAds } from '@/core/hub';
 import { toStudioDesign } from '@/core/layers/to-studio-design';
-import { LAUNCHED_AD_FALLBACKS, TEMPLATE_CATALOG_META } from '@/core/mcp/catalog.mjs';
+import { LAUNCHED_AD_FALLBACKS } from '@/core/mcp/catalog.mjs';
 import type { CanvasLayer } from '@/components/templates/CustomTemplate';
 
 export interface EditableLaunchedPreset {
@@ -185,8 +185,4 @@ export function buildLaunchedAdPresets(brand = 'AZADI'): EditableLaunchedPreset[
       },
     };
   });
-}
-
-export function getEnrichedTemplateMeta(templateId: string) {
-  return TEMPLATE_CATALOG_META[templateId] || null;
 }

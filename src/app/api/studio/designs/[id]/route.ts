@@ -29,7 +29,12 @@ export async function PUT(
     if (!sanitizeDesignId(id)) {
       return NextResponse.json({ error: 'Invalid design id' }, { status: 400 });
     }
-    const body = await req.json();
+    let body: Record<string, unknown>;
+    try {
+      body = (await req.json()) as Record<string, unknown>;
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400 });
+    }
     const updated = await updateStudioDesign(id, body);
     if (!updated) {
       return NextResponse.json({ error: 'Design not found' }, { status: 404 });

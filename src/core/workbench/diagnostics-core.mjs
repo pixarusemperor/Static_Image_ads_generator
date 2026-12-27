@@ -12,9 +12,9 @@ import { SLOP_PHRASES, TRACKING_CODE_REGEX } from '../mcp/catalog.mjs';
 const TOFU_OR_EMOJI_REGEX =
   /[\u2713\u2714\u2611\u2605\u2606\u25A0-\u25FF\uFFFD]|[\u{1F300}-\u{1FAFF}]/u;
 
-const EM_DASH_REGEX = /\u2014|&mdash;/;
+export const EM_DASH_REGEX = /\u2014|&mdash;/;
 
-const MEDICAL_CLAIM_PATTERNS = [
+export const MEDICAL_CLAIM_PATTERNS = [
   /\b(gu[ée]rir|gu[ée]rit|gu[ée]ri|gu[ée]rison|gu[ée]ris|cures?|cured|soigner|soigne|soignez|traitement|traitements|rem[èe]de\s+miracle|miracle\s+garanti)\b/gi,
   /\b100\s*%\s*(efficace|garanti|s[ûu]r|sure|effective)\b/gi,
   /\bsans\s+effet\s+secondaire\b/gi,
@@ -24,10 +24,67 @@ const MEDICAL_CLAIM_PATTERNS = [
 const ED_FILTER_SIGNALS =
   /bangala|rester tendu|retrouver la puissance|satisfaire madame|faible au lit|caler en 2 minutes|bangala mou|r[ée]veil matinal|vigueur|puissance|au lit|chambre|debout|faible|rythme|endurance|maquis|bitter cola|guinness|écorces|ecorces|meubl[ée]|hotel|hôtel|tension|diab[èe]te|hypertendu|épouse|epouse|femme|35|40|50|60|douala|yaound[ée]|flacon|30\s*ml|gouttes/i;
 
-const AZADI_LEAK_REGEX =
-  /azadi|sandha|bangala|bitter[\s_-]+cola|huile[\s_-]+indienne|inset-amber-cork|(?<![A-Za-z0-9])(w25|w68)(?![A-Za-z0-9])/gi;
+export const AZADI_LEAK_REGEX =
+  /azadi|sandha|bangala|bitter[\s_-]+cola|huile[\s_-]+indienne|inset-amber-cork|patriarche[\s_-]+cadre|veteran[\s_-]+hypertendu(?:[\s_-]+diabetique)?|actif[\s_-]+urbain[\s_-]+meubles|(?<![A-Za-z0-9])(w25|w68)(?![A-Za-z0-9])/gi;
 
-const SAFARI_LEAK_REGEX = /safari/gi;
+export const SAFARI_LEAK_REGEX = /safari/gi;
+
+export const RENDERED_TEXT_FIELDS = [
+  'headline',
+  'headlineCopy',
+  'headlineWhite',
+  'headlineYellow',
+  'title',
+  'subtitle',
+  'headerTitle',
+  'headerLine1',
+  'headerLine2',
+  'bodyParagraph',
+  'badgeText',
+  'alertBadgeText',
+  'priceBadgeText',
+  'calloutBadge',
+  'messageText',
+  'senderName',
+  'timestamp',
+  'sourceText',
+  'bottomNotice',
+  'footerTag',
+  'footerText',
+  'footerLine1',
+  'footerLine2',
+  'footerReassurance',
+  'footerSalary',
+  'footerCommissions',
+  'postAuthor',
+  'postHandle',
+  'postContent',
+  'postStats',
+];
+
+export const RENDERED_IMAGE_FIELDS = [
+  'backgroundImage',
+  'subjectImage',
+  'topBackgroundImage',
+  'bodyImage',
+  'insetImage',
+  'productImage',
+  'mysteryImage',
+];
+
+export const RENDERED_ALL_FIELDS = [...RENDERED_TEXT_FIELDS, ...RENDERED_IMAGE_FIELDS];
+
+export function collectLayerStrings(layers) {
+  if (!Array.isArray(layers)) return { texts: [], images: [] };
+  const texts = [];
+  const images = [];
+  for (const layer of layers) {
+    if (!layer || typeof layer !== 'object') continue;
+    if (typeof layer.text === 'string' && layer.text) texts.push(layer.text);
+    if (typeof layer.imageUrl === 'string' && layer.imageUrl) images.push(layer.imageUrl);
+  }
+  return { texts, images };
+}
 
 const FLAGGED_ASSET_REGEX = /branded[-_ ]?bottle|watermark|nudity|policy[-_ ]?risk|other[-_ ]?brand/i;
 
@@ -35,7 +92,7 @@ function clamp(n, min = 0, max = 100) {
   return Math.max(min, Math.min(max, Math.round(n)));
 }
 
-function safeDecode(value) {
+export function safeDecode(value) {
   return String(value || '').replace(/(?:%[0-9A-Fa-f]{2})+/g, (seq) => {
     try {
       return decodeURIComponent(seq);
@@ -87,16 +144,20 @@ function collectCopyFields(variant) {
   const tone = String(variant?.genome?.tone ?? copy.tone ?? '');
   const funnel = String(variant?.genome?.funnel ?? variant?.funnelConfig?.workflow ?? '');
   const fadeBaked = Boolean(variant?.fadeBaked ?? variant?.bundle?.visual?.fadeBaked ?? vars.fadeBaked ?? false);
-  const darkScrim = Boolean(
-    variant?.darkScrim ??
-    variant?.hasDarkScrim ??
-    vars.darkScrim ??
-    vars.scrim ??
-    (fadeBaked ? vars.disableScrim !== true : false)
-  );
+  const darkScrim =
+    variant?.darkScrim === true ||
+    variant?.hasDarkScrim === true ||
+    vars.darkScrim === true ||
+    vars.scrim === true;
   const plateStatus = String(variant?.plateStatus ?? variant?.bundle?.visual?.plateStatus ?? '');
   const plateFlagged = Boolean(variant?.plateFlagged ?? variant?.compliance?.issues?.some((i) => i.code === 'flagged-plate'));
   const plateTags = Array.isArray(variant?.plateTags) ? variant.plateTags.map(String) : [];
+
+  const varTexts = RENDERED_TEXT_FIELDS.map((field) => (typeof vars[field] === 'string' ? vars[field] : '')).filter(Boolean);
+  const varImages = RENDERED_IMAGE_FIELDS.map((field) => (typeof vars[field] === 'string' ? vars[field] : '')).filter(Boolean);
+  const layerMedia = collectLayerStrings(vars.layers);
+  const creativeParts = [headline, subtitle, footerTag, badgeText, primaryText, description, metaHeadline, cta, ...varTexts, ...layerMedia.texts];
+  const allParts = [...creativeParts, plateUrl, plateFilename, ...varImages, ...layerMedia.images];
 
   return {
     headline,
@@ -121,12 +182,8 @@ function collectCopyFields(variant) {
     plateStatus,
     plateFlagged,
     plateTags,
-    allAdText: safeDecode(
-      [headline, subtitle, footerTag, badgeText, primaryText, description, metaHeadline, cta, plateUrl, plateFilename].join('\n')
-    ),
-    creativeCopyOnly: safeDecode(
-      [headline, subtitle, footerTag, badgeText, primaryText, description, metaHeadline, cta].join('\n')
-    ),
+    allAdText: safeDecode(allParts.join('\n')),
+    creativeCopyOnly: safeDecode(creativeParts.join('\n')),
   };
 }
 
@@ -174,7 +231,7 @@ export function diagnoseAd(variant = {}, context = {}) {
   const brandLeakRegex = isSafari
     ? new RegExp(AZADI_LEAK_REGEX.source, 'gi')
     : new RegExp(SAFARI_LEAK_REGEX.source, 'gi');
-  const brandMatches = [...new Set(f.allAdText.match(brandLeakRegex) || [])];
+  const brandMatches = [...new Set(`${f.allAdText}\n${f.avatar}`.match(brandLeakRegex) || [])];
   for (const m of brandMatches) {
     addBlock(
       'assetHygiene',

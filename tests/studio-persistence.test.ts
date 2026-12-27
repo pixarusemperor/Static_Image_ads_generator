@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import {
+  addStudioPage,
   clearStudioMemoryCache,
   createStudioDesign,
   deleteStudioDesign,
@@ -16,6 +17,7 @@ import {
 import { buildLaunchedAdPresets } from '@/core/presets/launched-presets';
 import {
   AZADI_SUB_AVATARS,
+  buildBulkPrompts,
   generateBatch,
   verifyAntiSameness,
 } from '@/core/workbench/diversity';
@@ -77,6 +79,19 @@ test('studio designs persist durably to designs/<id>.json, survive cache clear, 
     });
     assert.ok(fs.existsSync(path.join(dir, 'designs', 'ad-bundle-001.json')));
 
+    await assert.rejects(
+      () => createStudioDesign({ id: 'ad-bundle-001', name: 'Duplicate' }),
+      /already exists/
+    );
+    await assert.rejects(
+      () => addStudioPage('../evil', { title: 'Nope' }),
+      /Invalid design id/
+    );
+    await assert.rejects(
+      () => addStudioPage('missing-design', { title: 'Nope' }),
+      /Design not found/
+    );
+
     // Simulate process restart by wiping warm memory
     clearStudioMemoryCache();
     const listMeta = await listStudioDesigns({ includeCanvas: false });
@@ -127,4 +142,17 @@ test('generateBatch spreads AZADI across 3 real sub-avatars, <=2/template, <=1/p
     assert.ok(v.genome && v.genome.avatar && v.genome.templateId);
     assert.ok(v.bundle && v.bundle.visual && v.bundle.fbCopy && v.bundle.hiddenFunnel);
   }
+
+  // Deduplicated buildBulkPrompts preserves exact variantId & avatar mapping
+  const dupedVariants = [
+    { ...batch.variants[0], id: 'v-0', angle: 'secret', scene: 'maquis-guinness-cola', avatar: 'patriarche_cadre', persona: 'patriarche_cadre' },
+    { ...batch.variants[1], id: 'v-1', angle: 'secret', scene: 'maquis-guinness-cola', avatar: 'veteran_hypertendu_diabetique', persona: 'veteran_hypertendu_diabetique' },
+    { ...batch.variants[2], id: 'v-2', angle: 'warning', scene: 'bedroom', avatar: 'actif_urbain_meubles', persona: 'actif_urbain_meubles' },
+  ];
+  const prompts = buildBulkPrompts(dupedVariants, { brand: 'AZADI' });
+  assert.equal(prompts.length, 2);
+  assert.equal(prompts[0].variantId, 'v-0');
+  assert.equal(prompts[0].avatar, 'patriarche_cadre');
+  assert.equal(prompts[1].variantId, 'v-2');
+  assert.equal(prompts[1].avatar, 'actif_urbain_meubles');
 });

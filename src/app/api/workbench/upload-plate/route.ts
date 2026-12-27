@@ -4,8 +4,16 @@ import { validateAndSavePlate } from '@/core/workbench/image-queue';
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: NextRequest) {
+  let body: Record<string, unknown>;
   try {
-    const body = (await request.json()) as Record<string, unknown>;
+    body = (await request.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400 });
+  }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400 });
+  }
+  try {
     const result = validateAndSavePlate({
       filename: String(body.filename || ''),
       base64: String(body.base64 || ''),

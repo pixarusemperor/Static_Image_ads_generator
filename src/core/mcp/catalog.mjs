@@ -368,8 +368,8 @@ You are connected to the SuperAds Creative Engine for AZADI (Sandha Oil 4X, Came
 1. Call \`get_software_capabilities\` first to inspect all 12 built-in templates + Studio templates, exact slots, dimensions, launched ads, and rules.
 2. Call \`get_sandha_brain\` (for AZADI only!) to load Tier 1/2/3 truth priority: \`brain-index.json\`, \`voc-digest.json\`, \`launched-ads.json\` (Posts 1–6 + campaign_variant_3), and \`taste.jsonl\` (top-5 kept / top-5 killed).
 3. Respect the **4-Axis Meta Andromeda Diversity Genome** per batch:
-   - **3 Sub-Avatars**: \`patriarche-cadre\` (Patriarche / Cadre), \`veteran-hypertendu\` (Vétéran Hypertendu / Diabétique), \`actif-meubles\` (Actif des Meublés).
-   - **6 Purple Ocean Angles** × hybrid 2nd-person direct & 3rd-person safe tones × W25 \`50.000F\` & W68 \`10.000F / 30 ml\`.
+   - **3 Sub-Avatars**: \`patriarche_cadre\` (Patriarche / Cadre), \`veteran_hypertendu_diabetique\` (Vétéran Hypertendu / Diabétique), \`actif_urbain_meubles\` (Actif des Meublés).
+   - **6 Purple Ocean Angles** (\`secret\`, \`warning\`, \`testimony\`, \`curiosity\`, \`decorrelation\`, \`direct-offer\`; mapped to \`ANGLE_1\`..\`ANGLE_6\` in \`brain-index.json\`) × hybrid 2nd-person direct & 3rd-person safe tones × W25 \`50.000F\` & W68 \`10.000F / 30 ml\`.
    - **All 12 Built-in Templates**: cap \`<=2\` variants per template per 10-ad batch.
    - **Unique Plates**: cap \`<=1\` variant per plate per 10-ad batch.
 4. Build every ad as a **Cohesive Bundle**: \`{ visual, onImage, fbCopy, hiddenFunnel, diagnostics, genome }\`.
@@ -453,8 +453,8 @@ export const MCP_TOOLS = [
         brand: { type: 'string', default: 'AZADI', description: 'Brand workspace (Q49 isolated).' },
         tags: { type: 'array', items: { type: 'string' }, description: 'Optional asset tags.' },
         angle: { type: 'string', description: 'Target creative angle.' },
-        scene: { type: 'string', description: 'Scene identifier (e.g. maquis-guinness-cola, actif-meubles-night).' },
-        avatar: { type: 'string', description: 'Target sub-avatar (patriarche-cadre|veteran-hypertendu|actif-meubles).' },
+        scene: { type: 'string', description: 'Scene identifier (e.g. maquis-guinness-cola, bedroom, boutique).' },
+        avatar: { type: 'string', description: 'Target sub-avatar (patriarche_cadre|veteran_hypertendu_diabetique|actif_urbain_meubles).' },
         fulfillQueueId: { type: 'string', description: 'Optional image-prompt-queue entry ID to mark fulfilled.' },
         endpoint: { type: 'string', description: 'Optional custom SuperAds API endpoint URL.' },
       },
@@ -778,7 +778,7 @@ export function buildSoftwareCapabilities(brand = 'AZADI') {
     protocolVersion: MCP_PROTOCOL_VERSION,
     instructions: MCP_SERVER_INSTRUCTIONS,
     toolCount: MCP_TOOLS.length,
-    templates: Object.values(TEMPLATE_CATALOG_META).filter((t) => (isSafari ? true : true)),
+    templates: Object.values(TEMPLATE_CATALOG_META),
     builtinTemplateIds: BUILTIN_TEMPLATE_IDS,
     launchedAdPresets: isSafari
       ? []
@@ -799,9 +799,19 @@ export function buildSoftwareCapabilities(brand = 'AZADI') {
       avatars: isSafari
         ? ['general']
         : ['patriarche_cadre', 'veteran_hypertendu_diabetique', 'actif_urbain_meubles'],
-      angles: isSafari
-        ? ['secret', 'warning', 'testimony', 'curiosity', 'decorrelation', 'direct-offer']
-        : ['ANGLE_1', 'ANGLE_2', 'ANGLE_3', 'ANGLE_4', 'ANGLE_5', 'ANGLE_6'],
+      angles: ['secret', 'warning', 'testimony', 'curiosity', 'decorrelation', 'direct-offer'],
+      ...(isSafari
+        ? {}
+        : {
+            brainAngleMap: {
+              secret: 'ANGLE_1',
+              warning: 'ANGLE_2',
+              testimony: 'ANGLE_3',
+              curiosity: 'ANGLE_4',
+              decorrelation: 'ANGLE_5',
+              'direct-offer': 'ANGLE_6',
+            },
+          }),
       maxPerTemplate: 2,
       maxPerPlate: 1,
       funnels: isSafari ? ['SAFARI'] : ['W25 (50.000F)', 'W68 (10.000F / 30 ml)'],

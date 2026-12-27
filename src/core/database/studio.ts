@@ -209,12 +209,56 @@ function deleteDesignDisk(id: string): void {
   }
 }
 
+function getBundleSidecarPath(id: string): string | null {
+  const safeId = sanitizeDesignId(id);
+  if (!safeId) return null;
+  const dir = path.resolve(getDesignsDir());
+  const target = path.resolve(dir, `${safeId}.bundle.json`);
+  if (!target.startsWith(dir + path.sep)) return null;
+  return target;
+}
+
+function writeBundleSidecar(id: string, bundle: CohesiveAdBundle | null): void {
+  const target = getBundleSidecarPath(id);
+  if (!target) return;
+  if (bundle === null) {
+    deleteBundleSidecar(id);
+    return;
+  }
+  const dir = path.dirname(target);
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  const tmp = `${target}.${process.pid}.${Date.now()}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(bundle, null, 2) + '\n', 'utf-8');
+  fs.renameSync(tmp, target);
+}
+
+function readBundleSidecar(id: string): CohesiveAdBundle | undefined {
+  const target = getBundleSidecarPath(id);
+  if (!target || !fs.existsSync(target)) return undefined;
+  try {
+    const parsed = JSON.parse(fs.readFileSync(target, 'utf-8')) as unknown;
+    return parsed && typeof parsed === 'object' ? (parsed as CohesiveAdBundle) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function deleteBundleSidecar(id: string): void {
+  const target = getBundleSidecarPath(id);
+  if (!target) return;
+  try {
+    if (fs.existsSync(target)) fs.unlinkSync(target);
+  } catch {
+    // ignore unlink race
+  }
+}
+
 function listDesignsFromDisk(): StudioDesignWithPages[] {
   const dir = getDesignsDir();
   if (!fs.existsSync(dir)) return [];
   const results: StudioDesignWithPages[] = [];
   for (const file of fs.readdirSync(dir)) {
-    if (!file.endsWith('.json') || file === 'image-prompt-queue.json') continue;
+    if (!file.endsWith('.json') || file === 'image-prompt-queue.json' || file.endsWith('.bundle.json')) continue;
     const id = file.slice(0, -5);
     const loaded = readDesignDisk(id);
     if (loaded) results.push(loaded);
@@ -285,16 +329,21 @@ export async function listStudioDesigns(
         .select(includeCanvas ? '*' : DESIGNS_META_COLUMNS)
         .order('updated_at', { ascending: false });
       if (!error && data) {
-        const rows = (data as unknown as Array<Record<string, unknown>>).map((row) => ({
-          id: String(row.id ?? ''),
-          name: String(row.name ?? 'Untitled Design'),
-          canvas_json: includeCanvas ? String(row.canvas_json ?? '') : '',
-          width: Number(row.width ?? 1080),
-          height: Number(row.height ?? 1080),
-          thumbnail_url: (row.thumbnail_url as string | null | undefined) ?? null,
-          created_at: String(row.created_at ?? ''),
-          updated_at: String(row.updated_at ?? ''),
-        }));
+        const rows = (data as unknown as Array<Record<string, unknown>>).map((row) => {
+          const rowId = String(row.id ?? '');
+          const bundle = readBundleSidecar(rowId);
+          return {
+            id: rowId,
+            name: String(row.name ?? 'Untitled Design'),
+            canvas_json: includeCanvas ? String(row.canvas_json ?? '') : '',
+            width: Number(row.width ?? 1080),
+            height: Number(row.height ?? 1080),
+            thumbnail_url: (row.thumbnail_url as string | null | undefined) ?? null,
+            ...(bundle !== undefined ? { bundle } : {}),
+            created_at: String(row.created_at ?? ''),
+            updated_at: String(row.updated_at ?? ''),
+          };
+        });
         if (generation === designsCacheGeneration) {
           const entry = { rows, expiresAt: Date.now() + DESIGNS_LIST_CACHE_TTL_MS };
           if (includeCanvas) designsFullCache = entry;
@@ -353,8 +402,10 @@ export async function getStudioDesign(id: string): Promise<StudioDesignWithPages
     if (pagesError) {
       throw new Error(`Failed to load studio pages: ${pagesError.message}`);
     }
+    const sidecarBundle = readBundleSidecar(safeId);
     return {
       ...(design as StudioDesign),
+      ...(sidecarBundle !== undefined ? { bundle: sidecarBundle } : {}),
       pages: (pages || []) as StudioPage[],
     };
   }
@@ -446,7 +497,16 @@ export async function createStudioDesign(params: {
       }
       throw new Error(`Failed to create studio page: ${pageError.message}`);
     }
+    if (params.bundle !== undefined) {
+      writeBundleSidecar(id, params.bundle);
+    }
   } else {
+    if (params.id !== undefined) {
+      const existingPath = getDesignFilePath(id);
+      if (existingPath && fs.existsSync(existingPath)) {
+        throw new Error(`Studio design "${id}" already exists`);
+      }
+    }
     writeDesignDiskAtomic(design, [firstPage]);
   }
 
@@ -497,7 +557,14 @@ export async function updateStudioDesign(
       invalidateStudioDesignsCache();
       return null;
     }
-    const updated = data as StudioDesign;
+    if (updates.bundle !== undefined) {
+      writeBundleSidecar(safeId, updates.bundle);
+    }
+    const sidecarBundle = readBundleSidecar(safeId);
+    const updated: StudioDesign = {
+      ...(data as StudioDesign),
+      ...(sidecarBundle !== undefined ? { bundle: sidecarBundle } : {}),
+    };
     inMemoryDesigns.set(safeId, updated);
     invalidateStudioDesignsCache();
     return updated;
@@ -534,8 +601,10 @@ export async function deleteStudioDesign(id: string): Promise<boolean> {
     if (designError) {
       throw new Error(`Failed to delete studio design: ${designError.message}`);
     }
+    deleteBundleSidecar(safeId);
   } else {
     deleteDesignDisk(safeId);
+    deleteBundleSidecar(safeId);
   }
   inMemoryDesigns.delete(safeId);
   inMemoryPages.delete(safeId);
@@ -550,27 +619,43 @@ export async function addStudioPage(
   designId: string,
   params: { title?: string; canvas_json?: string; after_sort_order?: number }
 ): Promise<StudioPage> {
+  const safeId = sanitizeDesignId(designId);
+  if (!safeId) {
+    throw new Error(`Invalid design id "${designId}"`);
+  }
   const supabase = getSupabaseClient();
   let pages: StudioPage[];
   if (supabase) {
+    const { data: designRow, error: designErr } = await supabase
+      .from('studio_designs')
+      .select('id')
+      .eq('id', safeId)
+      .single();
+    if (designErr) {
+      if (isNotFoundError(designErr)) throw new Error(`Design not found: "${safeId}"`);
+      throw new Error(`Failed to load studio design: ${designErr.message}`);
+    }
+    if (!designRow) throw new Error(`Design not found: "${safeId}"`);
     const { data, error } = await supabase
       .from('studio_pages')
       .select('*')
-      .eq('design_id', designId)
+      .eq('design_id', safeId)
       .order('sort_order', { ascending: true });
     if (error) {
       throw new Error(`Failed to load studio pages: ${error.message}`);
     }
     pages = (data || []) as StudioPage[];
   } else {
-    const fromDisk = readDesignDisk(designId);
+    const fromDisk = readDesignDisk(safeId);
     if (fromDisk) {
       const { pages: dp, ...d } = fromDisk;
-      inMemoryDesigns.set(designId, d);
-      inMemoryPages.set(designId, dp);
+      inMemoryDesigns.set(safeId, d);
+      inMemoryPages.set(safeId, dp);
       pages = dp;
+    } else if (inMemoryDesigns.has(safeId)) {
+      pages = inMemoryPages.get(safeId) || [];
     } else {
-      pages = inMemoryPages.get(designId) || [];
+      throw new Error(`Design not found: "${safeId}"`);
     }
   }
   const working = pages.map((p) => ({ ...p }));
@@ -593,7 +678,7 @@ export async function addStudioPage(
 
   const newPage: StudioPage = {
     id: pageId,
-    design_id: designId,
+    design_id: safeId,
     title,
     canvas_json: canvasJson,
     sort_order: insertOrder,
@@ -618,12 +703,12 @@ export async function addStudioPage(
 
   working.push(newPage);
   working.sort((a, b) => a.sort_order - b.sort_order);
-  inMemoryPages.set(designId, working);
+  inMemoryPages.set(safeId, working);
   if (!supabase) {
-    const design = inMemoryDesigns.get(designId);
+    const design = inMemoryDesigns.get(safeId);
     if (design) {
       const updatedDesign = { ...design, updated_at: now };
-      inMemoryDesigns.set(designId, updatedDesign);
+      inMemoryDesigns.set(safeId, updatedDesign);
       writeDesignDiskAtomic(updatedDesign, working);
       invalidateStudioDesignsCache();
     }

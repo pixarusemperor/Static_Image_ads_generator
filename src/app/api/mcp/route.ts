@@ -3,7 +3,9 @@ import path from 'node:path';
 import { NextRequest, NextResponse } from 'next/server';
 import { getConfiguredApiKey, verifyBearerApiKey } from '@/lib/auth';
 import { listAssets } from '@/core/assets';
-import { createStudioDesign, listStudioDesigns } from '@/core/database/studio';
+import { extractContractFromAST } from '@/core/contracts/extractor';
+import { importOpenDesignAsTemplate } from '@/core/contracts/opendesign-importer';
+import { createStudioDesign, getStudioDesign, listStudioDesigns } from '@/core/database/studio';
 import { getHubDir, readLaunchedAds, readReviews, readVocDigest, upsertReview } from '@/core/hub';
 import {
   buildSoftwareCapabilities,
@@ -16,13 +18,19 @@ import {
   MCP_TOOLS,
   TEMPLATE_CATALOG_META,
 } from '@/core/mcp/catalog.mjs';
+import { getMysteryObjectRecommendation, orchestrateCampaign, type OrchestrationPayload } from '@/core/orchestration';
 import { buildLaunchedAdPresets } from '@/core/presets/launched-presets';
-import { TEMPLATE_CONTRACTS, validateTemplatePayload } from '@/core/templates/contracts';
+import { getSandhaPresetById, SANDHA_PRESET_PACK } from '@/core/presets/sandha-ladbible-237';
+import { renderAdToPng } from '@/core/renderer/engine';
+import { adaptContentToTemplate } from '@/core/templates/adapter';
+import { getTemplateContract, TEMPLATE_CONTRACTS, validateTemplatePayload } from '@/core/templates/contracts';
+import { getDynamicTemplate } from '@/core/templates/storage';
 import { diagnoseAd } from '@/core/workbench/diagnostics';
 import { generateBatch, neutralSafariPlates } from '@/core/workbench/diversity';
 import type { DiversityGroupId } from '@/core/workbench/diversity';
 import { appendImagePromptQueue, readImagePromptQueue, validateAndSavePlate } from '@/core/workbench/image-queue';
 import { getTasteSteering } from '@/core/workbench/taste';
+import { POST as deconstructPost } from '@/app/api/templates/deconstruct/route';
 
 export const dynamic = 'force-dynamic';
 
@@ -244,10 +252,10 @@ async function handleToolCall(name: string, args: Record<string, unknown>) {
         vocHighlights: isSafari ? [] : readVocDigest('AZADI').adSafeHooks.map((h) => h.hook).filter(Boolean),
       });
       const pendingImagePrompts = appendImagePromptQueue(
-        result.prompts.map((p, idx) => ({
+        result.prompts.map((p) => ({
           brand: isSafari ? 'Safari' : 'AZADI',
-          variantId: result.variants[idx]?.id,
-          avatar: result.variants[idx]?.avatar,
+          variantId: p.variantId,
+          avatar: p.avatar,
           angle: p.angle,
           scene: p.scene,
           prompt: p.prompt,
@@ -314,10 +322,197 @@ async function handleToolCall(name: string, args: Record<string, unknown>) {
       });
     }
 
+    case 'render_ad': {
+      let templateId = typeof args.templateId === 'string' && args.templateId.trim() ? args.templateId.trim() : undefined;
+      const presetId = typeof args.presetId === 'string' && args.presetId.trim() ? args.presetId.trim() : undefined;
+      let presetVars: Record<string, unknown> = {};
+      if (presetId) {
+        const preset = getSandhaPresetById(presetId);
+        if (!preset) throw new Error(`Unknown presetId "${presetId}"`);
+        presetVars = preset.variables as Record<string, unknown>;
+        templateId = preset.templateId || SANDHA_PRESET_PACK.templateId;
+      }
+      if (!templateId) throw new Error('templateId or presetId is required.');
+      const incoming = args.variables && typeof args.variables === 'object' ? (args.variables as Record<string, unknown>) : {};
+      const rendered = await renderAdToPng(templateId, { ...presetVars, ...incoming }, {
+        uploadToR2: Boolean(args.uploadToR2),
+      });
+      const base64Url = `data:image/png;base64,${rendered.pngBuffer.toString('base64')}`;
+      return textResult({
+        status: 'success',
+        success: true,
+        templateId,
+        presetId: presetId || null,
+        width: rendered.width,
+        height: rendered.height,
+        dimensions: { width: rendered.width, height: rendered.height },
+        r2Url: rendered.r2Url || null,
+        dataUrl: base64Url,
+        imageBase64: base64Url,
+        hasBase64Preview: true,
+      });
+    }
+
+    case 'batch_render_campaign': {
+      const manifest = Array.isArray(args.manifest) ? (args.manifest as Array<Record<string, unknown>>) : [];
+      const results: Array<Record<string, unknown>> = [];
+      let successful = 0;
+      for (let i = 0; i < manifest.length; i += 1) {
+        const item = manifest[i] || {};
+        let tpl = typeof item.templateId === 'string' && item.templateId.trim() ? item.templateId.trim() : undefined;
+        const presetId = typeof item.presetId === 'string' && item.presetId.trim() ? item.presetId.trim() : undefined;
+        let presetVars: Record<string, unknown> = {};
+        try {
+          if (presetId) {
+            const preset = getSandhaPresetById(presetId);
+            if (!preset) throw new Error(`Unknown presetId "${presetId}"`);
+            presetVars = preset.variables as Record<string, unknown>;
+            tpl = preset.templateId || SANDHA_PRESET_PACK.templateId;
+          }
+          if (!tpl) throw new Error('templateId or presetId is required.');
+          const incoming = item.variables && typeof item.variables === 'object' ? (item.variables as Record<string, unknown>) : {};
+          const rendered = await renderAdToPng(tpl, { ...presetVars, ...incoming }, {
+            uploadToR2: Boolean(item.uploadToR2),
+          });
+          successful += 1;
+          results.push({
+            index: i + 1,
+            templateId: tpl,
+            presetId: presetId || null,
+            status: 'rendered',
+            dimensions: { width: rendered.width, height: rendered.height },
+            r2Url: rendered.r2Url || null,
+          });
+        } catch (err) {
+          results.push({
+            index: i + 1,
+            templateId: tpl || null,
+            status: 'failed',
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+      }
+      return textResult({ successful, totalRequested: manifest.length, batch: results });
+    }
+
+    case 'extract_template_contract': {
+      const templateId = typeof args.templateId === 'string' ? args.templateId.trim() : '';
+      if (templateId) {
+        const builtIn = getTemplateContract(templateId);
+        if (builtIn) {
+          return textResult({ success: true, source: 'built_in', contract: builtIn, defaultVariables: {}, diagnostics: [] });
+        }
+        const dynamicTemplate = await getDynamicTemplate(templateId);
+        if (dynamicTemplate) {
+          return textResult({
+            success: true,
+            source: 'dynamic_storage',
+            contract: dynamicTemplate.contract,
+            defaultVariables: dynamicTemplate.defaultVariables,
+            diagnostics: [],
+          });
+        }
+        throw new Error(`Template not found: "${templateId}"`);
+      }
+      const rawAst = args.payload || args.sourceAst || args.ast || args.layers;
+      if (!rawAst) {
+        throw new Error('Missing input. Provide "sourceAst" (or "payload", "ast", "layers") or "templateId".');
+      }
+      const extraction = extractContractFromAST(rawAst, {
+        templateName: typeof args.name === 'string' ? args.name : undefined,
+        canvasWidth: typeof args.canvasWidth === 'number' ? args.canvasWidth : 1080,
+        canvasHeight: typeof args.canvasHeight === 'number' ? args.canvasHeight : 1080,
+      });
+      return textResult({
+        success: true,
+        source: 'ast_extracted',
+        contract: extraction.contract,
+        defaultVariables: extraction.defaultVariables,
+        diagnostics: extraction.diagnostics,
+      });
+    }
+
+    case 'create_template_from_image': {
+      const req = new NextRequest('http://localhost/api/templates/deconstruct', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-SuperAds-Source': 'mcp' },
+        body: JSON.stringify(args),
+      });
+      const res = await deconstructPost(req);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      return textResult(data);
+    }
+
+    case 'orchestrate_campaign_creatives': {
+      const payload = args as unknown as OrchestrationPayload;
+      if (!payload.campaignName) throw new Error('Missing "campaignName".');
+      if (!payload.product?.name) throw new Error('Missing "product.name".');
+      if (!Array.isArray(payload.targetTemplates) || payload.targetTemplates.length === 0) {
+        throw new Error('targetTemplates must be a non-empty array of template IDs.');
+      }
+      return textResult(await orchestrateCampaign(payload));
+    }
+
+    case 'get_mystery_object_recommendation': {
+      const category = String(args.category || '');
+      return textResult({ query: category, ...getMysteryObjectRecommendation(category) });
+    }
+
+    case 'adapt_copy_to_template': {
+      const templateId = String(args.templateId || '').trim();
+      if (!templateId) throw new Error('Missing "templateId".');
+      const contract = getTemplateContract(templateId);
+      if (!contract) throw new Error(`Unknown templateId: "${templateId}"`);
+      const rawContent = args.rawContent && typeof args.rawContent === 'object' ? (args.rawContent as Record<string, unknown>) : {};
+      const result = adaptContentToTemplate(templateId, rawContent, contract);
+      return textResult({
+        success: true,
+        templateId,
+        variables: result.variables,
+        adaptations: result.adaptations,
+        warnings: result.warnings,
+        missingMandatory: result.missingMandatory,
+      });
+    }
+
+    case 'export_canvas_as_template': {
+      const name = String(args.templateName || args.name || '').trim();
+      const designId = typeof args.designId === 'string' && args.designId.trim() ? args.designId.trim() : undefined;
+      let canvasJson = typeof args.canvasJson === 'string' ? args.canvasJson : '';
+      let width = typeof args.width === 'number' ? args.width : 1080;
+      let height = typeof args.height === 'number' ? args.height : 1080;
+      if (!canvasJson && designId) {
+        const design = await getStudioDesign(designId);
+        if (!design) throw new Error(`Studio design "${designId}" not found.`);
+        canvasJson = design.canvas_json;
+        width = design.width;
+        height = design.height;
+      }
+      if (!name || !canvasJson) {
+        throw new Error('templateName and canvasJson (or valid designId) are required.');
+      }
+      const result = await importOpenDesignAsTemplate({
+        id: typeof args.id === 'string' ? args.id : undefined,
+        name,
+        canvasJson,
+        category: typeof args.category === 'string' ? args.category : 'direct-response',
+        width,
+        height,
+        thumbnailUrl: typeof args.thumbnailUrl === 'string' ? args.thumbnailUrl : undefined,
+      });
+      return textResult({
+        success: true,
+        templateId: result.templateId,
+        name: result.name,
+        layerCount: result.layers.length,
+        contract: result.contract,
+        defaultVariables: result.defaultVariables,
+      });
+    }
+
     default:
-      throw new Error(
-        `Tool "${name}" requires the local stdio MCP server or its dedicated REST endpoint.`
-      );
+      throw new Error(`Unknown MCP tool: ${name}`);
   }
 }
 

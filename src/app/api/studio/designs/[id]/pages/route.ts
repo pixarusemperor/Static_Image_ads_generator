@@ -5,16 +5,23 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  let body: Record<string, unknown>;
+  try {
+    body = (await req.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400 });
+  }
   try {
     const { id } = await params;
-    const body = await req.json();
     const page = await addStudioPage(id, {
-      title: body.title,
-      canvas_json: body.canvas_json,
-      after_sort_order: body.after_sort_order,
+      title: typeof body.title === 'string' ? body.title : undefined,
+      canvas_json: typeof body.canvas_json === 'string' ? body.canvas_json : undefined,
+      after_sort_order: typeof body.after_sort_order === 'number' ? body.after_sort_order : undefined,
     });
     return NextResponse.json(page);
-  } catch (error: any) {
-    return NextResponse.json({ error: error?.message || 'Failed to add page' }, { status: 500 });
+  } catch (error: unknown) {
+    const msg = error instanceof Error ? error.message : 'Failed to add page';
+    const status = /invalid design id/i.test(msg) ? 400 : /not found/i.test(msg) ? 404 : 500;
+    return NextResponse.json({ error: msg }, { status });
   }
 }

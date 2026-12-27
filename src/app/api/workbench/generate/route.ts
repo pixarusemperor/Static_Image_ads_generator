@@ -278,17 +278,14 @@ export async function POST(request: NextRequest) {
       };
     });
 
-    const pendingImagePrompts = result.prompts.slice(0, enrichedVariants.length).map((p, idx) => {
-      const v = enrichedVariants[idx];
-      return {
-        brand: isSafari ? 'Safari' : 'AZADI',
-        variantId: v?.id,
-        avatar: v?.avatar,
-        angle: p.angle,
-        scene: p.scene,
-        prompt: p.prompt,
-      };
-    });
+    const pendingImagePrompts = result.prompts.map((p) => ({
+      brand: isSafari ? 'Safari' : 'AZADI',
+      variantId: p.variantId,
+      avatar: p.avatar,
+      angle: p.angle,
+      scene: p.scene,
+      prompt: p.prompt,
+    }));
 
     let queuedPrompts: unknown[] = pendingImagePrompts;
     if (body.queueImagePrompts !== false && pendingImagePrompts.length > 0) {

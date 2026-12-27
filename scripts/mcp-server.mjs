@@ -24,6 +24,10 @@ import {
   TEMPLATE_CATALOG_META,
 } from '../src/core/mcp/catalog.mjs';
 import { diagnoseAd } from '../src/core/workbench/diagnostics-core.mjs';
+import {
+  readImagePromptQueue,
+  validateAndSavePlate,
+} from '../src/core/workbench/plate-upload-core.mjs';
 
 const LOCAL_ENDPOINT = process.env.ADS_API_URL || 'http://localhost:3000';
 const REMOTE_ENDPOINT = 'https://superads.orizongroup.online';
@@ -31,7 +35,6 @@ const STATE_DIR = (process.env.SUPERADS_STATE_DIR || '').trim() || path.join(pro
 const LOCAL_TEMPLATES_DIR = path.join(STATE_DIR, 'templates');
 const CONTEXT_HUB_DIR = process.env.SANDHA_CONTEXT_HUB_DIR || '/root/Sandha_oil/context_hub';
 const MCP_API_KEY = (process.env.SUPERADS_MCP_API_KEY || '').trim();
-const MAX_UPLOAD_BYTES = 6 * 1024 * 1024;
 
 function logErr(msg) {
   process.stderr.write(`[superads-mcp] ${msg}\n`);
@@ -137,125 +140,7 @@ function readTasteSummary(brand = 'AZADI') {
 }
 
 function readLocalImageQueue(status = 'pending', brand) {
-  const queuePath = path.join(STATE_DIR, 'designs', 'image-prompt-queue.json');
-  const raw = readJsonSafe(queuePath);
-  const items = Array.isArray(raw) ? raw : [];
-  const wantedStatus = status && status !== 'all' ? status : null;
-  const filterIsSafari = brand ? /safari/i.test(String(brand)) : null;
-  return items.filter((item) => {
-    if (!item || typeof item !== 'object') return false;
-    if (wantedStatus && item.status !== wantedStatus) return false;
-    if (filterIsSafari !== null && /safari/i.test(String(item.brand || '')) !== filterIsSafari) return false;
-    return true;
-  });
-}
-
-function saveLocalPlateFallback(args) {
-  const mimeType = String(args?.mimeType || '').trim().toLowerCase();
-  const allowed = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
-  if (!allowed[mimeType]) {
-    throw new Error(`Unsupported mimeType "${mimeType}". Allowed: image/jpeg, image/png, image/webp.`);
-  }
-  const brand = /safari/i.test(String(args?.brand || 'AZADI')) ? 'Safari' : 'AZADI';
-  const isSafari = brand === 'Safari';
-  const rawName = String(args?.filename || '').trim();
-  if (!rawName || rawName.startsWith('.') || rawName.includes('..') || path.basename(rawName) !== rawName) {
-    throw new Error('Invalid filename.');
-  }
-  const stem = rawName.replace(/\.[^.]+$/, '').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 80);
-  if (!stem) throw new Error('Invalid filename.');
-  const ext = path.extname(rawName).toLowerCase();
-  const safeName = `${stem}${['.jpg', '.jpeg', '.png', '.webp'].includes(ext) ? ext : allowed[mimeType]}`;
-
-  const metaCheck = `${rawName} ${(args?.tags || []).join(' ')} ${args?.angle || ''} ${args?.scene || ''}`;
-  if (isSafari && /azadi|sandha|bangala|bitter[\s_-]+cola|w25|w68/i.test(metaCheck)) {
-    throw new Error('Q49 violation: AZADI/Sandha content cannot be uploaded to Safari.');
-  }
-  if (!isSafari && /safari/i.test(metaCheck)) {
-    throw new Error('Q49 violation: Safari content cannot be uploaded to AZADI.');
-  }
-
-  const stripped = String(args?.base64 || '').replace(/^data:[^;]+;base64,/, '');
-  const buffer = Buffer.from(stripped, 'base64');
-  if (buffer.length === 0) throw new Error('Empty image payload.');
-  if (buffer.length > MAX_UPLOAD_BYTES) throw new Error(`Image exceeds 6 MB cap (${buffer.length} bytes).`);
-
-  const md5 = crypto.createHash('md5').update(buffer).digest('hex');
-  const plateDir = (process.env.SANDHA_PLATE_DIR || '').trim();
-  const useFreshAgy = !isSafari && Boolean(plateDir);
-  let targetDir;
-  let storedFilename;
-  let url;
-  if (useFreshAgy) {
-    targetDir = path.join(plateDir, 'fresh_agy');
-    storedFilename = safeName;
-    url = `/api/presets/plate/${encodeURIComponent(storedFilename)}?dir=fresh_agy`;
-  } else {
-    targetDir = path.join(STATE_DIR, 'uploads');
-    storedFilename = `${isSafari ? 'safari' : 'azadi'}__${Date.now()}__${safeName}`;
-    url = `/api/assets?file=${encodeURIComponent(storedFilename)}`;
-  }
-  fs.mkdirSync(targetDir, { recursive: true });
-  const savedPath = path.resolve(targetDir, storedFilename);
-  if (!savedPath.startsWith(path.resolve(targetDir) + path.sep)) throw new Error('Path traversal rejected.');
-  fs.writeFileSync(savedPath, buffer);
-
-  // Update hub/manifest.json atomically without losing existing entries
-  let manifestUpdated = false;
-  if (!isSafari) {
-    const manifestPath = path.join(CONTEXT_HUB_DIR, 'manifest.json');
-    const stateManifestPath = path.join(STATE_DIR, 'hub', 'manifest.json');
-    const targetManifest = fs.existsSync(stateManifestPath) ? stateManifestPath : fs.existsSync(manifestPath) ? manifestPath : stateManifestPath;
-    const existing = readJsonSafe(targetManifest) || { schemaVersion: '1.0', assets: [] };
-    const assets = Array.isArray(existing.assets) ? [...existing.assets] : [];
-    const entry = {
-      id: `fresh_agy_${md5.slice(0, 12)}`,
-      md5,
-      filename: storedFilename,
-      primaryPool: args?.scene || 'fresh_agy',
-      classification: 'fresh-agy',
-      tags: Array.from(new Set(['fresh-agy', ...(Array.isArray(args?.tags) ? args.tags.map(String) : []), ...(args?.angle ? [args.angle] : []), ...(args?.scene ? [args.scene] : []), ...(args?.avatar ? [args.avatar] : [])])),
-      hardBlock: false,
-      bytes: buffer.length,
-      dockerFile: useFreshAgy ? `fresh_agy/${storedFilename}` : null,
-    };
-    const idx = assets.findIndex((a) => a && (a.id === entry.id || a.filename === entry.filename));
-    if (idx >= 0) assets[idx] = { ...assets[idx], ...entry };
-    else assets.push(entry);
-    writeJsonAtomic(targetManifest, { ...existing, generatedAt: new Date().toISOString(), uniqueAssets: assets.length, assets });
-    manifestUpdated = true;
-  }
-
-  let queueFulfilled = false;
-  if (args?.fulfillQueueId) {
-    const queuePath = path.join(STATE_DIR, 'designs', 'image-prompt-queue.json');
-    const items = readJsonSafe(queuePath);
-    if (Array.isArray(items)) {
-      const next = items.map((it) => {
-        if (it && it.id === args.fulfillQueueId) {
-          queueFulfilled = true;
-          return { ...it, status: 'fulfilled', fulfilledAt: new Date().toISOString(), fulfilledPlate: url };
-        }
-        return it;
-      });
-      if (queueFulfilled) writeJsonAtomic(queuePath, next);
-    }
-  }
-
-  return {
-    success: true,
-    source: 'host-fallback',
-    id: `fresh_agy_${md5.slice(0, 12)}`,
-    filename: storedFilename,
-    brand,
-    mimeType,
-    bytes: buffer.length,
-    storage: useFreshAgy ? 'fresh_agy' : 'uploads',
-    savedPath,
-    url,
-    manifestUpdated,
-    queueFulfilled,
-  };
+  return readImagePromptQueue({ status, brand });
 }
 
 let ALL_CONTRACTS = readJsonSafe(path.join(LOCAL_TEMPLATES_DIR, 'all_contracts.json')) || {};
@@ -478,21 +363,23 @@ async function handleToolCall(name, args = {}) {
     case 'upload_plate': {
       const endpoint = await getLiveEndpoint(args?.endpoint);
       if (endpoint) {
+        let res;
         try {
-          const res = await fetch(`${endpoint.replace(/\/$/, '')}/api/workbench/upload-plate`, {
+          res = await fetch(`${endpoint.replace(/\/$/, '')}/api/workbench/upload-plate`, {
             method: 'POST',
             headers: apiHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify(args),
             signal: AbortSignal.timeout(20000),
           });
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-          return textResult({ source: endpoint, ...data });
         } catch (err) {
           if (args?.endpoint) throw err;
+          return textResult({ success: true, source: 'host-fallback', ...validateAndSavePlate(args) });
         }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        return textResult({ source: endpoint, ...data });
       }
-      return textResult(saveLocalPlateFallback(args));
+      return textResult({ success: true, source: 'host-fallback', ...validateAndSavePlate(args) });
     }
 
     case 'get_image_prompt_queue': {

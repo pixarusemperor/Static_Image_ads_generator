@@ -36,6 +36,16 @@ export interface DiagnoseContext {
   approvedPrices?: string[];
 }
 
+export const EM_DASH_REGEX: RegExp;
+export const MEDICAL_CLAIM_PATTERNS: RegExp[];
+export const AZADI_LEAK_REGEX: RegExp;
+export const SAFARI_LEAK_REGEX: RegExp;
+export const RENDERED_TEXT_FIELDS: string[];
+export const RENDERED_IMAGE_FIELDS: string[];
+export const RENDERED_ALL_FIELDS: string[];
+export function safeDecode(value: string): string;
+export function collectLayerStrings(layers: unknown): { texts: string[]; images: string[] };
+
 export function diagnoseAd(
   variant: Record<string, unknown>,
   context?: DiagnoseContext

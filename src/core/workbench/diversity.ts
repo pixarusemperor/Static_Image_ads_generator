@@ -1,12 +1,22 @@
+import { TRACKING_CODE_REGEX } from '@/core/mcp/catalog.mjs';
 import { SANDHA_PRESET_PACK } from '@/core/presets/sandha-ladbible-237';
 import { diagnoseAd, type AdDiagnosticsResult } from '@/core/workbench/diagnostics';
+import {
+  AZADI_LEAK_REGEX,
+  collectLayerStrings,
+  EM_DASH_REGEX,
+  MEDICAL_CLAIM_PATTERNS,
+  RENDERED_ALL_FIELDS,
+  SAFARI_LEAK_REGEX,
+  safeDecode,
+} from '@/core/workbench/diagnostics-core.mjs';
 
 export const MAX_VARIANTS_PER_PLATE = 1;
 export const MAX_VARIANTS_PER_TEMPLATE = 2;
 export const DEFAULT_VARIANT_COUNT = 6;
 export const MAX_VARIANT_COUNT = 20;
 export const DEFAULT_APPROVED_PRICES = ['50.000F', '10.000F', '10 000F', '30 ml'];
-export const TRACKING_CODE_PATTERN = /(?<![A-Za-z0-9])(XC03T|XD45G|XCF34CV)(?![A-Za-z0-9])/gi;
+export const TRACKING_CODE_PATTERN = TRACKING_CODE_REGEX;
 
 export type DiversityGroupId =
   | 'news-tabloid'
@@ -221,6 +231,8 @@ export interface DiversityVariant {
 
 export interface BulkPrompt {
   id: string;
+  variantId: string;
+  avatar: string;
   angle: string;
   scene: string;
   format: string;
@@ -415,9 +427,6 @@ const PERSONA_CONTEXT: Record<string, string> = {
   patriarche_cadre: 'a distinguished Cameroonian executive/patriarch in his 40s-50s',
   veteran_hypertendu_diabetique: 'a calm Cameroonian man in his late 50s at home in quiet dignity',
   actif_urbain_meubles: 'a stylish Cameroonian man in his 30s in a warm furnished apartment at dusk',
-  'patriarche-cadre': 'a distinguished Cameroonian executive/patriarch in his 40s-50s',
-  'veteran-hypertendu': 'a calm Cameroonian man in his late 50s at home in quiet dignity',
-  'actif-meubles': 'a stylish Cameroonian man in his 30s in a warm furnished apartment at dusk',
   general: 'a friendly Cameroonian customer in natural daylight',
   pragmatic: 'a pragmatic Douala professional checking details calmly',
   curious: 'two curious friends comparing notes at a bright cafe',
@@ -457,16 +466,6 @@ function normalizePrice(value: string): string {
  * - Non-blocking WARNINGS (`severity: 'warning'`, `blocked: false`):
  *   Q39/Q48 medical claims, unapproved prices, em-dashes (founder review gate decides).
  */
-function safeDecodeUrlText(value: string): string {
-  return value.replace(/(?:%[0-9A-Fa-f]{2})+/g, (seq) => {
-    try {
-      return decodeURIComponent(seq);
-    } catch {
-      return seq;
-    }
-  });
-}
-
 export function lintCompliance(
   text: string,
   options: {
@@ -476,7 +475,7 @@ export function lintCompliance(
     plateReason?: string;
   } = {}
 ): ComplianceResult {
-  const source = typeof text === 'string' ? safeDecodeUrlText(text) : '';
+  const source = typeof text === 'string' ? safeDecode(text) : '';
   const brand = options.brand || 'AZADI';
   const approvedPrices = new Set(
     (options.approvedPrices || DEFAULT_APPROVED_PRICES).map((price) => normalizePrice(price))
@@ -506,8 +505,8 @@ export function lintCompliance(
 
   // HARD BLOCK 2: Q49 cross-brand isolation (AZADI/Sandha <-> Safari)
   const forbiddenBrand = /safari/i.test(brand)
-    ? /azadi|sandha|bangala|bitter[\s_-]+cola|huile[\s_-]+indienne|inset-amber-cork|(?<![A-Za-z0-9])(w25|w68)(?![A-Za-z0-9])/gi
-    : /safari/gi;
+    ? new RegExp(AZADI_LEAK_REGEX.source, 'gi')
+    : new RegExp(SAFARI_LEAK_REGEX.source, 'gi');
   let brandMatch: RegExpExecArray | null;
   while ((brandMatch = forbiddenBrand.exec(source)) !== null) {
     const found = brandMatch[0];
@@ -534,15 +533,10 @@ export function lintCompliance(
   }
 
   // NON-BLOCKING WARNING (L339-A3): Q39/Q48 medical/cure claims
-  const medicalPatterns: RegExp[] = [
-    /\b(gu[ée]rir|gu[ée]rit|gu[ée]ri|gu[ée]rison|gu[ée]ris|cures?|cured|soigner|soigne|soignez|traitement|traitements|rem[èe]de\s+miracle|miracle\s+garanti)\b/gi,
-    /\b100\s*%\s*(efficace|garanti|s[ûu]r|sure|effective)\b/gi,
-    /\bsans\s+effet\s+secondaire\b/gi,
-    /\b(cliniquement|scientifiquement)\s+prouv[ée]e?\b/gi,
-  ];
-  for (const pattern of medicalPatterns) {
+  for (const pattern of MEDICAL_CLAIM_PATTERNS) {
+    const re = new RegExp(pattern.source, 'gi');
     let match: RegExpExecArray | null;
-    while ((match = pattern.exec(source)) !== null) {
+    while ((match = re.exec(source)) !== null) {
       const found = match[0];
       pushIssue({
         code: 'medical-claim',
@@ -554,8 +548,7 @@ export function lintCompliance(
   }
 
   // NON-BLOCKING WARNING: Em-dashes
-  const emDashMatch = source.match(/\u2014|&mdash;/g);
-  if (emDashMatch) {
+  if (EM_DASH_REGEX.test(source)) {
     pushIssue({
       code: 'em-dash',
       severity: 'warning',
@@ -955,6 +948,7 @@ export function buildBulkPrompts(
     const key = `${variant.angle}|${variant.scene}`;
     if (seen.has(key)) return;
     seen.add(key);
+    const isSafari = /safari/i.test(context.brand || variant.brand);
     const angle = (DIVERSITY_ANGLES as readonly string[]).includes(variant.angle)
       ? (variant.angle as (typeof DIVERSITY_ANGLES)[number])
       : 'curiosity';
@@ -965,11 +959,13 @@ export function buildBulkPrompts(
       ? variant.persona
       : isSafari
         ? 'general'
-        : 'patriarche-cadre';
+        : 'patriarche_cadre';
     const format =
       DIVERSITY_FORMATS.find((item) => item.templateId === variant.templateId) || DIVERSITY_FORMATS[0];
     prompts.push({
       id: `prompt-${index + 1}`,
+      variantId: variant.id,
+      avatar: variant.avatar || persona,
       angle: variant.angle,
       scene: variant.scene,
       format: format.id,
@@ -1157,55 +1153,7 @@ export function generateBatch(input: GenerateInput): GenerateBatchResult {
       isSafari,
     });
 
-    const renderedTextFields = [
-      'headline',
-      'headlineCopy',
-      'headlineWhite',
-      'headlineYellow',
-      'title',
-      'subtitle',
-      'headerTitle',
-      'headerLine1',
-      'headerLine2',
-      'bodyParagraph',
-      'badgeText',
-      'alertBadgeText',
-      'priceBadgeText',
-      'calloutBadge',
-      'messageText',
-      'senderName',
-      'timestamp',
-      'sourceText',
-      'bottomNotice',
-      'footerTag',
-      'footerText',
-      'footerLine1',
-      'footerLine2',
-      'footerReassurance',
-      'footerSalary',
-      'footerCommissions',
-      'postAuthor',
-      'postHandle',
-      'postContent',
-      'postStats',
-      'backgroundImage',
-      'subjectImage',
-      'topBackgroundImage',
-      'bodyImage',
-      'insetImage',
-      'productImage',
-      'mysteryImage',
-    ];
-    const layerStrings = Array.isArray(variables.layers)
-      ? variables.layers.flatMap((layer) => {
-          if (!layer || typeof layer !== 'object') return [];
-          const rec = layer as { text?: unknown; imageUrl?: unknown };
-          return [
-            typeof rec.text === 'string' ? rec.text : '',
-            typeof rec.imageUrl === 'string' ? rec.imageUrl : '',
-          ].filter(Boolean);
-        })
-      : [];
+    const layerMedia = collectLayerStrings(variables.layers);
     const textToLint = [
       copy.headline,
       copy.footerTag,
@@ -1214,8 +1162,9 @@ export function generateBatch(input: GenerateInput): GenerateBatchResult {
       copy.badgeText || '',
       plate.url,
       plate.filename || '',
-      ...renderedTextFields.map((field) => (typeof variables[field] === 'string' ? String(variables[field]) : '')),
-      ...layerStrings,
+      ...RENDERED_ALL_FIELDS.map((field) => (typeof variables[field] === 'string' ? String(variables[field]) : '')),
+      ...layerMedia.texts,
+      ...layerMedia.images,
     ].join('\n');
 
     const compliance = lintCompliance(textToLint, {

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -205,6 +206,33 @@ test('diagnoseAd enforces all 5 axes: cohesion, AI slop, visual legibility, asse
   const dupDiag = diagnoseAd(vA, { batchVariants: [vA, vB] });
   assert.ok(dupDiag.warnings.some((w) => w.code === 'duplicate-plate-in-batch'));
   assert.ok(dupDiag.warnings.some((w) => w.code === 'duplicate-genome'));
+
+  // 8. Rendered template variables & layers are inspected; fadeBaked defaults darkScrim to false
+  const varBypass = diagnoseAd({
+    brand: 'Safari',
+    templateId: '3-b',
+    variables: { postContent: 'Decouvre Sandha Oil XC03T' },
+  });
+  assert.equal(varBypass.status, 'fail');
+  assert.ok(varBypass.hardBlocks.some((b) => b.code === 'cross-brand-leak'));
+  assert.ok(varBypass.hardBlocks.some((b) => b.code === 'tracking-code-leak'));
+
+  const layerBypass = diagnoseAd({
+    brand: 'Safari',
+    templateId: 'custom',
+    variables: { layers: [{ type: 'text', text: 'Huile indienne XD45G' }] },
+  });
+  assert.equal(layerBypass.status, 'fail');
+  assert.ok(layerBypass.hardBlocks.some((b) => b.code === 'cross-brand-leak'));
+  assert.ok(layerBypass.hardBlocks.some((b) => b.code === 'tracking-code-leak'));
+
+  const implicitScrim = diagnoseAd({
+    brand: 'AZADI',
+    templateId: 'ladbible-237',
+    fadeBaked: true,
+    copy: { headline: 'BITTER COLA DOUALA' },
+  });
+  assert.ok(implicitScrim.warnings.some((w) => w.code === 'missing-dark-scrim'));
 });
 
 test('image-queue and upload_plate validate MIME, size cap, Q49, merge manifest atomically, and fulfill queue item', () => {
@@ -264,6 +292,143 @@ test('image-queue and upload_plate validate MIME, size cap, Q49, merge manifest 
 
     assert.equal(readImagePromptQueue({ status: 'pending', brand: 'AZADI' }).length, 0);
     assert.equal(readImagePromptQueue({ status: 'fulfilled', brand: 'AZADI' }).length, 1);
+
+    // Collision in fresh_agy appends short hash suffix instead of overwriting
+    const tinyPng2 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64').toString('base64');
+    const collided = validateAndSavePlate({
+      filename: 'fresh_maquis_01.png',
+      base64: tinyPng2,
+      mimeType: 'image/png',
+      brand: 'AZADI',
+    });
+    assert.notEqual(collided.filename, saved.filename);
+    assert.ok(fs.existsSync(path.join(plateDir, 'fresh_agy', saved.filename)));
+    assert.ok(fs.existsSync(path.join(plateDir, 'fresh_agy', collided.filename)));
+
+    // Q49 avatar check + full AZADI regex + queue brand mismatch check
+    assert.throws(
+      () => validateAndSavePlate({ filename: 'clean.png', base64: tinyPng, mimeType: 'image/png', brand: 'Safari', avatar: 'patriarche_cadre' }),
+      /Q49/
+    );
+    assert.throws(
+      () => validateAndSavePlate({ filename: 'huile-indienne.png', base64: tinyPng, mimeType: 'image/png', brand: 'Safari' }),
+      /Q49/
+    );
+    assert.throws(
+      () => validateAndSavePlate({ filename: 'inset-amber-cork.png', base64: tinyPng, mimeType: 'image/png', brand: 'Safari' }),
+      /Q49/
+    );
+    const azadiQueue = appendImagePromptQueue([{ brand: 'AZADI', prompt: 'AZADI scene' }]);
+    assert.throws(
+      () => validateAndSavePlate({ filename: 'neutral.png', base64: tinyPng, mimeType: 'image/png', brand: 'Safari', fulfillQueueId: azadiQueue[0].id }),
+      /Q49/
+    );
+
+    // Uploads fallback must NOT write a dockerFile: null ghost entry into hub/manifest.json
+    const prevPlateDir = process.env.SANDHA_PLATE_DIR;
+    delete process.env.SANDHA_PLATE_DIR;
+    try {
+      const beforeCount = JSON.parse(fs.readFileSync(path.join(hubDir, 'manifest.json'), 'utf-8')).assets.length;
+      const fallbackSaved = validateAndSavePlate({
+        filename: 'fallback_only.png',
+        base64: tinyPng,
+        mimeType: 'image/png',
+        brand: 'AZADI',
+      });
+      assert.equal(fallbackSaved.storage, 'uploads');
+      assert.equal(fallbackSaved.manifestUpdated, false);
+      const afterManifest = JSON.parse(fs.readFileSync(path.join(hubDir, 'manifest.json'), 'utf-8'));
+      assert.equal(afterManifest.assets.length, beforeCount);
+    } finally {
+      if (prevPlateDir !== undefined) process.env.SANDHA_PLATE_DIR = prevPlateDir;
+    }
+
+    // Corrupt queue & manifest JSON must throw rather than wipe existing files
+    fs.writeFileSync(path.join(stateDir, 'designs', 'image-prompt-queue.json'), '{not-json', 'utf-8');
+    assert.throws(() => readImagePromptQueue({ status: 'all' }));
+    assert.throws(() => appendImagePromptQueue([{ brand: 'AZADI', prompt: 'must not overwrite' }]));
+    assert.equal(fs.readFileSync(path.join(stateDir, 'designs', 'image-prompt-queue.json'), 'utf-8'), '{not-json');
+
+    fs.writeFileSync(path.join(hubDir, 'manifest.json'), '{bad-manifest', 'utf-8');
+    assert.throws(() =>
+      validateAndSavePlate({ filename: 'after_corrupt.png', base64: tinyPng, mimeType: 'image/png', brand: 'AZADI' })
+    );
+    assert.equal(fs.readFileSync(path.join(hubDir, 'manifest.json'), 'utf-8'), '{bad-manifest');
+  });
+});
+
+test('stdio MCP upload_plate does not fall back to disk or touch context_hub on HTTP 401', async () => {
+  await withTempEnv(async (stateDir) => {
+    const fakeHubDir = fs.mkdtempSync(path.join(os.tmpdir(), 'superads-hub-ro-'));
+    const hubManifestPath = path.join(fakeHubDir, 'manifest.json');
+    const origManifest = JSON.stringify({ schemaVersion: '1.0', assets: [{ id: 'orig', filename: 'orig.jpg' }] });
+    fs.writeFileSync(hubManifestPath, origManifest, 'utf-8');
+
+    const server = http.createServer((req, res) => {
+      if (req.url === '/api/health') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true }));
+        return;
+      }
+      res.writeHead(401, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Unauthorized' }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const port = (server.address() as { port: number }).port;
+
+    const serverPath = path.resolve(process.cwd(), 'scripts', 'mcp-server.mjs');
+    const child = spawn(process.execPath, [serverPath], {
+      env: {
+        ...process.env,
+        SUPERADS_STATE_DIR: stateDir,
+        SANDHA_CONTEXT_HUB_DIR: fakeHubDir,
+        ADS_API_URL: `http://127.0.0.1:${port}`,
+      },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+
+    const responses: Array<Record<string, unknown>> = [];
+    let buffer = '';
+    const waiters: Array<() => void> = [];
+    child.stdout.on('data', (chunk) => {
+      buffer += chunk.toString('utf-8');
+      const lines = buffer.split('\n');
+      buffer = lines.pop() || '';
+      for (const line of lines) {
+        if (line.trim()) responses.push(JSON.parse(line));
+      }
+      while (waiters.length > 0) waiters.shift()?.();
+    });
+
+    try {
+      const tinyPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64').toString('base64');
+      child.stdin.write(JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: {
+          name: 'upload_plate',
+          arguments: { filename: 'blocked_401.png', base64: tinyPng, mimeType: 'image/png', brand: 'AZADI' },
+        },
+      }) + '\n');
+
+      const deadline = Date.now() + 5000;
+      while (responses.length < 1 && Date.now() < deadline) {
+        await new Promise<void>((resolve) => {
+          waiters.push(resolve);
+          setTimeout(resolve, 100);
+        });
+      }
+      const resObj = responses[0]?.result as { isError?: boolean; content: Array<{ text: string }> };
+      assert.equal(resObj?.isError, true);
+      assert.match(resObj.content[0].text, /Unauthorized|401/);
+      assert.equal(fs.readFileSync(hubManifestPath, 'utf-8'), origManifest);
+    } finally {
+      child.stdin.end();
+      child.kill();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      fs.rmSync(fakeHubDir, { recursive: true, force: true });
+    }
   });
 });
 
