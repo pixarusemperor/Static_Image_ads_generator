@@ -274,6 +274,27 @@ test('diagnoseAd enforces all 5 axes: cohesion, AI slop, visual legibility, asse
   });
   assert.equal(post06Vars.badgeText, '10.000F · 30 ML');
   assert.equal(post06Vars.productImage, '/templates/assets/ladbible-237/inset-amber-cork.jpg');
+
+  const bundleScrim = diagnoseAd({
+    brand: 'AZADI',
+    bundle: {
+      visual: { templateId: 'ladbible-237', fadeBaked: true, darkScrim: true },
+      onImage: { headline: 'BITTER COLA DOUALA' },
+    },
+  });
+  assert.equal(bundleScrim.warnings.some((w) => w.code === 'missing-dark-scrim'), false);
+
+  const metaLeak = diagnoseAd({
+    brand: 'Safari',
+    templateId: 'ladbible-237',
+    plateId: 'launched/Sandhaoil_XC03T.png',
+    scene: 'bitter-cola-table',
+    angle: 'sandha-hook',
+    copy: { headline: 'NOUVEAUTE DOUALA' },
+  });
+  assert.equal(metaLeak.status, 'fail');
+  assert.ok(metaLeak.hardBlocks.some((b) => b.code === 'cross-brand-leak'));
+  assert.ok(metaLeak.hardBlocks.some((b) => b.code === 'tracking-code-leak'));
 });
 
 test('image-queue and upload_plate validate MIME, size cap, Q49, merge manifest atomically, and fulfill queue item', () => {
@@ -409,6 +430,14 @@ test('image-queue and upload_plate validate MIME, size cap, Q49, merge manifest 
     assert.equal(mergedManifest.assets.length, 2);
     assert.ok(mergedManifest.assets.some((a: { id: string; dockerFile: string }) => a.id === 'launched_1' && a.dockerFile === 'launched/shared.png'));
     assert.ok(mergedManifest.assets.some((a: { dockerFile: string }) => a.dockerFile === 'fresh_agy/shared.png'));
+
+    // Identical bytes (same MD5) uploaded under two distinct filenames keep both manifest entries
+    const sameBytesA = validateAndSavePlate({ filename: 'scene_a.png', base64: tinyPng, mimeType: 'image/png', brand: 'AZADI' });
+    const sameBytesB = validateAndSavePlate({ filename: 'scene_b.png', base64: tinyPng, mimeType: 'image/png', brand: 'AZADI' });
+    assert.notEqual(sameBytesA.id, sameBytesB.id);
+    const sameBytesManifest = JSON.parse(fs.readFileSync(path.join(hubDir, 'manifest.json'), 'utf-8'));
+    assert.ok(sameBytesManifest.assets.some((a: { dockerFile: string }) => a.dockerFile === 'fresh_agy/scene_a.png'));
+    assert.ok(sameBytesManifest.assets.some((a: { dockerFile: string }) => a.dockerFile === 'fresh_agy/scene_b.png'));
 
     // Corrupt manifest throws BEFORE writing savedPath (zero orphan files)
     fs.writeFileSync(path.join(hubDir, 'manifest.json'), '{bad-manifest', 'utf-8');

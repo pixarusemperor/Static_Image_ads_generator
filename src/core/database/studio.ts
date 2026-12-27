@@ -178,7 +178,9 @@ function readDesignDisk(id: string): StudioDesignWithPages | null {
       width: Number(parsed.width ?? 1080),
       height: Number(parsed.height ?? 1080),
       thumbnail_url: (parsed.thumbnail_url as string | null | undefined) ?? null,
-      ...(parsed.bundle && typeof parsed.bundle === 'object' ? { bundle: parsed.bundle as CohesiveAdBundle } : {}),
+      ...(parsed.bundle && typeof parsed.bundle === 'object' && !Array.isArray(parsed.bundle)
+        ? { bundle: parsed.bundle as CohesiveAdBundle }
+        : {}),
       created_at: String(parsed.created_at),
       updated_at: String(parsed.updated_at ?? parsed.created_at),
     };
@@ -238,7 +240,9 @@ function readBundleSidecar(id: string): CohesiveAdBundle | undefined {
   if (!target || !fs.existsSync(target)) return undefined;
   try {
     const parsed = JSON.parse(fs.readFileSync(target, 'utf-8')) as unknown;
-    return parsed && typeof parsed === 'object' ? (parsed as CohesiveAdBundle) : undefined;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as CohesiveAdBundle)
+      : undefined;
   } catch {
     return undefined;
   }

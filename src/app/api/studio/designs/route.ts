@@ -28,7 +28,10 @@ export async function POST(req: NextRequest) {
       canvas_json: typeof body.canvas_json === 'string' ? body.canvas_json : undefined,
       width: typeof body.width === 'number' ? body.width : undefined,
       height: typeof body.height === 'number' ? body.height : undefined,
-      bundle: body.bundle && typeof body.bundle === 'object' ? (body.bundle as Record<string, unknown>) : undefined,
+      bundle:
+        body.bundle && typeof body.bundle === 'object' && !Array.isArray(body.bundle)
+          ? (body.bundle as Record<string, unknown>)
+          : undefined,
     });
     return NextResponse.json(design);
   } catch (error: unknown) {

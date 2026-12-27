@@ -298,7 +298,10 @@ async function handleToolCall(name: string, args: Record<string, unknown>) {
           width: Number(args.width || 1080),
           height: Number(args.height || 1080),
           canvas_json: typeof args.canvas_json === 'string' ? args.canvas_json : undefined,
-          bundle: args.bundle && typeof args.bundle === 'object' ? (args.bundle as Record<string, unknown>) : undefined,
+          bundle:
+            args.bundle && typeof args.bundle === 'object' && !Array.isArray(args.bundle)
+              ? (args.bundle as Record<string, unknown>)
+              : undefined,
         })
       );
 

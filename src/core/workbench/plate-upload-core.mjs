@@ -186,9 +186,11 @@ function readStateManifestStrict() {
 }
 
 function writeStateManifestMerged(manifestPath, manifest, entry) {
-  const existingIdx = manifest.assets.findIndex(
-    (a) => a && (a.id === entry.id || (entry.dockerFile && a.dockerFile === entry.dockerFile))
-  );
+  const existingIdx = manifest.assets.findIndex((a) => {
+    if (!a) return false;
+    if (entry.dockerFile) return a.dockerFile === entry.dockerFile;
+    return a.id === entry.id;
+  });
   if (existingIdx >= 0) {
     manifest.assets[existingIdx] = { ...manifest.assets[existingIdx], ...entry };
   } else {
@@ -287,8 +289,9 @@ export function validateAndSavePlate(input) {
     fs.writeFileSync(savedPath, buffer);
     storage = 'fresh_agy';
     url = `/api/presets/plate/${encodeURIComponent(storedFilename)}?dir=fresh_agy`;
+    const entryId = `fresh_agy_${crypto.createHash('md5').update(`${storedFilename}:${md5}`).digest('hex').slice(0, 12)}`;
     manifestUpdated = writeStateManifestMerged(manifestPath, manifest, {
-      id: `fresh_agy_${md5.slice(0, 12)}`,
+      id: entryId,
       md5,
       filename: storedFilename,
       primaryPool: input?.scene || 'fresh_agy',
@@ -327,7 +330,7 @@ export function validateAndSavePlate(input) {
   }
 
   return {
-    id: `fresh_agy_${md5.slice(0, 12)}`,
+    id: `fresh_agy_${crypto.createHash('md5').update(`${storedFilename}:${md5}`).digest('hex').slice(0, 12)}`,
     filename: storedFilename,
     brand,
     mimeType,

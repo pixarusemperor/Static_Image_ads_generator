@@ -7,15 +7,22 @@ import {
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
-  const status = request.nextUrl.searchParams.get('status') || 'all';
-  const brand = request.nextUrl.searchParams.get('brand') || undefined;
-  const items = readImagePromptQueue({ status, brand });
-  return NextResponse.json({
-    items,
-    total: items.length,
-    status,
-    ...(brand ? { brand } : {}),
-  });
+  try {
+    const status = request.nextUrl.searchParams.get('status') || 'all';
+    const brand = request.nextUrl.searchParams.get('brand') || undefined;
+    const items = readImagePromptQueue({ status, brand });
+    return NextResponse.json({
+      items,
+      total: items.length,
+      status,
+      ...(brand ? { brand } : {}),
+    });
+  } catch (error) {
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : 'Failed to read image queue' },
+      { status: 500 }
+    );
+  }
 }
 
 export async function POST(request: NextRequest) {

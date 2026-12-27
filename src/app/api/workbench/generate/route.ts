@@ -193,10 +193,13 @@ function resolvePlatePool(
 
 export async function POST(request: NextRequest) {
   try {
-    let body: Record<string, unknown> = {};
+    let body: Record<string, unknown>;
     try {
-      body = await request.json();
+      body = (await request.json()) as Record<string, unknown>;
     } catch {
+      return NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400 });
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
       return NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400 });
     }
 

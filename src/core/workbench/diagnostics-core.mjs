@@ -156,6 +156,7 @@ function collectCopyFields(variant) {
   const darkScrim =
     variant?.darkScrim === true ||
     variant?.hasDarkScrim === true ||
+    variant?.bundle?.visual?.darkScrim === true ||
     vars.darkScrim === true ||
     vars.scrim === true;
   const plateStatus = String(variant?.plateStatus ?? variant?.bundle?.visual?.plateStatus ?? '');
@@ -228,7 +229,7 @@ export function diagnoseAd(variant = {}, context = {}) {
 
   // --- Hard compliance gates (Q49 + Tracking codes) ---
   const trackRegex = new RegExp(TRACKING_CODE_REGEX.source, 'gi');
-  const trackMatches = [...new Set(f.allAdText.match(trackRegex) || [])];
+  const trackMatches = [...new Set(`${f.allAdText}\n${f.plateId}`.match(trackRegex) || [])];
   for (const m of trackMatches) {
     addBlock(
       'copywritingBrain',
@@ -241,7 +242,9 @@ export function diagnoseAd(variant = {}, context = {}) {
   const brandLeakRegex = isSafari
     ? new RegExp(AZADI_LEAK_REGEX.source, 'gi')
     : new RegExp(SAFARI_LEAK_REGEX.source, 'gi');
-  const brandMatches = [...new Set(`${f.allAdText}\n${f.avatar}`.match(brandLeakRegex) || [])];
+  const brandMatches = [
+    ...new Set(`${f.allAdText}\n${f.plateId}\n${f.scene}\n${f.angle}\n${f.avatar}`.match(brandLeakRegex) || []),
+  ];
   for (const m of brandMatches) {
     addBlock(
       'assetHygiene',

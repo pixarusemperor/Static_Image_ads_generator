@@ -38,7 +38,20 @@ export async function PUT(
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
       return NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400 });
     }
-    const updated = await updateStudioDesign(id, body);
+    const updates: Parameters<typeof updateStudioDesign>[1] = {};
+    if (typeof body.name === 'string') updates.name = body.name;
+    if (typeof body.canvas_json === 'string') updates.canvas_json = body.canvas_json;
+    if (typeof body.width === 'number' && Number.isFinite(body.width)) updates.width = body.width;
+    if (typeof body.height === 'number' && Number.isFinite(body.height)) updates.height = body.height;
+    if (typeof body.thumbnail_url === 'string' || body.thumbnail_url === null) {
+      updates.thumbnail_url = body.thumbnail_url;
+    }
+    if (body.bundle === null) {
+      updates.bundle = null;
+    } else if (body.bundle && typeof body.bundle === 'object' && !Array.isArray(body.bundle)) {
+      updates.bundle = body.bundle as Record<string, unknown>;
+    }
+    const updated = await updateStudioDesign(id, updates);
     if (!updated) {
       return NextResponse.json({ error: 'Design not found' }, { status: 404 });
     }
